@@ -11,6 +11,9 @@ spikes/**/recordings/
 spikes/**/notes/
 spikes/**/results/
 
+# Real job-board recordings and labels for evals (#24) — job-board content and the owner's job search; never commit
+evals/private/
+
 # OS and editors
 .DS_Store
 Thumbs.db
