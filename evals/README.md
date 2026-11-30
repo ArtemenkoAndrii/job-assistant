@@ -21,7 +21,7 @@ Real pages hold job-board content and reveal the owner's job search, so they nev
 ```
 
 - **Page** (`snapshot.schema.json`): `id`, `source_url`, `board`, `collected_at`, `collected_by`, `snapshot` — the text of one `browser_snapshot` answer.
-- **Labelled pages** have a record in `expected.json` (`kind: "vacancy"`, or `"search"` for a result list). Pages named `stop-*` are not labelled: they are the pages the gateway must stop on, and are used by the stop-trigger tests. Any other page without a record is an error.
+- **Labelled pages** have a record in `expected.json` (`kind: "vacancy"`, or `"search"` for a result list). Pages named `stop-<reason>-<slug>.json` are not labelled: they are the pages the gateway must stop on, and `<reason>` is the `Reason` it must give (`login_wall`, `challenge` or `empty_snapshot`; the last is the size check, not a text rule). The stop-trigger and gateway tests use them. Any other page without a record is an error.
 - **Cassette**: the steps of one flow (navigate, snapshot, click) and the page each one answers. `ReplaySession` and `replay_transport()` in `jobfinder.evals.replay` play it; a call with no recorded answer is an MCP error, never a network call.
 - **Labels**: see [labeling-rules.md](labeling-rules.md). Unknown or `n/a` values are `null`.
 

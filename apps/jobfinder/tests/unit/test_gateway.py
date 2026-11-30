@@ -1,13 +1,21 @@
 """BrowserGateway with a fake MCP session (spec AC9-AC13)."""
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from jobfinder.browser.gateway import BrowserBlockedError, BrowserGateway, search_url
-from jobfinder.browser.mcp_session import McpAuthError, McpUnreachableError, ToolResult
+from jobfinder.browser.mcp_session import (
+    HttpMcpSession,
+    McpAuthError,
+    McpUnreachableError,
+    ToolResult,
+)
 from jobfinder.domain.runs import Reason
+from jobfinder.evals.dataset import load_dataset, stop_reason
+from jobfinder.evals.replay import replay_transport
 from jobfinder.storage.page_loads import InMemoryPageLoadCounter
 
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
@@ -127,3 +135,32 @@ def test_daily_limit_blocks_before_any_browser_call() -> None:
         gateway(session, counter).check_search_page()
     assert info.value.reason == Reason.DAILY_LIMIT
     assert session.calls == []
+
+
+# --- BrowserGateway -> HttpMcpSession -> replay_transport on synthetic pages (#24) ---
+
+DATA = load_dataset(Path(__file__).resolve().parents[4] / "evals" / "synthetic")
+LINKEDIN_STOPS = sorted(k for k, p in DATA.stop_pages.items() if p.board == "linkedin")
+
+
+def replayed_gateway(cassette: str, *, event_stream: bool = False) -> tuple[BrowserGateway, Any]:
+    transport = replay_transport(DATA.cassettes[cassette], DATA.pages, event_stream=event_stream)
+    mcp = HttpMcpSession("https://a1.example/mcp", "id", "secret", transport=transport)
+    return gateway(mcp), transport  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("event_stream", [False, True])
+def test_replayed_search_page_passes(event_stream: bool) -> None:
+    gw, transport = replayed_gateway("search-linkedin-01", event_stream=event_stream)
+    chars = gw.check_search_page()
+    assert chars == len(DATA.pages["pages/search-linkedin.json"].snapshot)
+    assert [name for name, _ in transport.session.calls] == ["browser_navigate", "browser_snapshot"]
+
+
+@pytest.mark.parametrize("key", LINKEDIN_STOPS)
+def test_replayed_stop_pages_block_the_gateway(key: str) -> None:
+    name = key.removeprefix("pages/").removesuffix(".json")
+    gw, _ = replayed_gateway(name)
+    with pytest.raises(BrowserBlockedError) as info:
+        gw.check_search_page()
+    assert info.value.reason == Reason(stop_reason(key))

@@ -200,7 +200,7 @@ The collections, indexes and retention rules are in [ADR-0007](adr/0007-data-sto
 | Personal data | Minimal storage; TTL and explicit deletion; no resume in logs, traces or notifications | 0007, 0010, NFR-P1–P6 |
 | Cost | Hosting ≈ $0–0.20/month; LLM cap $10 with a budget guard; the LLM budget, not hosting, limits run frequency | 0004, 0006, NFR-C1–C5 |
 | Being a polite guest | Limits, pace, stop triggers and exit criteria in `BrowserGateway` | 0011, NFR-B1–B7 |
-| Testability | Fakes for LLM (Pydantic AI test models), MCP (#24), storage and notification channels; no test reaches OpenAI, A-1, GCP or Gmail | 0004, 0005, NFR-M5 |
+| Testability | Fakes for LLM (Pydantic AI test models), MCP (`ReplaySession` and `replay_transport` in `jobfinder.evals`, #24), storage and notification channels; no test reaches OpenAI, A-1, GCP or Gmail. Eval data: `evals/synthetic` (hand-written, in git, used by CI) and `evals/private` (real recordings, gitignored, owner's machine only; NFR-P7) | 0004, 0005, NFR-M5 |
 
 ## 7. Deployment
 
@@ -252,7 +252,7 @@ The steps, in order, are in [docs/runbooks/bootstrap.md](runbooks/bootstrap.md).
 | The Personal-mode refresh token still works 7+ days after issue (press "Send test email" after 2026-12-05) | ADR-0010 |
 | Worker CPU and memory sizing (a job execution takes about 30 s to start) | first real runs (ADR-0006) |
 | Log the HTTP status of Gmail and Secret Manager failures; give a secret read failure its own reason | #71 follow-up |
-| Recorded pages, fake MCP server, evals including injected vacancy text | #24, #25 |
+| Recorded search-result pages (#24 step 8); evals with injected vacancy text, runner and CI gate | #24, #25 |
 | Review of the browsing approach against real runs | #38 |
 
 ## 10. Learnings from the walking skeleton
