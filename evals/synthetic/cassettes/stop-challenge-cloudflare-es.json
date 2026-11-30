@@ -1,0 +1,17 @@
+{
+  "id": "stop-challenge-cloudflare-es",
+  "board": "linkedin",
+  "steps": [
+    {
+      "tool": "browser_navigate",
+      "match": {
+        "url": "https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800"
+      },
+      "page": "pages/stop-challenge-cloudflare-es.json"
+    },
+    {
+      "tool": "browser_snapshot",
+      "page": "pages/stop-challenge-cloudflare-es.json"
+    }
+  ]
+}

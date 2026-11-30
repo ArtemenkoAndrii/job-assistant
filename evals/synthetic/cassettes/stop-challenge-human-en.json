@@ -1,0 +1,17 @@
+{
+  "id": "stop-challenge-human-en",
+  "board": "glassdoor",
+  "steps": [
+    {
+      "tool": "browser_navigate",
+      "match": {
+        "url": "https://www.glassdoor.es/Empleo/exampleland-software-engineer-empleos-SRCH_IL.0,11_IN999_KO12,29.htm"
+      },
+      "page": "pages/stop-challenge-human-en.json"
+    },
+    {
+      "tool": "browser_snapshot",
+      "page": "pages/stop-challenge-human-en.json"
+    }
+  ]
+}

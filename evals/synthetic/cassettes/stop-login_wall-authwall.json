@@ -1,0 +1,17 @@
+{
+  "id": "stop-login_wall-authwall",
+  "board": "linkedin",
+  "steps": [
+    {
+      "tool": "browser_navigate",
+      "match": {
+        "url": "https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800"
+      },
+      "page": "pages/stop-login_wall-authwall.json"
+    },
+    {
+      "tool": "browser_snapshot",
+      "page": "pages/stop-login_wall-authwall.json"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "search-linkedin-01",
+  "board": "linkedin",
+  "steps": [
+    {
+      "tool": "browser_navigate",
+      "match": {
+        "url": "https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800"
+      },
+      "page": "pages/search-linkedin.json"
+    },
+    {
+      "tool": "browser_snapshot",
+      "page": "pages/search-linkedin.json"
+    },
+    {
+      "tool": "browser_click",
+      "match": {
+        "element": "Senior Platform Engineer"
+      },
+      "page": "pages/vacancy-linkedin.json"
+    },
+    {
+      "tool": "browser_snapshot",
+      "page": "pages/vacancy-linkedin.json"
+    }
+  ]
+}
