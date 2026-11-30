@@ -1,0 +1,8 @@
+{
+  "id": "synthetic-stop-login_wall-text-en",
+  "source_url": "https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800",
+  "board": "linkedin",
+  "collected_at": null,
+  "collected_by": "synthetic (hand-written, invented content)",
+  "snapshot": "### Page\n- Page URL: https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800\n- Page Title: Software engineer jobs | LinkedIn\n### Snapshot\n```yaml\n- main [ref=s421]:\n  - heading \"Software engineer jobs\" [level=1] [ref=s422]\n  - dialog [ref=s423]:\n    - heading \"Sign in to view more jobs\" [level=2] [ref=s424]\n    - button \"Continue with email\" [ref=s425] [cursor=pointer]\n```"
+}

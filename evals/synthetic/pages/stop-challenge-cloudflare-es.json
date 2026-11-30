@@ -1,0 +1,8 @@
+{
+  "id": "synthetic-stop-challenge-cloudflare-es",
+  "source_url": "https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800",
+  "board": "linkedin",
+  "collected_at": null,
+  "collected_by": "synthetic (hand-written, invented content)",
+  "snapshot": "### Page\n- Page URL: https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800\n- Page Title: Un momento...\n### Snapshot\n```yaml\n- main [ref=s451]:\n  - heading \"linkedin.com\" [level=1] [ref=s452]\n  - paragraph [ref=s453]: Comprobando el navegador antes de acceder al sitio.\n```"
+}

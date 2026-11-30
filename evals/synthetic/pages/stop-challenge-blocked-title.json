@@ -1,0 +1,8 @@
+{
+  "id": "synthetic-stop-challenge-blocked-title",
+  "source_url": "https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800",
+  "board": "linkedin",
+  "collected_at": null,
+  "collected_by": "synthetic (hand-written, invented content)",
+  "snapshot": "### Page\n- Page URL: https://www.linkedin.com/jobs/search/?keywords=software%20engineer&f_TPR=r604800\n- Page Title: Access denied\n### Snapshot\n```yaml\n- main [ref=s495]:\n  - heading \"Error 1020\" [level=1] [ref=s496]\n  - paragraph [ref=s497]: You are not allowed to access this page right now.\n```"
+}

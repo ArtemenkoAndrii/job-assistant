@@ -1,0 +1,8 @@
+{
+  "id": "synthetic-stop-challenge-human-en",
+  "source_url": "https://www.glassdoor.es/job-listing/ingeniero-de-plataforma-senior-example-labs-JV_IC0000000_KO0,0.htm?jl=9000000002",
+  "board": "glassdoor",
+  "collected_at": null,
+  "collected_by": "synthetic (hand-written, invented content)",
+  "snapshot": "### Page\n- Page URL: https://www.glassdoor.es/job-listing/ingeniero-de-plataforma-senior-example-labs-JV_IC0000000_KO0,0.htm?jl=9000000002\n- Page Title: Glassdoor\n### Snapshot\n```yaml\n- main [ref=s471]:\n  - heading \"Verify you are human\" [level=1] [ref=s472]\n  - paragraph [ref=s473]: Complete the action below to continue.\n```"
+}
