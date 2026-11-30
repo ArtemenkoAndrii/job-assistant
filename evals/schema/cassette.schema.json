@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Replay cassette: one flow answered by ReplaySession",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "board", "steps"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "board": {"enum": ["linkedin", "glassdoor"]},
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "page"],
+        "properties": {
+          "tool": {"enum": ["browser_navigate", "browser_snapshot", "browser_click"]},
+          "match": {
+            "description": "browser_navigate: {url}; browser_click: {element} (accessible name). Not allowed for browser_snapshot.",
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {"url": {"type": "string"}, "element": {"type": "string"}}
+          },
+          "page": {"type": "string", "pattern": "\\.json$", "description": "Path of a page file relative to the dataset root."}
+        }
+      }
+    }
+  }
+}
