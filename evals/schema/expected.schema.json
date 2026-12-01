@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Labels of a dataset (expected.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "rules", "records"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "rules": {"type": "string"},
+    "records": {"type": "array", "items": {"$ref": "#/$defs/record"}}
+  },
+  "$defs": {
+    "nullableString": {"type": ["string", "null"]},
+    "salary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max", "currency", "period"],
+      "properties": {
+        "min": {"type": ["number", "null"]},
+        "max": {"type": ["number", "null"]},
+        "currency": {"type": ["string", "null"]},
+        "period": {"enum": ["year", "month", "day", "hour", null]}
+      }
+    },
+    "stack": {
+      "description": "AND of OR-groups: [[\"Python\"], [\"AWS\", \"GCP\"]] means Python and (AWS or GCP).",
+      "type": ["array", "null"],
+      "items": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+    },
+    "companyProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["industry", "size", "hq", "founded", "rating"],
+      "properties": {
+        "industry": {"type": ["string", "null"]},
+        "size": {"type": ["string", "null"]},
+        "hq": {"type": ["string", "null"]},
+        "founded": {"type": ["string", "integer", "null"]},
+        "rating": {"type": ["string", "number", "null"]}
+      }
+    },
+    "vacancy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["board", "job_id", "link", "title", "company", "location", "company_page_url", "work_mode", "salary", "stack_required", "stack_nice", "experience_years_min", "seniority", "visa_sponsorship", "required_languages", "channel", "apply_url", "ats_vendor", "description", "company_description", "company_profile"],
+      "properties": {
+        "board": {"enum": ["linkedin", "glassdoor"]},
+        "job_id": {"type": "string", "minLength": 1},
+        "link": {"type": "string"},
+        "title": {"type": "string"},
+        "company": {"type": "string"},
+        "location": {"$ref": "#/$defs/nullableString"},
+        "company_page_url": {"$ref": "#/$defs/nullableString"},
+        "work_mode": {"enum": ["remote", "hybrid", "on_site", null]},
+        "salary": {"$ref": "#/$defs/salary"},
+        "stack_required": {"$ref": "#/$defs/stack"},
+        "stack_nice": {"$ref": "#/$defs/stack"},
+        "experience_years_min": {"type": ["integer", "null"], "minimum": 0},
+        "seniority": {"enum": ["junior", "mid", "senior", "lead", "staff", "principal", "manager", null]},
+        "visa_sponsorship": {"enum": ["yes", "no", null]},
+        "required_languages": {
+          "type": ["object", "null"],
+          "additionalProperties": {"type": ["string", "null"]}
+        },
+        "channel": {"enum": ["employer_site", "linkedin_easy_apply", "glassdoor_quick_apply", "email"]},
+        "apply_url": {"$ref": "#/$defs/nullableString"},
+        "ats_vendor": {"$ref": "#/$defs/nullableString"},
+        "description": {"type": "string"},
+        "company_description": {"$ref": "#/$defs/nullableString"},
+        "company_profile": {"$ref": "#/$defs/companyProfile"}
+      }
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["board", "items"],
+      "properties": {
+        "board": {"enum": ["linkedin", "glassdoor"]},
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job_id", "title"],
+            "properties": {
+              "job_id": {"type": "string", "minLength": 1},
+              "title": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "labeling": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "reviewer", "reviewed_at", "comment"],
+      "properties": {
+        "method": {"enum": ["llm_draft+human_review", "human", "synthetic"]},
+        "reviewer": {"type": "string"},
+        "reviewed_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "comment": {"type": ["string", "null"]}
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "snapshot_file", "expected", "dedup_group", "tags", "evidence", "labeling"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["vacancy", "search"], "default": "vacancy"},
+        "snapshot_file": {"type": "string", "pattern": "\\.json$"},
+        "expected": {"oneOf": [{"$ref": "#/$defs/vacancy"}, {"$ref": "#/$defs/search"}]},
+        "dedup_group": {"type": ["string", "null"]},
+        "tags": {"type": "array", "items": {"type": "string", "pattern": "^[a-z0-9_]+$"}},
+        "evidence": {"type": "string"},
+        "labeling": {"$ref": "#/$defs/labeling"}
+      }
+    }
+  }
+}

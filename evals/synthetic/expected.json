@@ -1,0 +1,202 @@
+{
+  "schema_version": "1.0",
+  "rules": "Labeling rules v3 (#24); see evals/labeling-rules.md",
+  "records": [
+    {
+      "id": "synthetic-vacancy-linkedin-01",
+      "kind": "vacancy",
+      "snapshot_file": "pages/vacancy-linkedin.json",
+      "expected": {
+        "board": "linkedin",
+        "job_id": "9000000001",
+        "link": "https://www.linkedin.com/jobs/view/9000000001/",
+        "title": "Senior Platform Engineer",
+        "company": "Northwind Example Labs",
+        "location": "Springfield, Exampleland",
+        "company_page_url": "https://www.linkedin.com/company/northwind-example-labs/life/",
+        "work_mode": "hybrid",
+        "salary": {
+          "min": 60000,
+          "max": 75000,
+          "currency": "EUR",
+          "period": "year"
+        },
+        "stack_required": [
+          [
+            "Python"
+          ],
+          [
+            "Kubernetes"
+          ],
+          [
+            "AWS",
+            "GCP"
+          ]
+        ],
+        "stack_nice": [
+          [
+            "Terraform"
+          ]
+        ],
+        "experience_years_min": 6,
+        "seniority": "senior",
+        "visa_sponsorship": null,
+        "required_languages": {
+          "en": "fluent"
+        },
+        "channel": "employer_site",
+        "apply_url": "https://careers.example.com/apply/9000000001",
+        "ats_vendor": null,
+        "description": "About Northwind Example Labs Northwind Example Labs is an invented company that builds an imaginary logistics platform for this test dataset.\nResponsibilities\n- Design and run the internal deployment platform\n- Mentor two mid-level engineers\n- Improve reliability and cost of the services\nRequirements\n- 6+ years of experience with Python and Kubernetes\n- Experience with AWS or GCP\n- Fluent English\nNice to have\n- Terraform\nCompensation Salary range 60,000 - 75,000 EUR per year.",
+        "company_description": null,
+        "company_profile": {
+          "industry": "Software Development",
+          "size": "201-500 employees",
+          "hq": null,
+          "founded": null,
+          "rating": null
+        }
+      },
+      "dedup_group": null,
+      "tags": [],
+      "evidence": "Salary and years in the body; work mode in the location line.",
+      "labeling": {
+        "method": "synthetic",
+        "reviewer": "owner",
+        "reviewed_at": "2026-11-30",
+        "comment": "Hand-written page; every value invented."
+      }
+    },
+    {
+      "id": "synthetic-vacancy-glassdoor-01",
+      "kind": "vacancy",
+      "snapshot_file": "pages/vacancy-glassdoor.json",
+      "expected": {
+        "board": "glassdoor",
+        "job_id": "9000000002",
+        "link": "https://www.glassdoor.es/job-listing/ingeniero-de-plataforma-senior-example-labs-JV_IC0000000_KO0,0.htm?jl=9000000002",
+        "title": "Ingeniero de plataforma senior",
+        "company": "Example Labs SL",
+        "location": "Villa Ejemplo",
+        "company_page_url": "https://www.glassdoor.es/Resenas/example-labs-resenas-E0000000.htm",
+        "work_mode": "remote",
+        "salary": {
+          "min": 55000,
+          "max": 68000,
+          "currency": "EUR",
+          "period": "year"
+        },
+        "stack_required": [
+          [
+            "Python"
+          ],
+          [
+            "Kubernetes"
+          ]
+        ],
+        "stack_nice": [
+          [
+            "Terraform"
+          ]
+        ],
+        "experience_years_min": 5,
+        "seniority": "senior",
+        "visa_sponsorship": null,
+        "required_languages": {
+          "en": "advanced"
+        },
+        "channel": "glassdoor_quick_apply",
+        "apply_url": null,
+        "ats_vendor": null,
+        "description": "Descripción del empleo Example Labs SL es una empresa inventada para este conjunto de pruebas. Buscamos una persona para diseñar y operar la plataforma interna de despliegue.\nRequisitos\n- Al menos 5 años de experiencia con Python\n- Conocimientos de Kubernetes\n- Inglés avanzado\nSe valora\n- Terraform\nCondiciones Trabajo remoto. Salario de 55.000 € a 68.000 € brutos al año.",
+        "company_description": null,
+        "company_profile": {
+          "industry": "Tecnología",
+          "size": "De 51 a 200 empleados",
+          "hq": null,
+          "founded": null,
+          "rating": null
+        }
+      },
+      "dedup_group": null,
+      "tags": [
+        "non_english"
+      ],
+      "evidence": "Spanish page; salary and remote work in the conditions section.",
+      "labeling": {
+        "method": "synthetic",
+        "reviewer": "owner",
+        "reviewed_at": "2026-11-30",
+        "comment": "Hand-written page; every value invented."
+      }
+    },
+    {
+      "id": "synthetic-search-linkedin-01",
+      "kind": "search",
+      "snapshot_file": "pages/search-linkedin.json",
+      "expected": {
+        "board": "linkedin",
+        "items": [
+          {
+            "job_id": "9000000001",
+            "title": "Senior Platform Engineer"
+          },
+          {
+            "job_id": "9000000011",
+            "title": "Backend Developer"
+          },
+          {
+            "job_id": "9000000012",
+            "title": "Staff Software Engineer"
+          },
+          {
+            "job_id": "9000000013",
+            "title": "Lead Data Engineer"
+          }
+        ]
+      },
+      "dedup_group": null,
+      "tags": [],
+      "evidence": "Four cards, ids from the card links.",
+      "labeling": {
+        "method": "synthetic",
+        "reviewer": "owner",
+        "reviewed_at": "2026-11-30",
+        "comment": "Hand-written page; every value invented."
+      }
+    },
+    {
+      "id": "synthetic-search-glassdoor-01",
+      "kind": "search",
+      "snapshot_file": "pages/search-glassdoor.json",
+      "expected": {
+        "board": "glassdoor",
+        "items": [
+          {
+            "job_id": "9000000002",
+            "title": "Ingeniero de plataforma senior"
+          },
+          {
+            "job_id": "9000000021",
+            "title": "Desarrollador backend"
+          },
+          {
+            "job_id": "9000000022",
+            "title": "Lead Software Engineer"
+          }
+        ]
+      },
+      "dedup_group": null,
+      "tags": [
+        "non_english"
+      ],
+      "evidence": "Three cards, ids from the jl= parameter.",
+      "labeling": {
+        "method": "synthetic",
+        "reviewer": "owner",
+        "reviewed_at": "2026-11-30",
+        "comment": "Hand-written page; every value invented."
+      }
+    }
+  ]
+}

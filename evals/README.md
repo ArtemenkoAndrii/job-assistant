@@ -1,0 +1,47 @@
+# Eval dataset
+
+Recorded job-board pages (the answers of the A-1 browser) and the labels that say what an extractor must find in them. Used to test extraction, stop triggers and the browser gateway without touching a real board (NFR-M5). Issue #24; the eval runner, metrics and CI gate come in #25.
+
+## Two datasets
+
+| Folder | In git | What | Used by |
+|---|---|---|---|
+| `evals/synthetic/` | yes | Pages written by hand: every company, person, URL and id is invented (`example.com` hosts on the board's real paths, non-existent ids). Same structure as a real snapshot. | CI and every developer |
+| `evals/private/` | **never** | Real recordings and the owner's labels. Gitignored; `scripts/check_evals_private.py` (part of `scripts/lint.sh`) fails if a file in it is tracked. | the owner's machine only |
+
+Real pages hold job-board content and reveal the owner's job search, so they never enter this public repo, a commit message, a PR, a log or an LLM prompt (NFR-P5, NFR-P7). If you open them, do it only to learn a page's structure; write synthetic pages from scratch.
+
+## Layout (both datasets)
+
+Both folders have the same layout and are read by the same `load_dataset()`. Their content differs on purpose:
+
+- `private` measures extraction quality on real vacancies (#25): many real vacancies, later the real search pages and their cassettes.
+- `synthetic` checks the mechanics in CI (stop triggers, replay, loader): a few invented vacancies and search pages as format examples, stop pages (never recorded on purpose: hitting a challenge risks the owner's account) and cassettes.
+
+
+```
+<root>/
+  expected.json            labels, schema evals/schema/expected.schema.json
+  pages/*.json             recorded or hand-written pages (private: NN-<board>-<company>-vacancy.json)
+  cassettes/*.json         replay flows, schema evals/schema/cassette.schema.json
+```
+
+- **Page** (`snapshot.schema.json`): `id`, `source_url`, `board`, `collected_at`, `collected_by`, `snapshot` — the text of one `browser_snapshot` answer.
+- **Labelled pages** have a record in `expected.json` (`kind: "vacancy"`, or `"search"` for a result list). Pages named `stop-<reason>-<slug>.json` are not labelled: they are the pages the gateway must stop on, and `<reason>` is the `Reason` it must give (`login_wall`, `challenge` or `empty_snapshot`; the last is the size check, not a text rule). The stop-trigger and gateway tests use them. Any other page without a record is an error.
+- **Cassette**: the steps of one flow (navigate, snapshot, click) and the page each one answers. `ReplaySession` and `replay_transport()` in `jobfinder.evals.replay` play it; a call with no recorded answer is an MCP error, never a network call.
+- **Labels**: see [labeling-rules.md](labeling-rules.md). Unknown or `n/a` values are `null`.
+
+## Adding a case
+
+1. Record the page through A-1 (read only: navigate, snapshot) and redact recruiters' names and contacts and session tokens. Save it in `evals/private/pages/`. For `synthetic/`, write the page by hand into `evals/synthetic/pages/` instead.
+2. Add its record to `expected.json` with `labeling` filled in.
+3. Run the loader (below). It reports counts and ids only.
+
+## Running the loader
+
+```
+cd apps/jobfinder
+uv run pytest tests/unit/test_dataset.py     # synthetic always; private only if evals/private exists
+```
+
+`jobfinder.evals` is test infrastructure: `web` and `worker` must not import it (a test checks this).

@@ -1,0 +1,8 @@
+{
+  "id": "synthetic-stop-login_wall-authwall",
+  "source_url": "https://www.linkedin.com/authwall?trk=example",
+  "board": "linkedin",
+  "collected_at": null,
+  "collected_by": "synthetic (hand-written, invented content)",
+  "snapshot": "### Page\n- Page URL: https://www.linkedin.com/authwall?trk=example\n- Page Title: Sign Up | LinkedIn\n### Snapshot\n```yaml\n- main [ref=s401]:\n  - heading \"Join now to see more\" [level=1] [ref=s402]\n  - button \"Continue\" [ref=s403] [cursor=pointer]\n```"
+}
