@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import jsonschema
 import pytest
 
 from jobfinder.evals.dataset import (
@@ -32,7 +33,6 @@ def test_synthetic_dataset_loads() -> None:
 
 
 def test_synthetic_files_follow_the_json_schemas() -> None:
-    jsonschema = pytest.importorskip("jsonschema")
     schemas = REPO / "evals" / "schema"
 
     def check(schema_name: str, path: Path) -> None:
@@ -144,7 +144,6 @@ def test_n_a_becomes_none(tmp_path: Path) -> None:
 
 def test_rule_values_manager_and_email_are_accepted(tmp_path: Path) -> None:
     """Labeling rules v3: seniority `manager` (rule 11) and channel `email` (rule 14)."""
-    jsonschema = pytest.importorskip("jsonschema")
 
     def mutate(root: Path) -> None:
         edit_expected(
