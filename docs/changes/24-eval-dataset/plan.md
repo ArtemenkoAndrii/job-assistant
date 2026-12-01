@@ -115,5 +115,5 @@
 - **Stop-page naming.** Stop pages are `stop-<reason>-<slug>.json`; `<reason>` is the expected `Reason`. Blank and short pages expect `empty_snapshot` (the gateway's size check), and `evaluate` returns `None` for them.
 - **Synthetic search pages, their labels and cassettes** exist already (`kind: "search"` in the loader); only the recordings in `evals/private` remain in step 8.
 - **`jsonschema` dev dependency** validates the synthetic files against `evals/schema`.
-- **`evals/labeling-rules.md` is a skeleton.** The text of rules v3 lives in the owner's «Rules» sheet, which the implementer could not read. The file holds the field reference and a TODO for the owner to paste the rules. Pending the owner's decision.
+- **`evals/labeling-rules.md`** first landed as a skeleton (the implementer could not read the owner's «Rules» sheet); the text of rules v3 was added from the sheet afterwards. Rules 11 and 14 allow `manager` and `email`, which the loader does not accept yet (noted in the file).
 - **Step 8 pending** (recorded search pages), by agreement.
