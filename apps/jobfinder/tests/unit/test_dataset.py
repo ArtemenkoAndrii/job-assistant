@@ -142,6 +142,14 @@ def test_n_a_becomes_none(tmp_path: Path) -> None:
     assert first.expected.salary.currency is None
 
 
+def test_page_outside_pages_folder_is_rejected(tmp_path: Path) -> None:
+    def mutate(root: Path) -> None:
+        (root / "pages" / "vacancy-linkedin.json").rename(root / "vacancy-linkedin.json")
+
+    with pytest.raises(DatasetError, match="outside pages/"):
+        load_dataset(build(tmp_path, mutate))
+
+
 def test_rule_values_manager_and_email_are_accepted(tmp_path: Path) -> None:
     """Labeling rules v3: seniority `manager` (rule 11) and channel `email` (rule 14)."""
 

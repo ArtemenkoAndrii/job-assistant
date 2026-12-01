@@ -232,9 +232,12 @@ def _parse[T: BaseModel](model: type[T], data: Any, label: str) -> T:
 
 
 def _page_files(root: Path) -> list[Path]:
-    found = [p for p in root.glob("*.json") if p.name != EXPECTED_FILE]
-    found += list((root / PAGES_DIR).glob("*.json"))
-    return sorted(p for p in found if not p.name.startswith("_"))
+    return sorted(p for p in (root / PAGES_DIR).glob("*.json") if not p.name.startswith("_"))
+
+
+def _stray_files(root: Path) -> list[str]:
+    """JSON files at the root other than expected.json: every page belongs in pages/."""
+    return sorted(p.name for p in root.glob("*.json") if p.name != EXPECTED_FILE)
 
 
 def load_dataset(root: Path) -> Dataset:
@@ -243,6 +246,10 @@ def load_dataset(root: Path) -> Dataset:
     if not expected_path.is_file():
         raise DatasetError(f"{EXPECTED_FILE} not found in dataset root")
     expected = _parse(ExpectedFile, _read_json(expected_path, EXPECTED_FILE), EXPECTED_FILE)
+
+    stray = _stray_files(root)
+    if stray:
+        raise DatasetError(f"{len(stray)} JSON file(s) outside {PAGES_DIR}/: {stray[:5]}")
 
     pages: dict[str, Page] = {}
     page_ids: Counter[str] = Counter()

@@ -13,10 +13,16 @@ Real pages hold job-board content and reveal the owner's job search, so they nev
 
 ## Layout (both datasets)
 
+Both folders have the same layout and are read by the same `load_dataset()`. Their content differs on purpose:
+
+- `private` measures extraction quality on real vacancies (#25): many real vacancies, later the real search pages and their cassettes.
+- `synthetic` checks the mechanics in CI (stop triggers, replay, loader): a few invented vacancies and search pages as format examples, stop pages (never recorded on purpose: hitting a challenge risks the owner's account) and cassettes.
+
+
 ```
 <root>/
   expected.json            labels, schema evals/schema/expected.schema.json
-  pages/*.json             synthetic only; private pages sit at the root as NN-<board>-<company>-vacancy.json
+  pages/*.json             recorded or hand-written pages (private: NN-<board>-<company>-vacancy.json)
   cassettes/*.json         replay flows, schema evals/schema/cassette.schema.json
 ```
 
@@ -27,7 +33,7 @@ Real pages hold job-board content and reveal the owner's job search, so they nev
 
 ## Adding a case
 
-1. Record the page through A-1 (read only: navigate, snapshot) and redact recruiters' names and contacts and session tokens. Save it in `evals/private/`. For `synthetic/`, write the page by hand instead.
+1. Record the page through A-1 (read only: navigate, snapshot) and redact recruiters' names and contacts and session tokens. Save it in `evals/private/pages/`. For `synthetic/`, write the page by hand into `evals/synthetic/pages/` instead.
 2. Add its record to `expected.json` with `labeling` filled in.
 3. Run the loader (below). It reports counts and ids only.
 

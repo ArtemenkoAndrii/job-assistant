@@ -117,4 +117,5 @@
 - **`jsonschema` dev dependency** validates the synthetic files against `evals/schema`.
 - **`evals/labeling-rules.md`** first landed as a skeleton (the implementer could not read the owner's «Rules» sheet); the text of rules v3 was added from the sheet afterwards.
 - **`seniority: manager` and `channel: email`** added to the loader and `expected.schema.json`, to match rules 11 and 14.
+- **One layout for both datasets.** Pages live only in `<root>/pages/` (the private vacancies moved from the root, with `snapshot_file` updated in the owner's `expected.json`); a JSON file at the root other than `expected.json` is an error. README explains why the content of the two datasets differs.
 - **Step 8 pending** (recorded search pages), by agreement.
