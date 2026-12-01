@@ -24,7 +24,7 @@ The project is also a practice ground for building a product as an AI factory, f
 | `apps/jobfinder/` | The application (Python, [ADR-0005](docs/adr/0005-application-stack.md)) |
 | `scripts/`, `tests/` | `build.sh`, `lint.sh`, `test.sh`, `audit.sh` and the hook tests |
 
-`infra/` holds the Terraform layers; the owner's setup steps are in [docs/runbooks/bootstrap.md](docs/runbooks/bootstrap.md). Planned, created by their issues: `evals/` (datasets and eval suite, #24–#25).
+`infra/` holds the Terraform layers; the owner's setup steps are in [docs/runbooks/bootstrap.md](docs/runbooks/bootstrap.md). `evals/` holds the eval datasets ([evals/README.md](evals/README.md), #24); the eval suite comes in #25.
 
 ## Status
 

@@ -111,4 +111,9 @@
 
 ## Divergence log
 
-—
+- **Step 7 done with the rest.** The task scope listed steps 2–6 and 9; step 7 (stop-trigger and gateway tests over the synthetic pages) is needed for the Proof rows and is small, so it was done.
+- **Stop-page naming.** Stop pages are `stop-<reason>-<slug>.json`; `<reason>` is the expected `Reason`. Blank and short pages expect `empty_snapshot` (the gateway's size check), and `evaluate` returns `None` for them.
+- **Synthetic search pages, their labels and cassettes** exist already (`kind: "search"` in the loader); only the recordings in `evals/private` remain in step 8.
+- **`jsonschema` dev dependency** validates the synthetic files against `evals/schema`.
+- **`evals/labeling-rules.md` is a skeleton.** The text of rules v3 lives in the owner's «Rules» sheet, which the implementer could not read. The file holds the field reference and a TODO for the owner to paste the rules. Pending the owner's decision.
+- **Step 8 pending** (recorded search pages), by agreement.
