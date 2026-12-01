@@ -49,15 +49,13 @@ A record becomes ground truth only after a human review: fix wrong values, add a
 | `salary` | `{min, max, currency, period}`; each part `null` when the page does not state it; `period` is `year`, `month`, `day`, `hour` |
 | `stack_required`, `stack_nice` | list of OR-groups, all of which must hold: `[["Python"], ["AWS", "GCP"]]`; `null` when none |
 | `experience_years_min` | integer or `null` |
-| `seniority` | `junior`, `mid`, `senior`, `lead`, `staff`, `principal`, `null` |
+| `seniority` | `junior`, `mid`, `senior`, `lead`, `staff`, `principal`, `manager`, `null` |
 | `visa_sponsorship` | `yes`, `no`, `null` (not stated) |
 | `required_languages` | map language code → level as written, or `null` |
-| `channel` | `employer_site`, `linkedin_easy_apply`, `glassdoor_quick_apply` |
+| `channel` | `employer_site`, `linkedin_easy_apply`, `glassdoor_quick_apply`, `email` |
 | `apply_url`, `ats_vendor` | `null` when not on the page |
 | `dedup_group` | same id for records that are the same vacancy (at least two members) or `null` |
 | `tags` | lower-case snake_case labels of the traps a record contains |
 | `labeling` | `method`, `reviewer`, `reviewed_at`, `comment` |
 
 A value the page does not state is `null` (`n/a` in the sheet), never guessed.
-
-> **Known gap:** rules 11 and 14 allow `seniority: manager` and `channel: email`; the loader and `expected.schema.json` do not accept them yet. No record uses them today.

@@ -89,10 +89,10 @@ class VacancyExpected(_Model):
     stack_required: Stack
     stack_nice: Stack
     experience_years_min: int | None = Field(ge=0)
-    seniority: Literal["junior", "mid", "senior", "lead", "staff", "principal"] | None
+    seniority: Literal["junior", "mid", "senior", "lead", "staff", "principal", "manager"] | None
     visa_sponsorship: Literal["yes", "no"] | None
     required_languages: dict[str, str | None] | None
-    channel: Literal["employer_site", "linkedin_easy_apply", "glassdoor_quick_apply"]
+    channel: Literal["employer_site", "linkedin_easy_apply", "glassdoor_quick_apply", "email"]
     apply_url: str | None
     ats_vendor: str | None
     description: str

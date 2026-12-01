@@ -142,6 +142,23 @@ def test_n_a_becomes_none(tmp_path: Path) -> None:
     assert first.expected.salary.currency is None
 
 
+def test_rule_values_manager_and_email_are_accepted(tmp_path: Path) -> None:
+    """Labeling rules v3: seniority `manager` (rule 11) and channel `email` (rule 14)."""
+    jsonschema = pytest.importorskip("jsonschema")
+
+    def mutate(root: Path) -> None:
+        edit_expected(
+            root, lambda d: d["records"][0]["expected"].update(seniority="manager", channel="email")
+        )
+
+    root = build(tmp_path, mutate)
+    first = load_dataset(root).records[0]
+    assert isinstance(first, VacancyRecord)
+    assert (first.expected.seniority, first.expected.channel) == ("manager", "email")
+    schema = json.loads((REPO / "evals" / "schema" / "expected.schema.json").read_text("utf-8"))
+    jsonschema.validate(json.loads((root / "expected.json").read_text("utf-8")), schema)
+
+
 def test_cassette_pointing_at_a_missing_page_is_rejected(tmp_path: Path) -> None:
     def mutate(root: Path) -> None:
         path = root / "cassettes" / "search-linkedin-01.json"

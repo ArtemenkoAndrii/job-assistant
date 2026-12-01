@@ -56,13 +56,13 @@
         "stack_required": {"$ref": "#/$defs/stack"},
         "stack_nice": {"$ref": "#/$defs/stack"},
         "experience_years_min": {"type": ["integer", "null"], "minimum": 0},
-        "seniority": {"enum": ["junior", "mid", "senior", "lead", "staff", "principal", null]},
+        "seniority": {"enum": ["junior", "mid", "senior", "lead", "staff", "principal", "manager", null]},
         "visa_sponsorship": {"enum": ["yes", "no", null]},
         "required_languages": {
           "type": ["object", "null"],
           "additionalProperties": {"type": ["string", "null"]}
         },
-        "channel": {"enum": ["employer_site", "linkedin_easy_apply", "glassdoor_quick_apply"]},
+        "channel": {"enum": ["employer_site", "linkedin_easy_apply", "glassdoor_quick_apply", "email"]},
         "apply_url": {"$ref": "#/$defs/nullableString"},
         "ats_vendor": {"$ref": "#/$defs/nullableString"},
         "description": {"type": "string"},
