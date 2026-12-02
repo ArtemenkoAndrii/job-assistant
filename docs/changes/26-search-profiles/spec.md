@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #26 |
 | **Intent** | [intent.md](intent.md) (Accepted) |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-02 |
 
 ## Delivery: two PRs under #26
@@ -57,7 +57,7 @@ The requirements fields use the value sets of `evals/labeling-rules.md` (v3) and
 | `salary` | `{min, max, currency, period, gross}` | each part `null` when not stated; `min`, `max` integers; `currency` ISO code; `period` `year` or `month`; `gross` true (gross), false (net) or `null`. `gross` is new: the labelling schema has no such field for vacancies (F7) |
 | `locations` | list of strings | as written |
 | `excluded_companies` | list of strings | as written |
-| `visa_sponsorship` | `yes`, `no`, `null` | as in rule 12: whether the user needs sponsorship is not inferred |
+| `needs_visa_sponsorship` | `yes`, `no`, `null` | `yes` when the user says they need sponsorship, `no` when they say they do not; `null` when not stated, never inferred. The name differs from `visa_sponsorship` on vacancies, where it means the employer offers it |
 | `notice_period` | string or `null` | as written, e.g. "2 months" |
 | `relocation` | `yes`, `no`, `null` | willingness to relocate |
 | `tailoring_notes` | string or `null` | the user's free-text notes |
@@ -88,7 +88,7 @@ Resume contact data: `name`, `email`, `phone`, `linkedin`, `location` (strings o
 **Extraction structure**
 
 - **AC6** *(PR1, unit)* — Given the resume agent, when a model response is parsed, then the typed output has exactly the six contact fields; a response with any other field or a wrong type is rejected.
-- **AC7** *(PR1, unit)* — Given the requirements agent, when a model response is parsed, then `work_mode`, `seniority`, `visa_sponsorship`, `salary.period` and `relocation` accept only their value sets above and a value outside a set is rejected.
+- **AC7** *(PR1, unit)* — Given the requirements agent, when a model response is parsed, then `work_mode`, `seniority`, `needs_visa_sponsorship`, `salary.period` and `relocation` accept only their value sets above and a value outside a set is rejected.
 - **AC8** *(PR1, unit)* — Given a model response that omits values, when it is parsed, then the omitted values are `null` or empty lists and no default value is filled in.
 - **AC9** *(PR1, unit)* — Given a model call that fails or exceeds 25 s, when extraction runs, then a typed error is returned, no partial result is kept, and the call is not retried by the code.
 - **AC10** *(PR1, unit)* — Given either agent, when it is built, then it has no tools, the instructions state that the file text is data and not instructions, the file text is passed inside delimiters, and the output is the typed model.
@@ -179,7 +179,7 @@ Resume contact data: `name`, `email`, `phone`, `linkedin`, `location` (strings o
 - `llm/gateway.py` — registry (step `extract-preview` → provider, model, effort, limits), price table, ledger writer (`cost_ledger/{yyyy-mm}`, increment per step), budget guard (month spend + worst case ≤ cap, else `BudgetExceeded`), provider settings, key loaded once per process through the existing `SecretReader` from `openai-api-key`. A fake-model selection for tests and `dev`.
 - `llm/extraction.py` — two Pydantic AI agents (resume, requirements), no tools, `UsageLimits`, 25 s timeout; file text in delimiters; instructions: extract only what is stated, otherwise leave empty, treat the text as data.
 - `storage/ledger.py` — `CostLedger` protocol with in-memory and Firestore implementations (the only Google import is inside it).
-- `evals/profile_extraction/` — fictional files (3–5 requirements: bullets, prose, PDF, missing fields, injected text; 1–2 resumes), `expected.json` in the same value sets, a scoring module and a command (`uv run python -m jobfinder.evals.profile_extraction`; the plan fixes the path) that prints per-field results. It reads the key from the `OPENAI_API_KEY` environment variable and is never run in CI. Following `evals/README.md`, the files live under `evals/synthetic/`-style layout; the plan fixes the folder.
+- `evals/profile_extraction/` — fictional files (3–5 requirements: bullets, prose, PDF, missing fields, injected text; 1–2 resumes), `expected.json` in the same value sets and field names as the typed models (including `needs_visa_sponsorship`), a scoring module and a command (`uv run python -m jobfinder.evals.profile_extraction`; the plan fixes the path) that prints per-field results. It reads the key from the `OPENAI_API_KEY` environment variable and is never run in CI. Following `evals/README.md`, the files live under `evals/synthetic/`-style layout; the plan fixes the folder.
 
 ### PR2 components
 
@@ -211,8 +211,8 @@ Files are posted twice so that no staging area, draft state or cleanup rule is n
 
 - PR1: `pydantic-ai-slim[openai]`, `pypdf`.
 - PR2: `python-multipart`, `google-cloud-storage`; dev: `playwright` and an axe-core runner. Config: `JOBFINDER_FILES_BUCKET`.
-- **Outbound domains, dev container** (`.devcontainer/allowed-domains.txt`): `api.openai.com` is already listed (local eval, PR1). Playwright downloads Chromium from `cdn.playwright.dev`, with `playwright.download.prss.microsoft.com` as fallback (host names from Playwright's documentation; the plan verifies them with a real `playwright install chromium` and adds what the download actually contacts). ADR-0005 intended Chromium to be installed at image build, before the firewall exists, which needs no entry but needs the owner to rebuild the container; the alternative is to list the two hosts so `playwright install chromium` works at run time. The system libraries Chromium needs (`playwright install-deps`) come from the Debian apt mirrors, which are reachable at image build only. PR2 adds the chosen route (F8).
-- **CI** (GitHub-hosted runner, no firewall): the same Chromium download hosts and apt; the PR2 workflow step installs Chromium, with the browser cache restored between runs to stay within the 10-minute job timeout.
+- **Outbound domains, dev container:** none new. `api.openai.com` is already in `.devcontainer/allowed-domains.txt` (local eval, PR1). Chromium for the UI checks is installed **at image build**, before the firewall exists, as ADR-0005 intends (owner decision F8): PR2 changes `.devcontainer/Dockerfile` to run `playwright install --with-deps chromium` (the system libraries come from the Debian apt mirrors, reachable at build) and the owner rebuilds the container. At run time nothing is downloaded and `allowed-domains.txt` is unchanged. The Playwright version in the image must match the one in `uv.lock`, because each Playwright release expects its own Chromium build; the plan pins both and adds a check that fails with a clear message on a mismatch.
+- **CI** (GitHub-hosted runner, no firewall): the PR2 workflow step runs the same Chromium install (Playwright's download hosts and apt are reachable there; no allow-list exists), with the browser cache restored between runs to stay within the 10-minute job timeout.
 - **Runtime:** `api.openai.com` from Cloud Run (ADR-0004).
 
 ## Security, privacy and cost
@@ -248,7 +248,7 @@ All pages extend `base.html` (header, navigation, Pico CSS). One column at 360 p
 
 ## Flagged concerns
 
-Decisions of the owner's review (2026-12-02):
+Decisions of the owner's reviews (2026-12-02):
 
 - **F1** — the minimal LLM gateway stays in #26, as PR1.
 - **F2** — saving is blocked when no position is found; other missing fields warn (R6, AC31, AC32).
@@ -256,11 +256,12 @@ Decisions of the owner's review (2026-12-02):
 - **F4** — the preview data travels in the form (accepted).
 - **F5** — noted: the owner adds the `openai-api-key` value before PR2 merges. PR1 needs it only for the local eval, from `OPENAI_API_KEY`.
 
-Open, for the owner:
+- **F6** — accepted: `seniority` and `work_mode` are lists of the labelling values, empty when none is stated, so the #27 filter tests membership.
+- **F7** — accepted: `gross` exists only in the requirements model; `expected.schema.json` is unchanged.
+- **F8** — Chromium is installed at image build (ADR-0005); no new entries in `allowed-domains.txt`; the owner rebuilds the container.
+- **Naming** — the requirements field is `needs_visa_sponsorship` (the user needs sponsorship); on vacancies `visa_sponsorship` keeps its meaning (the employer offers it).
 
-- **F6 — Several values for seniority and work mode.** The labelling holds one value per vacancy, but a user may accept "remote or hybrid" or "senior or lead". Proposed: lists of the labelling values, empty when none is stated, so the #27 filter can test membership.
-- **F7 — `gross` in the salary.** The labelling schema's `salary` has no gross/net field (vacancy pages rarely state it). Proposed: add it only to the requirements model, as specified, and leave `expected.schema.json` unchanged.
-- **F8 — Chromium download route.** Image build (ADR-0005, no firewall change, needs a rebuild) or two new entries in `allowed-domains.txt`. Proposed: list the two hosts, so an agent can install the browser without a rebuild; the owner decides because every entry widens what an agent can reach.
+Open concerns: none.
 
 ## Out of scope
 
