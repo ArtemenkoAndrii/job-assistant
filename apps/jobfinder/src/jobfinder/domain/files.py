@@ -12,6 +12,7 @@ from pypdf import PdfReader
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_CHARS = 30_000
+MAX_PDF_PAGES = 30
 EXTENSIONS = frozenset({".pdf", ".txt", ".md"})
 PDF_MAGIC = b"%PDF-"
 
@@ -64,7 +65,16 @@ def _pdf_text(data: bytes) -> str:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
             raise UploadRejected(Reason.UNREADABLE)
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
+        if len(reader.pages) > MAX_PDF_PAGES:
+            raise UploadRejected(Reason.TOO_LONG)
+        parts: list[str] = []
+        total = 0
+        for page in reader.pages:
+            parts.append(page.extract_text() or "")
+            total += len(parts[-1])
+            if total > MAX_CHARS:  # stop early: the file is refused as too long anyway
+                break
+        return "\n".join(parts)
     except UploadRejected:
         raise
     except Exception:  # pypdf raises many types on damaged files; none of them is worth keeping

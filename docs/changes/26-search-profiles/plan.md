@@ -151,4 +151,9 @@ Test first for each step; run the new test file before moving on. `UV_CACHE_DIR=
 
 ## Divergence log
 
-Filled during implementation.
+- **`JOBFINDER_FILES_BUCKET` is not wired in `infra/app`.** The app layer has no `files_bucket` variable: the name lives only in `infra/platform` (`var.files_bucket`), and the three workflows (`app-plan.yml`, `deploy.yml`, `drift.yml`) pass only project id and number. Exposing it needs a new GitHub variable, a `TF_VAR_files_bucket` line in each workflow and a change to the runbook's "exactly six variables" rule, so the infra step is left for the owner's decision. The app reads `files_bucket` from settings and the web service cannot store files in production until it is set.
+- **No browser cache in CI.** The Chromium step runs `uv run --locked playwright install --with-deps chromium` on every run. `actions/cache` would need a pinned commit SHA like the other actions, which I cannot verify offline. Revisit if the job nears the 10 minute limit.
+- **Routes split.** `web/pages.py` holds the template environment, navigation and `page()` so the new routers can render pages without importing `web/app.py`; `uploads.py` holds two ASGI middlewares (body limit, `no-store`) instead of a router dependency, because a dependency's headers are not applied to a response object a route returns.
+- **Dev has no fake model.** As planned; dev previews end in "Try again" without a key.
+- **AC52-AC55 are not yet run.** Chromium is installed at image build only; the sandbox needs the owner's container rebuild. `tests/ui/` is written and fails with a clear message until then.
+- **Evidence (sandbox, before the rebuild):** build ok; lint ok (Ruff, Pyright 0 errors, gitleaks); `364 passed` without `tests/ui`; `scripts/audit.sh` not run here (CI).

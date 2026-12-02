@@ -83,6 +83,18 @@ ARG PYTHON_VERSION=3.14.6
 RUN uv python install ${PYTHON_VERSION}
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 
+# Chromium for the UI checks (spec #26, ADR-0005), installed at build time because the firewall does not
+# exist yet. The version must equal the `playwright` pin in apps/jobfinder/uv.lock: each Playwright release
+# expects its own Chromium build. tests/ui fails with a clear message when the two differ.
+ARG PLAYWRIGHT_VERSION=1.65.3
+ENV PLAYWRIGHT_VERSION=${PLAYWRIGHT_VERSION} PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
+USER root
+RUN python3 -m pip install --no-cache-dir --break-system-packages "playwright==${PLAYWRIGHT_VERSION}" \
+  && playwright install --with-deps chromium \
+  && chmod -R a+rX /opt/pw-browsers \
+  && rm -rf /var/lib/apt/lists/*
+USER node
+
 # Some runtimes (e.g. rootless Podman) hand the capabilities added for the firewall (NET_ADMIN, NET_RAW)
 # to the non-root user as ambient capabilities. bubblewrap then refuses to start ("Unexpected capabilities
 # but not setuid") and the Claude Code sandbox fails. This wrapper, first in PATH, starts Claude Code with

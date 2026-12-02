@@ -2,5 +2,31 @@
 {% block title %}Profiles · Job Finder{% endblock %}
 {% block heading %}Profiles{% endblock %}
 {% block content %}
-<p class="empty">No profiles yet. Your search profiles will appear here.</p>
+<div class="actions">
+  {% if full %}
+  <button class="button" type="button" disabled aria-describedby="limit-note">New profile</button>
+  {% else %}
+  <a class="button button-link" href="/profiles/new">New profile</a>
+  {% endif %}
+</div>
+{% if full %}
+<p class="notice" id="limit-note">You have reached the maximum of {{ max_profiles }} profiles. Delete one to add another.</p>
+{% endif %}
+{% if not profiles %}
+<p class="empty">No profiles yet. Create one to start.</p>
+{% else %}
+<ul class="cards">
+  {% for profile in profiles %}
+  <li class="card">
+    <h2>{{ profile.name }}</h2>
+    <p><span class="badge{% if profile.active %} active{% endif %}">{{ "Active" if profile.active else "Inactive" }}</span>
+       Created {{ profile.created_at.strftime("%-d %b %Y") }}</p>
+    <form method="post" action="/profiles/{{ profile.id }}/{{ 'deactivate' if profile.active else 'activate' }}">
+      <button class="button secondary" type="submit">{{ "Deactivate" if profile.active else "Activate" }}<span class="visually-hidden"> {{ profile.name }}</span></button>
+    </form>
+    <a class="button button-link danger" href="/profiles/{{ profile.id }}/delete">Delete<span class="visually-hidden"> {{ profile.name }}</span></a>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
 {% endblock %}

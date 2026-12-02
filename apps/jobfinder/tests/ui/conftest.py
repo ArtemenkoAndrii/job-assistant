@@ -1,0 +1,98 @@
+"""UI checks (spec #26: AC52-AC55): the app runs on 127.0.0.1 in dev mode with fakes, and Chromium
+(installed at image build, F8) opens it. A missing browser or a Playwright version that differs
+from the image is a failure with a message, never a skip."""
+
+import importlib.metadata
+import os
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+import uvicorn
+
+from jobfinder.config import Settings
+from jobfinder.domain.profiles import Profile, RequirementsFields, ResumeFields
+from jobfinder.storage.file_store import InMemoryFileStore
+from jobfinder.storage.profiles_repo import InMemoryProfileRepository
+from jobfinder.web.app import create_app
+from tests.unit.web_helpers import gateway_for, scripted
+
+VIEWPORTS = {"360": (360, 740), "768": (768, 1024), "1280": (1280, 800)}
+
+
+@dataclass
+class Live:
+    base: str
+    profiles: InMemoryProfileRepository
+    files: InMemoryFileStore
+
+
+def add_profile(live: Live, n: int, *, active: bool = False) -> str:
+    profile = Profile(
+        id=f"p{n}",
+        name=f"Backend roles {n}",
+        active=active,
+        created_at=datetime(2026, 12, 1 + n, tzinfo=UTC),
+        resume_path=f"profiles/p{n}/resume.txt",
+        requirements_path=f"profiles/p{n}/requirements.md",
+        resume=ResumeFields(),
+        requirements=RequirementsFields(positions=["Backend Engineer"]),
+    )
+    live.profiles.create(profile)
+    return profile.id
+
+
+@pytest.fixture(scope="session")
+def live() -> Iterator[Live]:
+    profiles, files = InMemoryProfileRepository(), InMemoryFileStore()
+    app = create_app(
+        Settings(environment="dev"),
+        profiles=profiles,
+        files=files,
+        gateway=gateway_for(scripted()),
+    )
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert server.started, "the UI test server did not start"
+    port = server.servers[0].sockets[0].getsockname()[1]
+    yield Live(f"http://127.0.0.1:{port}", profiles, files)
+    server.should_exit = True
+    thread.join(timeout=5)
+
+
+@pytest.fixture(autouse=True)
+def clean(live: Live) -> None:
+    for profile in live.profiles.list():
+        live.profiles.delete(profile.id)
+    live.files.files.clear()
+
+
+@pytest.fixture(scope="session")
+def browser() -> Iterator[Any]:
+    expected = os.environ.get("PLAYWRIGHT_VERSION")
+    installed = importlib.metadata.version("playwright")
+    if expected is not None and expected != installed:
+        pytest.fail(
+            f"Playwright {installed} is locked but the dev container was built with {expected}: "
+            "rebuild the dev container (Chromium builds differ between Playwright releases)."
+        )
+    from playwright.sync_api import Error, sync_playwright
+
+    with sync_playwright() as playwright:
+        try:
+            chromium = playwright.chromium.launch()
+        except Error as exc:
+            pytest.fail(
+                "Chromium is not installed: rebuild the dev container, or run "
+                f"`uv run playwright install --with-deps chromium`. ({str(exc).splitlines()[0]})"
+            )
+        yield chromium
+        chromium.close()

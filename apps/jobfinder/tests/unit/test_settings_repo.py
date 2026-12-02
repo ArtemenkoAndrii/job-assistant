@@ -96,3 +96,27 @@ def test_firestore_repo_creates_if_absent_and_never_overwrites() -> None:
     existing = FakeClient(FakeDocument(exists=True))
     assert FirestoreSettingsRepository(existing).ensure_owner(OWNER) is False
     assert existing.doc.created is None
+
+
+class SettableDocument(FakeDocument):
+    def __init__(self) -> None:
+        super().__init__(exists=True)
+        self.sets: list[tuple[dict[str, Any], bool]] = []
+
+    def set(self, data: dict[str, Any], merge: bool = False) -> None:
+        self.sets.append((data, merge))
+
+
+def test_set_notification_email_in_memory_and_firestore() -> None:
+    from jobfinder.storage.settings_repo import InMemorySettingsRepository
+
+    memory = InMemorySettingsRepository()
+    memory.ensure_owner(OWNER)
+    memory.set_notification_email("new@example.com")
+    assert memory.notification_email() == "new@example.com"
+
+    doc = SettableDocument()
+    client = FakeClient(doc)
+    FirestoreSettingsRepository(client).set_notification_email("new@example.com")
+    assert client.path == ["settings", "owner"]
+    assert doc.sets == [({"notification_email": "new@example.com"}, True)]  # merge keeps the rest

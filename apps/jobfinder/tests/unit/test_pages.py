@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from jobfinder.web.app import STYLESHEET
 
-PAGES = ["/profiles", "/settings", "/runs"]
+PAGES = ["/profiles", "/profiles/new", "/settings", "/runs"]
 
 
 def test_root_redirects_to_profiles(client: TestClient, owner_headers: Any) -> None:
@@ -27,7 +27,8 @@ def test_page_structure(client: TestClient, owner_headers: Any, path: str) -> No
         assert landmark in html
     assert 'href="/_gcp_iap/clear_login_cookie">Sign out</a>' in html
     assert html.count('aria-current="page"') == 1
-    assert f'href="{path}" aria-current="page"' in html
+    current = "/profiles" if path == "/profiles/new" else path
+    assert f'href="{current}" aria-current="page"' in html
     assert 'aria-label="Main"' in html
     assert re.findall(r"<script[^>]*>", html) == ['<script src="/static/htmx.min.js" defer>']
 

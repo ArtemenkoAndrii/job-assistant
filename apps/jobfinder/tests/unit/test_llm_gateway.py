@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -163,3 +163,13 @@ async def test_ac18_logs_hold_no_prompt_text(caplog: pytest.LogCaptureFixture) -
         await call(failing, prompt)
     for secret in (PHONE, EMAIL, "Alex Example"):
         assert secret not in caplog.text
+
+
+async def test_the_default_clock_is_utc_so_the_ledger_month_is_a_utc_month() -> None:
+    ledger = InMemoryCostLedger()
+    gateway = LlmGateway(
+        ledger, InMemorySecretReader(), 10.0, model_factory=lambda _s: ScriptedModel({}).model
+    )
+    assert gateway_module.utc_now().tzinfo is UTC
+    await call(gateway)
+    assert ledger.entries[0]["month"] == f"{datetime.now(UTC):%Y-%m}"

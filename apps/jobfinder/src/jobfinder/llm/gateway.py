@@ -10,7 +10,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pydantic_ai import Agent, UsageLimits
 from pydantic_ai.models import Model
@@ -24,6 +24,11 @@ from jobfinder.storage.secret_reader import OPENAI_API_KEY, SecretReader
 logger = logging.getLogger(__name__)
 
 EXTRACT_PREVIEW = "extract-preview"
+
+
+def utc_now() -> datetime:
+    """The ledger month is a UTC month, whatever the server's time zone."""
+    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)
@@ -91,7 +96,7 @@ class LlmGateway:
         secrets: SecretReader,
         cap_usd: float,
         *,
-        clock: Callable[[], datetime] = datetime.now,
+        clock: Callable[[], datetime] = utc_now,
         model_factory: ModelFactory | None = None,
         registry: dict[str, StepConfig] | None = None,
     ) -> None:

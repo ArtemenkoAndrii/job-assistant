@@ -1,0 +1,34 @@
+{% if file_errors %}
+<div role="alert">
+  <ul class="error-list">
+    {% for key, message in file_errors.items() %}<li class="error"><strong>{{ labels[key] }} file</strong> — {{ message }}</li>{% endfor %}
+  </ul>
+</div>
+{% elif message %}
+<p class="error" role="alert">{{ message }}</p>
+{% if retry %}
+<button class="button secondary" type="button" hx-post="/profiles/preview" hx-include="#profile-form"
+        hx-target="#preview" hx-encoding="multipart/form-data" hx-disabled-elt="this">Try again</button>
+{% endif %}
+{% else %}
+<h2>From your resume</h2>
+<dl class="fields">
+  {% for row in resume_rows %}
+  <div><dt>{{ row.label }}</dt>
+    {% if row.value is none %}<dd class="muted">{{ not_found }}</dd>{% if row.warn %}<dd class="warning">{{ not_mentioned }}</dd>{% endif %}
+    {% else %}<dd>{{ row.value }}</dd>{% endif %}</div>
+  {% endfor %}
+</dl>
+<h2>From your requirements</h2>
+<dl class="fields">
+  {% for row in requirement_rows %}
+  <div><dt>{{ row.label }}</dt>
+    {% if row.value is none %}<dd class="muted">{{ not_found }}</dd>{% if row.warn %}<dd class="warning">{{ not_mentioned }}</dd>{% endif %}
+    {% else %}<dd>{{ row.value }}</dd>{% endif %}</div>
+  {% endfor %}
+</dl>
+<input type="hidden" name="fields" value="{{ payload }}">
+{% if not can_save %}<p class="error" id="save-note" role="alert">{{ no_position }}</p>{% endif %}
+<button class="button" type="submit" formaction="/profiles" hx-disable="true"
+        {% if not can_save %}disabled aria-describedby="save-note"{% endif %}>Save profile</button>
+{% endif %}

@@ -8,6 +8,7 @@ from pypdf import PdfWriter
 from jobfinder.domain.files import (
     MAX_BYTES,
     MAX_CHARS,
+    MAX_PDF_PAGES,
     Reason,
     UploadRejected,
     read_upload,
@@ -93,3 +94,17 @@ def test_a_rejection_never_carries_content() -> None:
     with pytest.raises(UploadRejected) as info:
         read_upload("resume.txt", b"secret-looking text \xff")
     assert "secret" not in str(info.value)
+
+
+def pdf_pages(count: int, text: str = "Hello Example") -> bytes:
+    writer = PdfWriter()
+    for _ in range(count):
+        writer.add_blank_page(width=200, height=200)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_a_pdf_with_too_many_pages_is_too_long_before_its_text_is_read() -> None:
+    assert reason_of("resume.pdf", pdf_pages(MAX_PDF_PAGES + 1)) == Reason.TOO_LONG
+    assert reason_of("resume.pdf", pdf_pages(MAX_PDF_PAGES)) == Reason.NO_TEXT  # within the cap

@@ -17,6 +17,8 @@ from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm
 
 from jobfinder.config import Settings
+from jobfinder.storage.file_store import InMemoryFileStore
+from jobfinder.storage.profiles_repo import InMemoryProfileRepository
 from jobfinder.storage.runs_repo import InMemoryRunRepository
 from jobfinder.storage.settings_repo import InMemorySettingsRepository
 from jobfinder.web.app import create_app
@@ -113,6 +115,16 @@ def runs_repo() -> InMemoryRunRepository:
 
 
 @pytest.fixture
+def profiles_repo() -> InMemoryProfileRepository:
+    return InMemoryProfileRepository()
+
+
+@pytest.fixture
+def file_store() -> InMemoryFileStore:
+    return InMemoryFileStore()
+
+
+@pytest.fixture
 def job_starter() -> FakeJobStarter:
     return FakeJobStarter()
 
@@ -123,8 +135,10 @@ def make_client(
     repo: InMemorySettingsRepository,
     runs_repo: InMemoryRunRepository,
     job_starter: FakeJobStarter,
+    profiles_repo: InMemoryProfileRepository,
+    file_store: InMemoryFileStore,
 ) -> Callable[..., TestClient]:
-    def make(**overrides: Any) -> TestClient:
+    def make(gateway: Any = None, **overrides: Any) -> TestClient:
         values: dict[str, Any] = {
             "environment": "production",
             "owner_email": OWNER,
@@ -137,6 +151,9 @@ def make_client(
             settings_repo=repo,
             runs_repo=runs_repo,
             job_starter=job_starter,
+            profiles=profiles_repo,
+            files=file_store,
+            gateway=gateway,
         )
         return TestClient(app, base_url=f"https://{HOST}", follow_redirects=False)
 

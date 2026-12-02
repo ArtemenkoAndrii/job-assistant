@@ -13,6 +13,8 @@ dependencies = [
     "httpx>=0.29.0",
     "pydantic-ai-slim[openai]>=2.77.0",
     "pypdf>=7.2.0",
+    "python-multipart>=0.0.34",
+    "google-cloud-storage>=3.17.2",
 ]
 
 [dependency-groups]
@@ -23,6 +25,8 @@ dev = [
     "pyright>=1.1.414",
     "pip-audit>=2.9",
     "jsonschema>=4.26.0",
+    "playwright>=1.65.3",
+    "axe-playwright-python>=0.1.10",
 ]
 
 [build-system]
@@ -52,3 +56,4 @@ asyncio_default_fixture_loop_scope = "function"
 # Starlette suggests a successor to httpx for TestClient; not adopted until its origin is checked.
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 addopts = "-q --strict-markers"
+markers = ["ui: browser checks with Playwright and axe (need Chromium)"]

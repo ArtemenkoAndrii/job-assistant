@@ -16,6 +16,10 @@ class SettingsRepository(Protocol):
         """The notification email from `settings/owner`, or None if there is no record yet."""
         ...
 
+    def set_notification_email(self, email: str) -> None:
+        """Replace the notification email (the address is already validated by the caller)."""
+        ...
+
 
 class InMemorySettingsRepository:
     """For tests and `dev` runs."""
@@ -34,6 +38,10 @@ class InMemorySettingsRepository:
     def notification_email(self) -> str | None:
         with self._lock:
             return None if self.owner is None else self.owner.get("notification_email")
+
+    def set_notification_email(self, email: str) -> None:
+        with self._lock:
+            self.owner = {**(self.owner or {}), "notification_email": email}
 
 
 class FirestoreSettingsRepository:
@@ -64,3 +72,11 @@ class FirestoreSettingsRepository:
         data = self._client.collection("settings").document("owner").get().to_dict() or {}
         value = data.get("notification_email")
         return str(value) if value else None
+
+    def set_notification_email(self, email: str) -> None:
+        from google.cloud import firestore
+
+        if self._client is None:
+            self._client = firestore.Client()
+        ref = self._client.collection("settings").document("owner")
+        ref.set({"notification_email": email}, merge=True)

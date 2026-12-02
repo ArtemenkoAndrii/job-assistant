@@ -4,7 +4,7 @@ Holds token counts and dollars per step. No prompts, no file text, no personal d
 """
 
 import threading
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 COLLECTION = "cost_ledger"
@@ -52,7 +52,7 @@ class InMemoryCostLedger:
 class FirestoreCostLedger:
     """Firestore implementation. The client is created lazily on first use."""
 
-    def __init__(self, client: Any = None, now: Any = datetime.now) -> None:
+    def __init__(self, client: Any = None, now: Any = lambda: datetime.now(UTC)) -> None:
         self._client = client
         self._now = now
 

@@ -5,6 +5,7 @@ seniority, `null` for «not stated». A value outside a set fails validation, so
 invent a new category. These models are also the output type the extraction agents are given.
 """
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
@@ -83,3 +84,32 @@ class RequirementsFields(_Model):
     notice_period: Text | None = None
     relocation: YesNo | None = None
     tailoring_notes: Notes | None = None
+
+
+MAX_PROFILES = 3
+MAX_NAME_LENGTH = 60
+
+
+def validate_name(value: str) -> str:
+    """The profile name, trimmed; `ValueError("empty" | "too_long")` otherwise (spec AC39)."""
+    name = value.strip()
+    if not name:
+        raise ValueError("empty")
+    if len(name) > MAX_NAME_LENGTH:
+        raise ValueError("too_long")
+    return name
+
+
+class Profile(BaseModel):
+    """A saved search profile (ADR-0007: `profiles/{id}`). The extracted text is not kept."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    active: bool = False
+    created_at: datetime
+    resume_path: str
+    requirements_path: str
+    resume: ResumeFields
+    requirements: RequirementsFields
