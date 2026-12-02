@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #26 |
 | **Author** | Andrii Artemenko (from issue #26; drafted by Claude) |
-| **Status** | Accepted (owner's answers to the open questions, 2026-12-02) |
+| **Status** | Draft (owner's answers to the open questions, 2026-12-02) |
 | **Date** | 2026-12-02 |
 
 ## Problem
