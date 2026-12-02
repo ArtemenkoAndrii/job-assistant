@@ -75,7 +75,9 @@ def clean(live: Live) -> None:
     live.files.files.clear()
 
 
-@pytest.fixture(scope="session")
+# Module scope on purpose: sync Playwright keeps an event loop running in this thread until it is
+# closed, which would break the async unit tests that run after this folder.
+@pytest.fixture(scope="module")
 def browser() -> Iterator[Any]:
     expected = os.environ.get("PLAYWRIGHT_VERSION")
     installed = importlib.metadata.version("playwright")
