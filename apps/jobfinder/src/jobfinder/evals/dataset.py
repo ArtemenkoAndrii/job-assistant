@@ -106,8 +106,13 @@ class VacancyExpected(_Model):
 
 
 class SearchItem(_Model):
-    job_id: str = Field(min_length=1)
+    """One job card of a result list. LinkedIn cards carry no job link, so `job_id` is
+    null except for the selected card (its `currentJobId` in the page URL)."""
+
+    job_id: str | None = Field(min_length=1)
     title: str
+    company: str | None
+    location: str | None
 
 
 class SearchExpected(_Model):

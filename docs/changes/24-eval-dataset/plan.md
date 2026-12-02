@@ -118,4 +118,4 @@
 - **`evals/labeling-rules.md`** first landed as a skeleton (the implementer could not read the owner's «Rules» sheet); the text of rules v3 was added from the sheet afterwards.
 - **`seniority: manager` and `channel: email`** added to the loader and `expected.schema.json`, to match rules 11 and 14.
 - **One layout for both datasets.** Pages live only in `<root>/pages/` (the private vacancies moved from the root, with `snapshot_file` updated in the owner's `expected.json`); a JSON file at the root other than `expected.json` is an error. README explains why the content of the two datasets differs.
-- **Step 8 pending** (recorded search pages), by agreement.
+- **Step 8 done** (2026-12-02): 2 LinkedIn and 2 Glassdoor search pages recorded through A-1 into `evals/private/pages/` (result list only; Glassdoor tracking parameters such as `uido` removed), 4 cassettes linking a card to an already recorded vacancy, and 4 `kind: "search"` records reviewed by the owner. A search item now holds `company` and `location`, and `job_id` may be `null`: LinkedIn cards carry no job link (ADR-0011), only the selected card's `currentJobId` is in the page URL.
