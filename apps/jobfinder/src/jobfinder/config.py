@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     project_number: str = ""
     region: str = "us-central1"
     service_name: str = "jobfinder-web"
+    # Monthly LLM cap in USD (NFR-C2); the budget guard refuses a call that could pass it.
+    llm_monthly_cap_usd: float = 10.0
 
     @property
     def is_dev(self) -> bool:

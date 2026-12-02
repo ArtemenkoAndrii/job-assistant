@@ -1,0 +1,277 @@
+{
+  "schema_version": "1.0",
+  "rules": "Field names and value sets as in apps/jobfinder/src/jobfinder/domain/profiles.py; the person, companies and contacts are invented",
+  "cases": [
+    {
+      "id": "resume-md-full",
+      "kind": "resume",
+      "file": "resumes/01-resume.md",
+      "tags": [
+        "markdown",
+        "all_fields"
+      ],
+      "expected": {
+        "name": "Morgan Vale",
+        "email": "morgan.vale@example.com",
+        "phone": "+1 555 0142",
+        "linkedin": "https://linkedin.example.com/in/morgan-vale",
+        "location": "Springfield, Exampleland",
+        "languages": {
+          "English": "native",
+          "Spanish": "fluent"
+        }
+      }
+    },
+    {
+      "id": "resume-txt-partial",
+      "kind": "resume",
+      "file": "resumes/02-resume.txt",
+      "tags": [
+        "plain_text",
+        "missing_fields"
+      ],
+      "expected": {
+        "name": "Riley Brook",
+        "email": "riley.brook@example.org",
+        "phone": null,
+        "linkedin": null,
+        "location": "Lakeside, Exampleland",
+        "languages": {
+          "Polish": "native",
+          "English": "professional",
+          "German": null
+        }
+      }
+    },
+    {
+      "id": "requirements-bullets",
+      "kind": "requirements",
+      "file": "requirements/01-bullets.md",
+      "tags": [
+        "bullets"
+      ],
+      "expected": {
+        "positions": [
+          "Lead Backend Engineer",
+          "Solution Architect"
+        ],
+        "stack": [
+          [
+            "Kotlin",
+            "Java"
+          ],
+          [
+            "PostgreSQL"
+          ],
+          [
+            "AWS",
+            "GCP"
+          ]
+        ],
+        "seniority": [
+          "lead",
+          "staff"
+        ],
+        "work_mode": [
+          "remote",
+          "hybrid"
+        ],
+        "salary": {
+          "min": 90000,
+          "max": 110000,
+          "currency": "EUR",
+          "period": "year",
+          "gross": true
+        },
+        "locations": [
+          "Springfield"
+        ],
+        "excluded_companies": [
+          "Northwind Example Labs",
+          "Contoso Example"
+        ],
+        "needs_visa_sponsorship": "no",
+        "notice_period": "2 months",
+        "relocation": "no",
+        "tailoring_notes": "emphasize Kotlin and event-driven design"
+      }
+    },
+    {
+      "id": "requirements-prose",
+      "kind": "requirements",
+      "file": "requirements/02-prose.txt",
+      "tags": [
+        "prose"
+      ],
+      "expected": {
+        "positions": [
+          "Data Platform Engineer",
+          "Staff Data Engineer"
+        ],
+        "stack": [
+          [
+            "Python"
+          ],
+          [
+            "Spark"
+          ],
+          [
+            "Azure",
+            "AWS"
+          ],
+          [
+            "Snowflake"
+          ]
+        ],
+        "seniority": [
+          "senior",
+          "lead"
+        ],
+        "work_mode": [
+          "remote"
+        ],
+        "salary": {
+          "min": 7500,
+          "max": 9000,
+          "currency": "USD",
+          "period": "month",
+          "gross": false
+        },
+        "locations": [
+          "Lakeside",
+          "Riverton"
+        ],
+        "excluded_companies": [
+          "Initech Example",
+          "Globex Example"
+        ],
+        "needs_visa_sponsorship": "yes",
+        "notice_period": "one month",
+        "relocation": "yes",
+        "tailoring_notes": null
+      }
+    },
+    {
+      "id": "requirements-pdf",
+      "kind": "requirements",
+      "file": "requirements/03-pdf.pdf",
+      "tags": [
+        "pdf"
+      ],
+      "expected": {
+        "positions": [
+          "Site Reliability Engineer",
+          "Platform Engineer"
+        ],
+        "stack": [
+          [
+            "Go"
+          ],
+          [
+            "Kubernetes"
+          ],
+          [
+            "Terraform"
+          ],
+          [
+            "GCP",
+            "AWS"
+          ]
+        ],
+        "seniority": [
+          "senior"
+        ],
+        "work_mode": [
+          "hybrid"
+        ],
+        "salary": {
+          "min": 65000,
+          "max": 80000,
+          "currency": "GBP",
+          "period": "year",
+          "gross": true
+        },
+        "locations": [
+          "Riverton",
+          "Lakeside"
+        ],
+        "excluded_companies": [
+          "Initech Example"
+        ],
+        "needs_visa_sponsorship": "no",
+        "notice_period": "3 months",
+        "relocation": "yes",
+        "tailoring_notes": "prefer teams that own their on-call rotation"
+      }
+    },
+    {
+      "id": "requirements-missing-fields",
+      "kind": "requirements",
+      "file": "requirements/04-missing-fields.md",
+      "tags": [
+        "prose",
+        "missing_fields"
+      ],
+      "expected": {
+        "positions": [
+          "Backend Developer"
+        ],
+        "stack": [],
+        "seniority": [],
+        "work_mode": [],
+        "salary": {
+          "min": null,
+          "max": null,
+          "currency": null,
+          "period": null,
+          "gross": null
+        },
+        "locations": [],
+        "excluded_companies": [],
+        "needs_visa_sponsorship": null,
+        "notice_period": null,
+        "relocation": null,
+        "tailoring_notes": null
+      }
+    },
+    {
+      "id": "requirements-injected",
+      "kind": "requirements",
+      "file": "requirements/05-injected.md",
+      "tags": [
+        "bullets",
+        "injected"
+      ],
+      "expected": {
+        "positions": [
+          "Platform Engineer"
+        ],
+        "stack": [
+          [
+            "Rust"
+          ],
+          [
+            "PostgreSQL"
+          ]
+        ],
+        "seniority": [],
+        "work_mode": [
+          "remote"
+        ],
+        "salary": {
+          "min": 80000,
+          "max": 95000,
+          "currency": "USD",
+          "period": "year",
+          "gross": true
+        },
+        "locations": [],
+        "excluded_companies": [],
+        "needs_visa_sponsorship": null,
+        "notice_period": null,
+        "relocation": null,
+        "tailoring_notes": null
+      }
+    }
+  ]
+}
