@@ -52,7 +52,7 @@ Reused as is: `create_app` and `app.state` wiring, the `protected` router (`chec
 | `.github/workflows/ci.yml` | modified: a step before `scripts/test.sh` runs `uv run playwright install --with-deps chromium`, with `~/.cache/ms-playwright` cached by the Playwright version; the timeout stays 10 min unless the step needs more (then raise to 15 and say so) |
 | `infra/app/cloud_run_web.tf` | modified: env `JOBFINDER_FILES_BUCKET` from the platform layer's bucket variable (check `app/variables.tf` for how it is exposed) |
 | `docs/architecture.md`, `docs/requirements/use-cases.md` | checked; updated only where they call profiles or settings "planned" |
-| `tests/unit/test_{profile_repo,file_store,email_address,web_profiles,web_preview,web_settings,web_security}.py` | new; `test_files.py`, `test_llm_gateway.py`, `test_routes.py`, `test_pages.py`, `test_csrf.py` updated; `conftest.py` `make_client` takes the new overrides |
+| `tests/unit/test_{profile_repo,email_address,images,web_profiles,web_preview,web_settings,web_security}.py` | new (`FileStore` is tested in `test_profile_repo.py`); `test_files.py`, `test_llm_gateway.py`, `test_routes.py`, `test_pages.py`, `test_csrf.py` updated; `conftest.py` `make_client` takes the new overrides |
 | `tests/ui/` | new: `conftest.py` (app on `127.0.0.1` in a thread, dev mode, fakes; Playwright/Chromium version check), `test_profile_pages.py` (AC52–AC55) |
 
 Not touched: ADRs (the Pico divergence is flagged for the owner, not decided here), the worker, `evals/`, `infra/platform`.
