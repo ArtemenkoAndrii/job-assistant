@@ -11,6 +11,8 @@ dependencies = [
     "pyjwt[crypto]>=2.15.1",
     "google-cloud-firestore>=2.34.1",
     "httpx>=0.29.0",
+    "pydantic-ai-slim[openai]>=2.77.0",
+    "pypdf>=7.2.0",
 ]
 
 [dependency-groups]

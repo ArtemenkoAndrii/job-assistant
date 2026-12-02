@@ -1,0 +1,84 @@
+"""Data extracted from a profile's two files (spec #26, "Requirements fields").
+
+The value sets are those of `evals/labeling-rules.md` (v3): the same words for work mode and
+seniority, `null` for «not stated». A value outside a set fails validation, so a model cannot
+invent a new category. These models are also the output type the extraction agents are given.
+"""
+
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
+
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Notes = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+MAX_ITEMS = 50
+
+
+class WorkMode(StrEnum):
+    REMOTE = "remote"
+    HYBRID = "hybrid"
+    ON_SITE = "on_site"
+
+
+class Seniority(StrEnum):
+    JUNIOR = "junior"
+    MID = "mid"
+    SENIOR = "senior"
+    LEAD = "lead"
+    STAFF = "staff"
+    PRINCIPAL = "principal"
+    MANAGER = "manager"
+
+
+class YesNo(StrEnum):
+    YES = "yes"
+    NO = "no"
+
+
+class Period(StrEnum):
+    YEAR = "year"
+    MONTH = "month"
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ResumeFields(_Model):
+    """Contact data of the resume. Nothing else is extracted from it."""
+
+    name: Text | None = None
+    email: Text | None = None
+    phone: Text | None = None
+    linkedin: Text | None = None
+    location: Text | None = None
+    languages: list[Text] = Field(default_factory=list, max_length=MAX_ITEMS)
+
+
+class Salary(_Model):
+    min: Annotated[int, Field(ge=0)] | None = None
+    max: Annotated[int, Field(ge=0)] | None = None
+    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] | None = None
+    period: Period | None = None
+    gross: StrictBool | None = None
+
+
+class RequirementsFields(_Model):
+    """What the user is looking for. A value the file does not state stays empty."""
+
+    positions: list[Text] = Field(default_factory=list, max_length=MAX_ITEMS)
+    # OR-groups, all of which must hold: [["Python"], ["AWS", "GCP"]] (the format of `stack_required`)
+    stack: list[Annotated[list[Text], Field(max_length=MAX_ITEMS)]] = Field(
+        default_factory=list, max_length=MAX_ITEMS
+    )
+    seniority: list[Seniority] = Field(default_factory=list, max_length=len(Seniority))
+    work_mode: list[WorkMode] = Field(default_factory=list, max_length=len(WorkMode))
+    salary: Salary = Field(default_factory=Salary)
+    locations: list[Text] = Field(default_factory=list, max_length=MAX_ITEMS)
+    excluded_companies: list[Text] = Field(default_factory=list, max_length=MAX_ITEMS)
+    # The user needs sponsorship. On a vacancy `visa_sponsorship` means the employer offers it.
+    needs_visa_sponsorship: YesNo | None = None
+    notice_period: Text | None = None
+    relocation: YesNo | None = None
+    tailoring_notes: Notes | None = None

@@ -20,6 +20,7 @@ A1_URL = "a1-url"
 A1_CLIENT_ID = "a1-client-id"
 A1_CLIENT_SECRET = "a1-client-secret"  # noqa: S105 (the secret's id, not its value)
 EMAIL_SENDER = "email-sender"
+OPENAI_API_KEY = "openai-api-key"
 
 
 class NotConfiguredError(Exception):
