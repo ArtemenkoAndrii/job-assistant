@@ -101,7 +101,7 @@ async def test_ac17_registry_settings_reach_the_agent(monkeypatch: pytest.Monkey
     await call(gateway)
     assert not seen["agent"].instrument  # no tracing
     assert "tools" not in seen and "toolsets" not in seen
-    settings = scripted.calls[0].model_settings or {}
+    settings: dict[str, Any] = dict(scripted.calls[0].model_settings or {})
     assert settings["openai_store"] is False
     assert settings["openai_reasoning_effort"] == "low"
     assert scripted.calls[0].function_tools == []
@@ -124,7 +124,7 @@ def test_ac17_the_key_is_read_from_the_secret_reader_once() -> None:
 async def test_ac9_a_slow_model_times_out_after_one_call() -> None:
     scripted = ScriptedModel({"name": "Alex"}, delay=1.0)
     registry = {EXTRACT_PREVIEW: replace(CONFIG, timeout_seconds=0.05)}
-    gateway, ledger = make_gateway(scripted, registry=registry)
+    gateway, _ = make_gateway(scripted, registry=registry)
     with pytest.raises(LlmError) as info:
         await call(gateway)
     assert info.value.reason == "timeout"

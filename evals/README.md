@@ -45,3 +45,19 @@ uv run pytest tests/unit/test_dataset.py     # synthetic always; private only if
 ```
 
 `jobfinder.evals` is test infrastructure: `web` and `worker` must not import it (a test checks this).
+
+## Profile extraction eval (#26)
+
+A small local eval of the extraction behind the profile preview (UC-03 step 4): fictional resumes and requirements files in `evals/profile-extraction/` (bullets, prose, PDF, missing fields, injected text) and the expected values in `expected.json`, in the typed models of `jobfinder.domain.profiles`. The person, companies, emails (`example.*`), URLs and phone numbers (`555 01xx`) are invented, so the report may print values. It is **not a CI gate** (#25 is deferred); CI only tests that the files load, are fictional and score correctly with a fake model.
+
+The extraction calls the real OpenAI API, so the eval needs a key. Use a **separate OpenAI project key with a small spend limit**, never the production key (`openai-api-key` in Secret Manager). Run it in **a separate terminal, not the agent's**, and give the key to that one command only:
+
+```
+cd apps/jobfinder
+read -rs -p "Eval key: " EVAL_KEY; echo
+OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.profile_extraction; unset EVAL_KEY
+```
+
+Never put the key in `.env`, `devcontainer.json` or a shell profile, so the agent's environment never holds it. The command never prints or logs it.
+
+The report has one block per case. Each field shows `match`; a `missing` or `wrong` field also shows the expected and the actual value, which is what a prompt fix needs. A summary line gives the counts and the LLM cost. The command exits 0 whatever the results (2 if it cannot run, e.g. no key). If the PDF source changes, rebuild the PDF with `python3 evals/profile-extraction/build_pdf.py <source.txt> <target.pdf>`; a test checks that the committed PDF equals the builder's output.

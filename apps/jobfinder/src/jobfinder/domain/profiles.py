@@ -68,7 +68,7 @@ class RequirementsFields(_Model):
     """What the user is looking for. A value the file does not state stays empty."""
 
     positions: list[Text] = Field(default_factory=list, max_length=MAX_ITEMS)
-    # OR-groups, all of which must hold: [["Python"], ["AWS", "GCP"]] (the format of `stack_required`)
+    # OR-groups, all of which must hold: [["Python"], ["AWS", "GCP"]] (as `stack_required`)
     stack: list[Annotated[list[Text], Field(max_length=MAX_ITEMS)]] = Field(
         default_factory=list, max_length=MAX_ITEMS
     )

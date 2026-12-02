@@ -1,6 +1,7 @@
 """A scripted model for tests: answers an agent's output tool, records every call (NFR-M5)."""
 
 import asyncio
+from collections.abc import Callable
 from typing import Any
 
 from pydantic import BaseModel
@@ -14,7 +15,7 @@ class ScriptedModel:
 
     def __init__(
         self,
-        answer: BaseModel | dict[str, Any] | None = None,
+        answer: BaseModel | dict[str, Any] | Callable[[str], dict[str, Any]] | None = None,
         *,
         input_tokens: int = 100,
         output_tokens: int = 50,
@@ -37,7 +38,11 @@ class ScriptedModel:
             await asyncio.sleep(self.delay)
         if self.fail:
             raise self.fail
-        answer = self.answer.model_dump(mode="json") if isinstance(self.answer, BaseModel) else self.answer
+        answer = self.answer
+        if callable(answer):
+            answer = answer(self.prompts[-1])
+        elif isinstance(answer, BaseModel):
+            answer = answer.model_dump(mode="json")
         tool = info.output_tools[0]
         return ModelResponse(
             parts=[ToolCallPart(tool.name, answer)],

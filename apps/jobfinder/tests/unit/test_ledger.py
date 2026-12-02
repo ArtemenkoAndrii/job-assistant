@@ -26,7 +26,7 @@ class FakeDoc:
     def set(self, value: dict[str, Any], merge: bool = False) -> None:
         self.sets.append((value, merge))
 
-    def get(self) -> "FakeDoc":
+    def get(self) -> FakeDoc:
         return self
 
     def to_dict(self) -> dict[str, Any] | None:
@@ -38,7 +38,7 @@ class FakeClient:
         self.doc = doc
         self.path: tuple[str, str] | None = None
 
-    def collection(self, name: str) -> "FakeClient":
+    def collection(self, name: str) -> FakeClient:
         self._collection = name
         return self
 
@@ -51,7 +51,7 @@ def test_firestore_adds_with_increments_and_expiry() -> None:
     doc = FakeDoc()
     ledger = FirestoreCostLedger(FakeClient(doc), now=lambda: datetime(2026, 12, 2))
     ledger.add("2026-12", "extract-preview", 100, 50, 0.002)
-    (value, merge), = doc.sets
+    ((value, merge),) = doc.sets
     assert merge is True
     assert isinstance(value["total_usd"], firestore.Increment)
     step = value["steps"]["extract-preview"]

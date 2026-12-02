@@ -33,7 +33,7 @@ Right after approval, the first commit saves this plan as `docs/changes/26-searc
 | `src/jobfinder/evals/profile_extraction.py` | new: case loader, scoring (match / missing / wrong per field), report, `main()` (`python -m jobfinder.evals.profile_extraction`); an env-based secret reader for `OPENAI_API_KEY`; in-memory ledger; always exits 0; the report shows expected and actual values for `wrong` and `missing` fields (AC19). It reads only the committed fictional folder (no `--root` option), so it can never print real data |
 | `evals/profile-extraction/` | new, committed, fictional: `requirements/` (bullets `.md`, prose `.txt`, `.pdf`, missing fields, injected text), `resumes/` (two), `expected.json`, `build_pdf.py` (stdlib-only generator of a text-layer PDF from a `.txt` source, so the binary is reproducible) |
 | `evals/README.md` | modified: a section on this eval: what it is, that it is not a CI gate, and how to run it safely: a **separate OpenAI project key with a small spend limit**, never the production key; run in a separate terminal (not the agent's) with `read -rs`, passing the key to the one command only; never in `.env`, `devcontainer.json` or a shell profile, so the agent's environment never holds it |
-| `tests/unit/test_{files,profile_models,ledger,gateway,extraction,profile_eval}.py` | new |
+| `tests/unit/test_{files,profile_models,ledger,llm_gateway,extraction,profile_eval}.py`, `tests/unit/fake_model.py` | new (`test_gateway.py` already holds the BrowserGateway tests, so the LLM gateway tests are `test_llm_gateway.py`; `fake_model.py` is the scripted model they share) |
 
 Not touched in PR1: web routes, templates, `storage/profiles_repo.py`, `file_store.py`, devcontainer, CI workflow, ADRs, use cases, NFRs. `docs/architecture.md` is checked for a line that calls the LLM gateway "planned" and updated only if it does.
 
@@ -61,7 +61,7 @@ Test first for each step; run `uv run pytest` for the new file before moving on.
 3. `domain/profiles.py` and `tests/unit/test_profile_models.py` (AC6, AC7, AC8).
 4. `domain/files.py` and `tests/unit/test_files.py` (AC1–AC5): PDFs for the tests are built in the test with `pypdf` (blank page → `no_text`; text PDF from the eval builder).
 5. `storage/ledger.py` and `tests/unit/test_ledger.py`: one contract test run against the in-memory class; the Firestore class mirrors it and is exercised with a fake client object for the increment call shape.
-6. `llm/gateway.py` and `tests/unit/test_gateway.py` (AC15, AC16, AC17, AC18-gateway part, AC9 timeout part).
+6. `llm/gateway.py` and `tests/unit/test_gateway.py` (AC15, AC16, AC17, AC18-gateway part, AC9 timeout part; file `test_llm_gateway.py`).
 7. `llm/extraction.py` and `tests/unit/test_extraction.py` (AC5 no call on too-long, AC9, AC10, AC18).
 8. Eval data: write the fictional files and `expected.json`; `build_pdf.py` produces the PDF; commit both the generator and its output.
 9. `evals/profile_extraction.py` and `tests/unit/test_profile_eval.py` (AC19, AC20, AC21, plus a scoring unit test); the owner reviews the fictional files for invented-ness.
@@ -92,13 +92,13 @@ Test first for each step; run `uv run pytest` for the new file before moving on.
 | AC1–AC4 | `test_files.py`: `resume.docx`; bad PDF header and non-UTF-8 text; empty file and blank-page PDF; 5 MB + 1 byte |
 | AC5 | `test_files.py` (30,001 characters rejected) and `test_extraction.py` (a counting fake model is never called) |
 | AC6, AC7, AC8 | `test_profile_models.py`: extra field and wrong types rejected; out-of-set value for each enum field rejected; omitted values stay `None` or empty |
-| AC9 | `test_extraction.py`, `test_gateway.py`: failing model and a slow model with a small timeout → `ExtractionError` (`model_error`, `timeout`), one model call each |
+| AC9 | `test_extraction.py`, `test_llm_gateway.py`: failing model and a slow model with a small timeout → `ExtractionError` (`model_error`, `timeout`), one model call each |
 | AC10 | `test_extraction.py`: agent has no tools, instructions contain the data statement, the prompt wraps the text in delimiters, a closing tag inside the text is neutralised, output type is the typed model |
 | AC11–AC14 | Eval report from the owner's local run with the real model, pasted in the PR (resume, bullets, prose, PDF, missing fields, injected text) |
-| AC15 | `test_gateway.py`: ledger at the cap → `BudgetExceeded`, model call count 0 |
-| AC16 | `test_gateway.py`: two calls → two entries for `extract-preview` with tokens and cost |
-| AC17 | `test_gateway.py`: the secret reader saw only `openai-api-key`; model settings carry `store=False` and no instrumentation; registry values used |
-| AC18 | `test_gateway.py`, `test_extraction.py`: `caplog` holds no text, phone or email |
+| AC15 | `test_llm_gateway.py`: ledger at the cap → `BudgetExceeded`, model call count 0 |
+| AC16 | `test_llm_gateway.py`: two calls → two entries for `extract-preview` with tokens and cost |
+| AC17 | `test_llm_gateway.py`: the secret reader saw only `openai-api-key`; model settings carry `store=False` and no instrumentation; registry values used |
+| AC18 | `test_llm_gateway.py`, `test_extraction.py`: `caplog` holds no text, phone or email |
 | AC19 | `test_profile_eval.py`: the command with a fake model that returns the expected values → all `match`, exit 0; with a wrong value → `wrong` and a missing value → `missing`, each report line showing the expected and the actual value, still exit 0 |
 | AC20 | `test_profile_eval.py`: 3–5 requirements files carrying each style tag, 1–2 resumes, expected values validate against the typed models, each file < 5 MB |
 | AC21 | `test_profile_eval.py`: regex scan of every eval file (emails, URLs, phones); the owner's review of names and companies |
@@ -106,4 +106,19 @@ Test first for each step; run `uv run pytest` for the new file before moving on.
 
 ## Divergence log
 
-Filled during implementation.
+- **Test file name.** `tests/unit/test_gateway.py` already exists (BrowserGateway). The LLM gateway tests are in `test_llm_gateway.py`. (I first overwrote the existing file by mistake and restored it from git before committing; `git diff` shows it unchanged.)
+- **No `instrument` argument.** Pydantic AI 2.x has no `instrument=` on `Agent`; instrumentation is off by default and nothing enables it. The test asserts `agent.instrument` is falsy instead.
+- **Typed model settings.** `StepConfig.model_settings()` returns `OpenAIResponsesModelSettings` (Pyright strict) rather than a plain dict.
+- **Failed calls are costed too.** The gateway passes a `RunUsage` into the run and records it in `finally`, so tokens spent by a call that then fails (invalid output, timeout) still reach the ledger. The plan said "on success".
+- **`Salary.gross` is `StrictBool`.** Lax mode turned the string "yes" into `True`; a model's wrong type must be rejected (AC7).
+- **`extract_*` checks the text length itself** (`ExtractionError("too_long")`, no LLM call) besides `read_upload`, so AC5 holds for any caller.
+- **`LlmGateway.openai_model` is public** (the test for AC17 calls it); `extract_both` collects both results before raising the first error, so both calls are costed.
+- **Format.** `ruff format` (py314 target) writes `except OSError, ValueError:` (PEP 758) in `evals/profile_extraction.py`.
+- **Dependency audit not run here.** `scripts/audit.sh` fails in the dev sandbox: `pip-audit` cannot create its cache (`platformdirs` refuses world-writable parents). CI runs it; the PR checks it.
+
+## Evidence run (2026-12-02, dev sandbox)
+
+- `scripts/build.sh`: built `jobfinder-0.1.0` sdist and wheel.
+- `scripts/lint.sh`: every stage ok (shellcheck, JSON, Markdown links, A-1, ADR status, evals/private, infra rules, `terraform fmt`, Ruff check and format, Pyright 0 errors, gitleaks).
+- `scripts/test.sh`: hook and script tests ok; application tests `274 passed`.
+- Open: AC11–AC14 (owner's eval run with the real key), AC21's review of names and companies, `scripts/audit.sh` (CI).

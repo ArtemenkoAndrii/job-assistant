@@ -1,4 +1,4 @@
-"""Rules for an uploaded profile file and reading its text (spec #26, AC1–AC5; NFR-F1, NFR-F2).
+"""Rules for an uploaded profile file and reading its text (spec #26, AC1-AC5; NFR-F1, NFR-F2).
 
 Only pure functions. The client's file name is used for its extension and nothing else. A rejection
 carries a reason code and never any of the file's content (NFR-P6).

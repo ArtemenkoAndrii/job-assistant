@@ -1,4 +1,4 @@
-"""Typed extraction output (spec #26, AC6–AC8)."""
+"""Typed extraction output (spec #26, AC6-AC8)."""
 
 import pytest
 from pydantic import ValidationError
@@ -63,7 +63,13 @@ def test_requirements_accept_the_labelling_values() -> None:
             "stack": [["Python"], ["AWS", "GCP"]],
             "seniority": ["senior", "lead"],
             "work_mode": ["remote", "hybrid", "on_site"],
-            "salary": {"min": 70000, "max": 90000, "currency": "EUR", "period": "year", "gross": True},
+            "salary": {
+                "min": 70000,
+                "max": 90000,
+                "currency": "EUR",
+                "period": "year",
+                "gross": True,
+            },
             "needs_visa_sponsorship": "no",
             "relocation": "yes",
         }

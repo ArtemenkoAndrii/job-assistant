@@ -11,11 +11,10 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
 
 from pydantic_ai import Agent, UsageLimits
 from pydantic_ai.models import Model
-from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.usage import RunUsage
 
@@ -44,9 +43,12 @@ class StepConfig:
     def cost(self, input_tokens: int, output_tokens: int) -> float:
         return (input_tokens * self.input_price + output_tokens * self.output_price) / 1_000_000
 
-    def model_settings(self) -> dict[str, Any]:
+    def model_settings(self) -> OpenAIResponsesModelSettings:
         # Responses are not stored by the provider (NFR-P5); reasoning tokens are billed as output.
-        return {"openai_store": False, "openai_reasoning_effort": self.effort}
+        return OpenAIResponsesModelSettings(
+            openai_store=False,
+            openai_reasoning_effort=self.effort,  # pyright: ignore[reportArgumentType]
+        )
 
 
 # Prices and ceilings: spike #3 (docs/spikes/llm-cost.md) and ADR-0004 point 4.
@@ -114,12 +116,12 @@ class LlmGateway:
             logger.warning("llm budget guard refused step=%s", step)
             raise BudgetExceeded(step)
 
-        # No tools, and no instrumentation: tracing is off by default and nothing enables it (NFR-P5).
+        # No tools; tracing is off by default and nothing enables it (NFR-P5).
         agent = Agent(
             self._model_factory(config),
             output_type=output_type,
             instructions=instructions,
-            model_settings=config.model_settings(),  # pyright: ignore[reportArgumentType]
+            model_settings=config.model_settings(),
         )
         usage = RunUsage()
         limits = UsageLimits(
@@ -132,7 +134,11 @@ class LlmGateway:
         except TimeoutError:
             raise LlmError("timeout") from None
         except Exception as exc:  # a library error message may carry prompt or answer text
-            reason = "invalid_output" if type(exc).__name__ == "UnexpectedModelBehavior" else "model_error"
+            reason = (
+                "invalid_output"
+                if type(exc).__name__ == "UnexpectedModelBehavior"
+                else "model_error"
+            )
             logger.warning("llm call failed step=%s error=%s", step, type(exc).__name__)
             raise LlmError(reason) from None
         finally:
