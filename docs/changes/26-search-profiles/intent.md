@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #26 |
 | **Author** | ArtemenkoAndrii (owner); drafted by Claude |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-02 |
 
 ## Problem
