@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #26 |
 | **Author** | Andrii Artemenko (from issue #26; drafted by Claude) |
-| **Status** | Draft |
+| **Status** | Accepted (owner's answers to the open questions, 2026-12-02) |
 | **Date** | 2026-12-02 |
 
 ## Problem
@@ -24,11 +24,13 @@ When this is done, the user can:
 - set the notification email in Settings;
 - do all of this comfortably on a phone.
 
+The preview is structured, as in UC-03 step 4: contacts from the resume; positions, salary, location and exclusions from the requirements file.
+
 ## Affected users and systems
 
 - Users: the owner (single-user MVP).
 - Systems: the web app, and storage of profiles and uploaded files. Files hold personal data.
-- Use cases: UC-02 (settings, notification email), UC-03 (create a profile, with preview), UC-04 (activate, deactivate, delete). The issue does not list editing, so whether replacing a file belongs here is an open question.
+- Use cases: UC-02 (settings, notification email), UC-03 (create a profile, with preview), UC-04 (activate, deactivate, delete). Replacing a file (UC-04 A2) is not part of this change.
 
 ## Constraints
 
@@ -42,11 +44,13 @@ When this is done, the user can:
 - Running a profile, now or on schedule (#27, #31).
 - Re-apply period in Settings (S5, #30).
 - Anything that uses the profile content beyond showing a preview.
+- Editing a profile or replacing its files (UC-04 A2); to change a file the user deletes the profile and creates it again.
+- Verifying the notification email: a wrong address is the user's responsibility.
 
-## Open questions
+## Decisions (owner, 2026-12-02)
 
-1. Editing: the issue lists activate, deactivate and delete but not replacing a file, although UC-04 A2 describes it. Is replacing a file in scope for #26?
-2. The preview: UC-03 step 4 shows extracted contacts, positions, salary and exclusions, which needs an LLM extraction. Issue #26 says "text preview of uploaded files". Is a plain text preview of each file enough for this issue, with structured extraction later?
-3. Activating a profile has no effect until the scheduler exists (#31). Should activation be allowed now, with only the state stored?
-4. Deleting a profile removes its runs and packages (UC-04 A3), but none exist yet. Is only the profile and its files deleted for now, with the cascade added when runs arrive?
-5. Notification email: UC-01 sets it from the sign-in email on first sign-in. Does #26 only add changing it, and must a changed address be verified?
+1. No editing in #26.
+2. The preview is structured (UC-03 step 4), not plain text.
+3. Activation only stores the state; it has no effect until the scheduler (#31) picks it up.
+4. Delete removes the profile and its files only; the cascade to runs and packages comes with the runs.
+5. The notification email can be changed; no verification.
