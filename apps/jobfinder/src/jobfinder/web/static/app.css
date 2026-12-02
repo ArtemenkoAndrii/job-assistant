@@ -69,3 +69,4 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .signout { order: 0; }
   main { padding: 2rem; }
 }
+.back { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
