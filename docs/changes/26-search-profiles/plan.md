@@ -30,9 +30,9 @@ Right after approval, the first commit saves this plan as `docs/changes/26-searc
 | `src/jobfinder/config.py` | modified: `llm_monthly_cap_usd: float = 10.0` |
 | `src/jobfinder/llm/gateway.py` | new: `StepConfig` (model id, effort, `UsageLimits`, prices), `REGISTRY` with `extract-preview` (Luna, low, 3 requests, 30k tokens, 25 s); `LlmGateway(ledger, secrets, cap, clock, model_factory)`; `run(step, output_type, instructions, prompt)`; `BudgetExceeded`, `LlmError`; default model factory = `OpenAIResponsesModel` with `store=False`, no instrumentation, key read once from the secret reader |
 | `src/jobfinder/llm/extraction.py` | new: `extract_resume`, `extract_requirements`, `extract_both` (concurrent); prompt wrapping in delimiters; `ExtractionError(reason)` (`budget`, `timeout`, `model_error`, `invalid_output`) (AC9, AC10) |
-| `src/jobfinder/evals/profile_extraction.py` | new: case loader, scoring (match / missing / wrong per field), report, `main()` (`python -m jobfinder.evals.profile_extraction`); an env-based secret reader for `OPENAI_API_KEY`; in-memory ledger; always exits 0 (AC19) |
+| `src/jobfinder/evals/profile_extraction.py` | new: case loader, scoring (match / missing / wrong per field), report, `main()` (`python -m jobfinder.evals.profile_extraction`); an env-based secret reader for `OPENAI_API_KEY`; in-memory ledger; always exits 0; the report shows expected and actual values for `wrong` and `missing` fields (AC19). It reads only the committed fictional folder (no `--root` option), so it can never print real data |
 | `evals/profile-extraction/` | new, committed, fictional: `requirements/` (bullets `.md`, prose `.txt`, `.pdf`, missing fields, injected text), `resumes/` (two), `expected.json`, `build_pdf.py` (stdlib-only generator of a text-layer PDF from a `.txt` source, so the binary is reproducible) |
-| `evals/README.md` | modified: a section on this eval: what it is, how to run it with a key, that it is not a CI gate |
+| `evals/README.md` | modified: a section on this eval: what it is, that it is not a CI gate, and how to run it safely: a **separate OpenAI project key with a small spend limit**, never the production key; run in a separate terminal (not the agent's) with `read -rs`, passing the key to the one command only; never in `.env`, `devcontainer.json` or a shell profile, so the agent's environment never holds it |
 | `tests/unit/test_{files,profile_models,ledger,gateway,extraction,profile_eval}.py` | new |
 
 Not touched in PR1: web routes, templates, `storage/profiles_repo.py`, `file_store.py`, devcontainer, CI workflow, ADRs, use cases, NFRs. `docs/architecture.md` is checked for a line that calls the LLM gateway "planned" and updated only if it does.
@@ -45,7 +45,12 @@ Not touched in PR1: web routes, templates, `storage/profiles_repo.py`, `file_sto
 - **Value sets** live once, in `domain/profiles.py`, and are also the JSON schema the model sees; a value outside a set fails validation (AC7).
 - **Text reading.** `.pdf` → `pypdf` text of all pages; `.txt` and `.md` → UTF-8 (BOM allowed). Checks in order: extension, size, content (`%PDF-` prefix or UTF-8), emptiness, text found, length. The reason carries no content.
 - **Eval data.** One fictional person across the files. Emails use `example.com`, URLs an `example.*` host (LinkedIn as `https://linkedin.example.com/in/…`), phone numbers the reserved `555-01xx` range. `expected.json` entries hold `id`, `kind` (`resume` / `requirements`), `file`, `tags` (`bullets`, `prose`, `pdf`, `missing_fields`, `injected`) and `expected` in the typed models' shape; the loader validates them with the same models.
-- **Eval run.** `OPENAI_API_KEY=… uv run python -m jobfinder.evals.profile_extraction`. It prints one block per case with each field's verdict and a summary line; the output contains field names and verdicts only, no values, so a pasted report carries no data beyond the fictional files.
+- **Eval run.** In a separate terminal, with the eval project key (see `evals/README.md`):
+  ```
+  read -rs -p "Eval key: " EVAL_KEY; echo
+  OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.profile_extraction; unset EVAL_KEY
+  ```
+  It prints one block per case: each field with its verdict (`match`, `missing`, `wrong`) and, for every `missing` or `wrong` field, the expected and the actual value, so a failing prompt can be fixed from the report. The data is fictional and committed, and the command reads only that folder, so the report carries nothing real. A summary line closes the report. The key is never printed or logged.
 
 ## Steps
 
@@ -60,7 +65,7 @@ Test first for each step; run `uv run pytest` for the new file before moving on.
 7. `llm/extraction.py` and `tests/unit/test_extraction.py` (AC5 no call on too-long, AC9, AC10, AC18).
 8. Eval data: write the fictional files and `expected.json`; `build_pdf.py` produces the PDF; commit both the generator and its output.
 9. `evals/profile_extraction.py` and `tests/unit/test_profile_eval.py` (AC19, AC20, AC21, plus a scoring unit test); the owner reviews the fictional files for invented-ness.
-10. `evals/README.md` section; check `docs/architecture.md`.
+10. `evals/README.md` section, including the key-handling rules above; check `docs/architecture.md`.
 11. Run `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh`, `scripts/audit.sh` and paste the output. Run the `verifier` subagent and quote its verdict.
 12. Open the PR (`Refs #26`, not `Closes`). Ask the owner to run the eval with the real key and paste the report into the PR as the evidence for AC11–AC14; findings that expose a prompt or model problem are fixed in this PR before merge.
 
@@ -73,7 +78,8 @@ Test first for each step; run `uv run pytest` for the new file before moving on.
 | `pydantic-ai-slim` or `pypdf` has no Python 3.14 wheel, or fails `pip-audit` | Step 2 finds out first; fallback: pin another version, or ignore a non-applicable finding by ID with a reason (ADR-0005) |
 | `uv` cannot write its cache in the sandbox, and PyPI is not reachable from it | Run with `UV_CACHE_DIR` under `$TMPDIR`; if PyPI is still blocked, ask the owner to run `uv add` and `scripts/lint.sh` outside the sandbox |
 | Firestore ledger code is tested only with a fake client | Keep it to one `set(..., merge=True)` with `Increment`; first real exercise is in PR2's deploy |
-| The eval cannot be run by me (no key, no route) | The owner runs it; AC11–AC14 stay open on the PR until the report is pasted |
+| The eval cannot be run by me (no key, no route) | The owner runs it in a separate terminal; AC11–AC14 stay open on the PR until the report is pasted |
+| The eval key leaks into the agent's environment or the repo | Separate project key with a small spend limit; `read -rs` into one command; never `.env`, `devcontainer.json` or a shell profile (documented in `evals/README.md`); the key is never printed or logged |
 | An LLM extracts a value the file does not state | Instructions forbid it, the eval's missing-fields case measures it, and PR2 shows the preview before saving |
 | Injection text steers the model | Delimiters, no tools, typed output with closed value sets; the injected-text case measures what remains |
 | A log line carries file text or extracted values | Gateway logs counts and cost only; `caplog` test on a text with a recognisable phone number and email (AC18) |
@@ -93,7 +99,7 @@ Test first for each step; run `uv run pytest` for the new file before moving on.
 | AC16 | `test_gateway.py`: two calls → two entries for `extract-preview` with tokens and cost |
 | AC17 | `test_gateway.py`: the secret reader saw only `openai-api-key`; model settings carry `store=False` and no instrumentation; registry values used |
 | AC18 | `test_gateway.py`, `test_extraction.py`: `caplog` holds no text, phone or email |
-| AC19 | `test_profile_eval.py`: the command with a fake model that returns the expected values → all `match`, exit 0; with a wrong value → `wrong`, still exit 0 |
+| AC19 | `test_profile_eval.py`: the command with a fake model that returns the expected values → all `match`, exit 0; with a wrong value → `wrong` and a missing value → `missing`, each report line showing the expected and the actual value, still exit 0 |
 | AC20 | `test_profile_eval.py`: 3–5 requirements files carrying each style tag, 1–2 resumes, expected values validate against the typed models, each file < 5 MB |
 | AC21 | `test_profile_eval.py`: regex scan of every eval file (emails, URLs, phones); the owner's review of names and companies |
 | AC22 | The autouse socket guard in `tests/conftest.py` is active for every new test; `scripts/test.sh` output pasted |
