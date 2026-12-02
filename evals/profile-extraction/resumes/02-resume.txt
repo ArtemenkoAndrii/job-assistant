@@ -9,4 +9,4 @@ Analyst, Tailspin Example, 2015 to 2019
   Wrote SQL reports for the finance team.
 
 LANGUAGES
-Polish (native), English (professional)
+Polish (native), English (professional), German

@@ -114,11 +114,17 @@ Test first for each step; run `uv run pytest` for the new file before moving on.
 - **`extract_*` checks the text length itself** (`ExtractionError("too_long")`, no LLM call) besides `read_upload`, so AC5 holds for any caller.
 - **`LlmGateway.openai_model` is public** (the test for AC17 calls it); `extract_both` collects both results before raising the first error, so both calls are costed.
 - **Format.** `ruff format` (py314 target) writes `except OSError, ValueError:` (PEP 758) in `evals/profile_extraction.py`.
+- **PR #89 review, 2026-12-02.**
+  - Resume `languages` is a map `{language: level or null}` (the shape of `required_languages` in the #24 labelling; #30 needs the level). Changed in the spec (R4, Requirements fields, AC6, AC11), `ResumeFields`, the prompt, `expected.json` and the scoring (a map is compared by name and level, case and order ignored). `resumes/02-resume.txt` now also lists a language without a level (German), which must come out as `null`.
+  - The salary prompt expands shorthand ("90k" becomes 90000, "1.2m" becomes 1200000). The PDF case is now "Pay: 65k-80k GBP a year before tax" (a plain hyphen: the hand-built PDF is Latin-1 and has no en dash); expected values are unchanged.
+  - `02-prose.txt` says "work in Lakeside or Riverton" instead of "time zones", so the locations are explicit.
+  - The eval's `_flatten` splits only nested models (salary), not maps.
+- **Carried to the PR2 plan:** call `read_upload` through `asyncio.to_thread` (it parses PDFs, which blocks the event loop) and cap the number of PDF pages it reads; use UTC for the ledger month (`LlmGateway` defaults to the local `datetime.now`; PR2's wiring passes a UTC clock, or the default changes).
 - **Dependency audit not run here.** `scripts/audit.sh` fails in the dev sandbox: `pip-audit` cannot create its cache (`platformdirs` refuses world-writable parents). CI runs it; the PR checks it.
 
 ## Evidence run (2026-12-02, dev sandbox)
 
 - `scripts/build.sh`: built `jobfinder-0.1.0` sdist and wheel.
 - `scripts/lint.sh`: every stage ok (shellcheck, JSON, Markdown links, A-1, ADR status, evals/private, infra rules, `terraform fmt`, Ruff check and format, Pyright 0 errors, gitleaks).
-- `scripts/test.sh`: hook and script tests ok; application tests `274 passed`.
+- `scripts/test.sh`: hook and script tests ok; application tests `276 passed` (after the review fixes).
 - Open: AC11–AC14 (owner's eval run with the real key), AC21's review of names and companies, `scripts/audit.sh` (CI).

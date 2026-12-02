@@ -25,6 +25,11 @@ def test_resume_has_exactly_the_six_contact_fields() -> None:
     assert set(ResumeFields.model_fields) == RESUME_FIELDS
 
 
+def test_languages_map_to_a_level_or_none() -> None:
+    resume = ResumeFields.model_validate({"languages": {"Polish": "native", "German": None}})
+    assert resume.languages == {"Polish": "native", "German": None}
+
+
 def test_requirements_have_exactly_the_eleven_fields() -> None:
     assert set(RequirementsFields.model_fields) == REQUIREMENT_FIELDS
 
@@ -34,6 +39,10 @@ def test_resume_rejects_an_extra_field_and_wrong_types() -> None:
         ResumeFields.model_validate({"name": "Alex Example", "salary": 1})
     with pytest.raises(ValidationError):
         ResumeFields.model_validate({"languages": "English"})
+    with pytest.raises(ValidationError):
+        ResumeFields.model_validate({"languages": ["English", "Spanish"]})  # a map, not a list
+    with pytest.raises(ValidationError):
+        ResumeFields.model_validate({"languages": {"English": 5}})
     with pytest.raises(ValidationError):
         ResumeFields.model_validate({"phone": 5550100})
 
@@ -86,7 +95,7 @@ def test_omitted_values_are_empty_and_nothing_is_filled_in() -> None:
         "phone": None,
         "linkedin": None,
         "location": None,
-        "languages": [],
+        "languages": {},
     }
     requirements = RequirementsFields.model_validate({})
     dump = requirements.model_dump()

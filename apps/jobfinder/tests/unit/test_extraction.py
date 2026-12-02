@@ -36,14 +36,16 @@ def gateway_for(scripted: ScriptedModel, ledger: InMemoryCostLedger | None = Non
 
 
 async def test_resume_result_is_the_typed_model() -> None:
-    scripted = ScriptedModel({"name": "Alex Example", "email": EMAIL, "languages": ["English"]})
+    scripted = ScriptedModel(
+        {"name": "Alex Example", "email": EMAIL, "languages": {"English": "native"}}
+    )
     resume = await extract_resume(gateway_for(scripted), "Alex Example")
     assert isinstance(resume, ResumeFields)
     assert (resume.name, resume.email, resume.phone, resume.languages) == (
         "Alex Example",
         EMAIL,
         None,
-        ["English"],
+        {"English": "native"},
     )
 
 

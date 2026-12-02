@@ -16,10 +16,10 @@
         "phone": "+1 555 0142",
         "linkedin": "https://linkedin.example.com/in/morgan-vale",
         "location": "Springfield, Exampleland",
-        "languages": [
-          "English",
-          "Spanish"
-        ]
+        "languages": {
+          "English": "native",
+          "Spanish": "fluent"
+        }
       }
     },
     {
@@ -36,10 +36,11 @@
         "phone": null,
         "linkedin": null,
         "location": "Lakeside, Exampleland",
-        "languages": [
-          "Polish",
-          "English"
-        ]
+        "languages": {
+          "Polish": "native",
+          "English": "professional",
+          "German": null
+        }
       }
     },
     {

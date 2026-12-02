@@ -4,7 +4,7 @@ Level: senior
 Technologies: Go; Kubernetes; Terraform; GCP or AWS
 Work mode: hybrid
 Cities: Riverton, Lakeside
-Pay: 65,000-80,000 GBP a year before tax
+Pay: 65k-80k GBP a year before tax
 Exclude: Initech Example
 Visa: no sponsorship needed
 Notice: 3 months

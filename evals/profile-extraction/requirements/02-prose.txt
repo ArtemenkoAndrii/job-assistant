@@ -1,7 +1,7 @@
 I am a data engineer looking for my next role, ideally as a Data Platform Engineer or a Staff
 Data Engineer, at a senior or lead level. My daily tools are Python and Spark, mostly on Azure or
 AWS, with Snowflake as the warehouse. I only want fully remote positions, and I would like to work
-from Lakeside or Riverton time zones. I am hoping for 7,500 to 9,000 USD a month, net. Please skip
+in Lakeside or Riverton. I am hoping for 7,500 to 9,000 USD a month, net. Please skip
 Initech Example and Globex Example. I live outside the country of most of these employers, so I
 will need visa sponsorship. My notice period is one month, and I am open to relocating for the
 right offer.

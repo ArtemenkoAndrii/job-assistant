@@ -117,6 +117,18 @@ def test_ac21_emails_urls_and_phones_are_fictional() -> None:
 # -- AC19: the command -----------------------------------------------------------------------
 
 
+def test_scoring_languages_compares_names_and_levels() -> None:
+    from jobfinder.domain.profiles import ResumeFields
+
+    expected = ResumeFields.model_validate({"languages": {"Polish": "native", "German": None}})
+    same = ResumeFields.model_validate({"languages": {"german": None, "polish": "Native"}})
+    assert {r.verdict for r in score(expected, same)} == {"match"}
+    other = ResumeFields.model_validate({"languages": {"Polish": "fluent", "German": None}})
+    assert {r.field: r.verdict for r in score(expected, other)}["languages"] == "wrong"
+    none = ResumeFields.model_validate({})
+    assert {r.field: r.verdict for r in score(expected, none)}["languages"] == "missing"
+
+
 def test_scoring_verdicts() -> None:
     expected = RequirementsFields.model_validate(
         {"positions": ["Lead Engineer"], "stack": [["Go"], ["AWS", "GCP"]], "relocation": "yes"}

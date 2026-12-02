@@ -23,7 +23,8 @@ You read a resume and return the person's contact data and nothing else.
 {_COMMON}
 
 Fields: name, email, phone, linkedin (the LinkedIn profile URL as written), location (current \
-location as written), languages (the languages the person says they speak, as written)."""
+location as written), languages (a map from each language the person says they speak, as \
+written, to its level as written, e.g. "native" or "C1"; null when no level is stated)."""
 
 REQUIREMENTS_INSTRUCTIONS = f"""\
 You read a job seeker's requirements file and return what they are looking for.
@@ -40,7 +41,8 @@ technologies only, not generic words such as microservices or DevOps.
 manager. Use the level word they state; no level word means an empty list.
 - work_mode: only from: remote, hybrid, on_site. Only when stated outright; "two days from home" \
 or "hybrid when possible" is not stated.
-- salary: min and max as whole numbers exactly as written (no conversion between periods), \
+- salary: min and max as whole numbers: expand shorthand such as 90k to 90000 and 1.2m to \
+1200000, otherwise take the number as written (no conversion between periods), \
 currency as a 3-letter code, period only "year" or "month", gross true for gross and false for \
 net. Each part is null when not stated.
 - locations: places they want to work, as written.

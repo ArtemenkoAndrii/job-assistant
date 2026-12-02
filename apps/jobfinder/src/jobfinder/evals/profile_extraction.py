@@ -89,7 +89,7 @@ def load_cases(root: Path = DEFAULT_ROOT) -> list[Case]:
 def _flatten(model: BaseModel) -> dict[str, Any]:
     flat: dict[str, Any] = {}
     for name, value in model.model_dump(mode="json").items():
-        if isinstance(value, dict):
+        if isinstance(getattr(model, name), BaseModel):  # a nested model (salary), not a map
             flat.update({f"{name}.{key}": inner for key, inner in value.items()})
         else:
             flat[name] = value
@@ -100,13 +100,15 @@ def _norm(value: Any) -> Any:
     """Case and spacing do not matter; the order of a list does not either (stack groups too)."""
     if isinstance(value, str):
         return " ".join(value.casefold().split())
+    if isinstance(value, dict):  # a map such as languages: keys and levels are compared
+        return tuple(sorted(((_norm(k), _norm(v)) for k, v in value.items()), key=repr))  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType, reportUnknownMemberType]
     if isinstance(value, list):
         return tuple(sorted((_norm(item) for item in value), key=repr))  # pyright: ignore[reportUnknownArgumentType, reportUnknownVariableType]
     return value
 
 
 def _empty(value: Any) -> bool:
-    return value is None or value == [] or value == ""
+    return value is None or value == [] or value == {} or value == ""
 
 
 def score(expected: BaseModel, actual: BaseModel) -> list[FieldResult]:

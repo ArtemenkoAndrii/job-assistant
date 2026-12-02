@@ -53,7 +53,8 @@ class ResumeFields(_Model):
     phone: Text | None = None
     linkedin: Text | None = None
     location: Text | None = None
-    languages: list[Text] = Field(default_factory=list, max_length=MAX_ITEMS)
+    # language -> level as written, None when no level is stated (as `required_languages` in #24)
+    languages: dict[Text, Text | None] = Field(default_factory=dict, max_length=MAX_ITEMS)
 
 
 class Salary(_Model):
