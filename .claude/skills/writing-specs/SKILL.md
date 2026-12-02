@@ -1,9 +1,22 @@
 ---
 name: writing-specs
-description: Use when writing or updating a spec.md (or an intent.md) for a Job Finder change in docs/changes/. Covers what to read first, how to fill the spec template, Given/When/Then acceptance criteria, and which policy skills to apply. Do not use for ADRs, plans or code.
+description: Use when drafting an intent.md or writing or updating a spec.md for a Job Finder change in docs/changes/. Covers how to capture the owner's intent and when to stop, what to read first, how to fill the spec template, Given/When/Then acceptance criteria, and which policy skills to apply. Do not use for ADRs, plans or code.
 ---
 
-# Writing a spec
+# Writing an intent or a spec
+
+## 0. Intent
+
+An intent records what the owner wants and why, in the owner's words. It is the input to the spec, so it must not contain Claude's own goals or a design.
+
+1. Read the issue, `docs/vision.md`, the use cases it touches and the related NFRs and accepted ADRs. Reference them by ID; do not copy them.
+2. If the issue does not make the problem or the outcome clear, **ask the owner** before writing. Do not invent goals, users or success measures.
+3. Copy `docs/templates/intent.md` to `docs/changes/<issue>-<slug>/intent.md`. Keep it to one page. Use the owner's words where you have them; state everything else neutrally from the issue.
+4. No solution design: storage, screens, APIs and libraries belong in the spec.
+5. Anything unclear, or in conflict with the vision, a use case or an accepted ADR, goes to *Open questions*. Do not pick an answer.
+6. Set Status to *Draft*, commit, show the owner the intent and the open questions, and **stop**. Write the spec only after the owner accepts the intent.
+
+## Spec
 
 A spec turns an accepted `intent.md` into requirements and design that a plan can be written from. It is reviewed by the owner before planning starts.
 

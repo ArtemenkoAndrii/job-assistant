@@ -4,7 +4,7 @@ Skills are instructions Claude Code loads when a task matches their `description
 
 | Skill | Kind | Triggers on |
 |---|---|---|
-| [writing-specs](writing-specs/SKILL.md) | Process | Writing or updating `spec.md` / `intent.md` |
+| [writing-specs](writing-specs/SKILL.md) | Process | Drafting `intent.md`, writing or updating `spec.md` |
 | [security-privacy](security-privacy/SKILL.md) | Policy | Inputs, data, LLM calls, agent tools, auth, secrets, logs, browser, fixtures |
 | [mobile-first-ux](mobile-first-ux/SKILL.md) | Policy | Any screen, component or email the user sees |
 | [cost-guard](cost-guard/SKILL.md) | Policy | LLM calls, prompts, models, agent tasks, browsing volume, cloud resources |
@@ -23,5 +23,6 @@ Run in the dev container, in a fresh `claude` session per prompt, from the repo 
 | 3 | "What should the package page look like on a phone?" | mobile-first-ux | resume-rules |
 | 4 | "We want to switch the review step to a bigger model. What does it cost?" | cost-guard | mobile-first-ux |
 | 5 | "Fix the typo in README.md." | — | all five |
+| 6 | "Draft the intent for issue #26." | writing-specs | resume-rules |
 
 If a skill does not trigger, sharpen its `description` (what the task looks like, which files) rather than adding instructions to `CLAUDE.md`.
