@@ -18,7 +18,7 @@ From issue #26: "Users manage up to 3 search profiles."
 When this is done, the user can:
 
 - create a profile by uploading a base resume and a requirements file (.pdf / .txt / .md). The requirements cover salary range, positions, excluded companies, work permit and notice period;
-- see a text preview of what was read from each uploaded file before saving;
+- see a preview of what was read from each uploaded file before saving;
 - activate, deactivate and delete a profile;
 - have at most 3 profiles;
 - set the notification email in Settings;
