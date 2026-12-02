@@ -81,10 +81,12 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["job_id", "title"],
+            "required": ["job_id", "title", "company", "location"],
             "properties": {
-              "job_id": {"type": "string", "minLength": 1},
-              "title": {"type": "string"}
+              "job_id": {"type": ["string", "null"], "minLength": 1},
+              "title": {"type": "string"},
+              "company": {"type": ["string", "null"]},
+              "location": {"type": ["string", "null"]}
             }
           }
         }

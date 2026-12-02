@@ -15,7 +15,7 @@ Real pages hold job-board content and reveal the owner's job search, so they nev
 
 Both folders have the same layout and are read by the same `load_dataset()`. Their content differs on purpose:
 
-- `private` measures extraction quality on real vacancies (#25): many real vacancies, later the real search pages and their cassettes.
+- `private` measures extraction quality on real vacancies (#25): real vacancies, real search-result pages and the cassettes that link a card to its recorded vacancy.
 - `synthetic` checks the mechanics in CI (stop triggers, replay, loader): a few invented vacancies and search pages as format examples, stop pages (never recorded on purpose: hitting a challenge risks the owner's account) and cassettes.
 
 

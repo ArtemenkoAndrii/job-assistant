@@ -139,19 +139,27 @@
         "items": [
           {
             "job_id": "9000000001",
-            "title": "Senior Platform Engineer"
+            "title": "Senior Platform Engineer",
+            "company": "Northwind Example Labs",
+            "location": "Springfield, Exampleland (Hybrid)"
           },
           {
             "job_id": "9000000011",
-            "title": "Backend Developer"
+            "title": "Backend Developer",
+            "company": "Contoso Sample Works",
+            "location": "Shelbyville, Exampleland (Remote)"
           },
           {
             "job_id": "9000000012",
-            "title": "Staff Software Engineer"
+            "title": "Staff Software Engineer",
+            "company": "Fabrikam Demo Systems",
+            "location": "Ogdenville, Exampleland (On-site)"
           },
           {
             "job_id": "9000000013",
-            "title": "Lead Data Engineer"
+            "title": "Lead Data Engineer",
+            "company": "Globex Invented Corp",
+            "location": "Capital City, Exampleland (Hybrid)"
           }
         ]
       },
@@ -174,15 +182,21 @@
         "items": [
           {
             "job_id": "9000000002",
-            "title": "Ingeniero de plataforma senior"
+            "title": "Ingeniero de plataforma senior",
+            "company": "Example Labs SL",
+            "location": "Villa Ejemplo"
           },
           {
             "job_id": "9000000021",
-            "title": "Desarrollador backend"
+            "title": "Desarrollador backend",
+            "company": "Muestra Sistemas SA",
+            "location": "Ciudad Muestra"
           },
           {
             "job_id": "9000000022",
-            "title": "Lead Software Engineer"
+            "title": "Lead Software Engineer",
+            "company": "Demostración Digital SL",
+            "location": "Ejemploland"
           }
         ]
       },

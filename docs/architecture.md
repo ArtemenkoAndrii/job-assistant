@@ -252,7 +252,7 @@ The steps, in order, are in [docs/runbooks/bootstrap.md](runbooks/bootstrap.md).
 | The Personal-mode refresh token still works 7+ days after issue (press "Send test email" after 2026-12-05) | ADR-0010 |
 | Worker CPU and memory sizing (a job execution takes about 30 s to start) | first real runs (ADR-0006) |
 | Log the HTTP status of Gmail and Secret Manager failures; give a secret read failure its own reason | #71 follow-up |
-| Recorded search-result pages (#24 step 8); evals with injected vacancy text, runner and CI gate | #24, #25 |
+| Evals with injected vacancy text, runner and CI gate | #25 |
 | Review of the browsing approach against real runs | #38 |
 
 ## 10. Learnings from the walking skeleton

@@ -35,6 +35,12 @@ Labels were made in a review sheet and exported to `expected.json`. In the sheet
 18. **Dedup group:** the same vacancy under different IDs or boards gets one shared name; otherwise `n/a`.
 19. **Tags and evidence** are annotations for analysing results, not fields the model extracts. Fix them only if clearly wrong.
 
+## Search result lists
+
+20. One item per job card, in the order of the snapshot — promoted cards, repeated cards and the cards after «We found more results related to your search…» included.
+21. **Job ID:** from the card's job link (Glassdoor `jl=<id>`). LinkedIn cards carry no link, so `n/a` (`null`) — except the selected card, whose id is the `currentJobId` in the page URL of the snapshot.
+22. **Title, company and location:** as shown on the card. A title's accessibility suffix such as «(Verified job)» is not part of the title.
+
 ## Review
 
 A record becomes ground truth only after a human review: fix wrong values, add a comment if useful, and mark it reviewed (`labeling.method` `llm_draft+human_review` or `human`, with `reviewer` and `reviewed_at`). A disagreement with a rule changes the rule here, for all records.
@@ -56,6 +62,7 @@ A record becomes ground truth only after a human review: fix wrong values, add a
 | `apply_url`, `ats_vendor` | `null` when not on the page |
 | `dedup_group` | same id for records that are the same vacancy (at least two members) or `null` |
 | `tags` | lower-case snake_case labels of the traps a record contains |
+| `items` (search records) | list of `{job_id, title, company, location}`, one per card; `job_id` `null` when the card has no job link (rule 21) |
 | `labeling` | `method`, `reviewer`, `reviewed_at`, `comment` |
 
 A value the page does not state is `null` (`n/a` in the sheet), never guessed.

@@ -12,6 +12,7 @@ import pytest
 
 from jobfinder.evals.dataset import (
     DatasetError,
+    SearchRecord,
     VacancyRecord,
     load_dataset,
     stop_reason,
@@ -148,6 +149,23 @@ def test_page_outside_pages_folder_is_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(DatasetError, match="outside pages/"):
         load_dataset(build(tmp_path, mutate))
+
+
+def test_search_item_without_job_link_has_null_job_id(tmp_path: Path) -> None:
+    """Rule 21: a LinkedIn card has no job link, so its job_id is null."""
+
+    def mutate(root: Path) -> None:
+        def edit(d: dict[str, Any]) -> None:
+            search = next(r for r in d["records"] if r.get("kind") == "search")
+            search["expected"]["items"][1]["job_id"] = None
+
+        edit_expected(root, edit)
+
+    root = build(tmp_path, mutate)
+    searches = [r for r in load_dataset(root).records if isinstance(r, SearchRecord)]
+    assert searches[0].expected.items[1].job_id is None
+    schema = json.loads((REPO / "evals" / "schema" / "expected.schema.json").read_text("utf-8"))
+    jsonschema.validate(json.loads((root / "expected.json").read_text("utf-8")), schema)
 
 
 def test_rule_values_manager_and_email_are_accepted(tmp_path: Path) -> None:
