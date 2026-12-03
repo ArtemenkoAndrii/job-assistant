@@ -343,6 +343,9 @@ def delete_profile(request: Request, profile_id: str) -> Response:
     if profile is None:
         return Response("Profile not found.", status_code=404)
     try:
+        # Runs first: a running run stops at its next step when its document is gone (R17).
+        request.app.state.runs.delete_for_profile(profile_id)
+        request.app.state.vacancies.delete_for_profile(profile_id)
         for path in (profile.resume_path, profile.requirements_path):
             request.app.state.files.delete(path)
     except Exception as exc:

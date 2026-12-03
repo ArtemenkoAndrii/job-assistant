@@ -28,6 +28,10 @@ class VacancyRepository(Protocol):
 
     def by_run(self, run_id: str) -> list[Vacancy]: ...
 
+    def delete_for_profile(self, profile_id: str) -> int:
+        """Remove every vacancy of the profile (NFR-P4); a repeat call is not an error."""
+        ...
+
 
 _RETRIED = frozenset({FailReason.LLM_ERROR.value, FailReason.DETAILS_NOT_FOUND.value})
 
@@ -67,6 +71,13 @@ class InMemoryVacancyRepository:
         with self._lock:
             return [v for v in self._of(profile_id) if _is_reopenable(v)]
 
+    def delete_for_profile(self, profile_id: str) -> int:
+        with self._lock:
+            ids = [v.id for v in self.vacancies.values() if v.profile_id == profile_id]
+            for vacancy_id in ids:
+                del self.vacancies[vacancy_id]
+            return len(ids)
+
     def by_run(self, run_id: str) -> list[Vacancy]:
         with self._lock:
             return sorted(
@@ -91,6 +102,7 @@ def _to_doc(vacancy: Vacancy) -> dict[str, Any]:
         "reason": vacancy.reason,
         "created_at": vacancy.created_at,
         "expire_at": vacancy.expire_at,
+        "page": vacancy.page,
     }
     if vacancy.fields is not None:
         fields = vacancy.fields.model_dump(mode="json")
@@ -139,6 +151,7 @@ def _from_doc(doc_id: str, data: dict[str, Any]) -> Vacancy:
         job_id=data.get("job_id"),
         link=data.get("link"),
         fields=fields,
+        page=data.get("page"),
     )
 
 
@@ -170,6 +183,16 @@ class FirestoreVacancyRepository:
 
     def reopenable(self, profile_id: str) -> list[Vacancy]:
         return [v for v in self._of(profile_id) if _is_reopenable(v)]
+
+    def delete_for_profile(self, profile_id: str) -> int:
+        docs = list(self._db().collection(COLLECTION).where("profile_id", "==", profile_id).get())
+        db = self._db()
+        for start in range(0, len(docs), 400):  # a batch holds at most 500 writes
+            batch = db.batch()
+            for doc in docs[start : start + 400]:
+                batch.delete(doc.reference)
+            batch.commit()
+        return len(docs)
 
     def by_run(self, run_id: str) -> list[Vacancy]:
         query = self._db().collection(COLLECTION).where("run_id", "==", run_id)

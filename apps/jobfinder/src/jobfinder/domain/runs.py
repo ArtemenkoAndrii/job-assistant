@@ -24,6 +24,7 @@ class RunStatus(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
     STOPPED = "stopped"
+    BLOCKED = "blocked"
 
 
 ACTIVE = frozenset({RunStatus.QUEUED, RunStatus.RUNNING})
@@ -70,6 +71,29 @@ REASON_TEXT: dict[Reason, str] = {
     Reason.PROFILE_DELETED: "The profile was deleted while the run was going.",
     Reason.NO_POSITIONS: "The profile has no position to search for.",
 }
+
+
+# What to do about a run-level problem, one sentence per reason (spec R15, ADR-0014 point 3).
+ACTION_TEXT: dict[Reason, str] = {
+    Reason.LOGIN_WALL: "Sign in to A-1's browser again, then resume the run.",
+    Reason.CHALLENGE: "Wait a while, then resume the run.",
+    Reason.EMPTY_SNAPSHOT: "Check that A-1's browser shows LinkedIn, then resume the run.",
+    Reason.DAILY_LIMIT: "Resume the run tomorrow.",
+    Reason.OFF_POLICY: "Check A-1's browser, then resume the run.",
+    Reason.A1_NOT_CONFIGURED: "Add the A-1 address and token in Settings, then start a new run.",
+    Reason.A1_UNREACHABLE: "Check that A-1 is running, then resume the run.",
+    Reason.A1_AUTH: "Check the A-1 service token, then resume the run.",
+    Reason.BUDGET: "The budget starts again next month; the run keeps what it found.",
+}
+DEFAULT_ACTION = "Open the run page for details, then start a new run."
+
+
+def is_run_problem(status: RunStatus, reason: Reason | None) -> bool:
+    """A run-level problem the owner is emailed about (ADR-0014): blocked, stopped by the budget,
+    or failed. A single failed vacancy, a lost lease and a deleted profile are not."""
+    if status == RunStatus.BLOCKED or status == RunStatus.FAILED:
+        return True
+    return status == RunStatus.STOPPED and reason == Reason.BUDGET
 
 
 @dataclass

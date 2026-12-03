@@ -37,6 +37,7 @@ def build_dev() -> Dependencies:
         llm_factory=lambda: LlmGateway(
             InMemoryCostLedger(), InMemorySecretReader(), get_settings().llm_monthly_cap_usd
         ),
+        public_url=get_settings().public_url,
     )
 
 
@@ -70,6 +71,7 @@ def build() -> Dependencies:
             SecretManagerReader(settings.project_number),
             settings.llm_monthly_cap_usd,
         ),
+        public_url=settings.public_url,
     )
 
 

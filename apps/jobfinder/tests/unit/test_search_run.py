@@ -42,6 +42,12 @@ class Setup:
     def go(self) -> Any:
         return asyncio.run(execute(self.deps, self.run))
 
+    def go_resumed(self) -> Any:
+        """The run again, as the worker would: read from the repository after the resume."""
+        run = self.deps.runs.get(self.run.id)
+        assert run is not None
+        return asyncio.run(execute(self.deps, run))
+
     @property
     def vacancies(self) -> dict[str, Vacancy]:
         return {v.title: v for v in self.deps.vacancies.by_run(self.run.id)}  # type: ignore[attr-defined]
@@ -323,11 +329,11 @@ class BlockingLinkedIn(FakeLinkedIn):
         return result
 
 
-def test_a_block_ends_the_run_failed_and_leaves_the_rest_found_for_the_next_run() -> None:
+def test_a_block_ends_the_run_blocked_and_leaves_the_rest_found_for_the_next_run() -> None:
     pages = [cards("A", "B", "C")]
     s = setup(pages, fake=BlockingLinkedIn(pages, block_on_click=2))
     result = s.go()
-    assert (result.status, result.reason) == (RunStatus.FAILED, Reason.LOGIN_WALL)
+    assert (result.status, result.reason) == (RunStatus.BLOCKED, Reason.LOGIN_WALL)
     assert s.vacancies["A"].status == VacancyStatus.MATCHED
     for title in ("B", "C"):
         assert (s.vacancies[title].status, s.vacancies[title].reason) == (
@@ -336,10 +342,10 @@ def test_a_block_ends_the_run_failed_and_leaves_the_rest_found_for_the_next_run(
         )
 
 
-def test_a_budget_stop_ends_the_run_failed_with_the_reason_and_leaves_vacancies_found() -> None:
+def test_a_budget_stop_ends_the_run_stopped_and_leaves_vacancies_found() -> None:
     s = setup([cards("A", "B")], spent=9.99)
     result = s.go()
-    assert (result.status, result.reason) == (RunStatus.FAILED, Reason.BUDGET)
+    assert (result.status, result.reason) == (RunStatus.STOPPED, Reason.BUDGET)
     assert s.fake.clicks == []
 
 
@@ -359,7 +365,7 @@ def test_a_deleted_profile_stops_the_run_at_the_next_step_with_no_further_write(
     result = s.go()
     assert (result.status, result.reason) == (RunStatus.STOPPED, Reason.PROFILE_DELETED)
     assert len(fake.clicks) == 1
-    assert s.vacancies["B"].status == VacancyStatus.FOUND  # stored before the delete, not changed
+    assert s.vacancies == {}  # nothing of the deleted profile is left behind
 
 
 def test_a_vacancy_whose_details_pane_is_not_found_fails_and_is_tried_again_next_run() -> None:

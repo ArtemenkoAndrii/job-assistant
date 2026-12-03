@@ -155,6 +155,7 @@ class Vacancy:
     job_id: str | None = None
     link: str | None = None
     fields: VacancyFields | None = None
+    page: int | None = None  # the search page (0 or 1) its card was read on, to find it again
 
     @property
     def match_key(self) -> str | None:

@@ -5,8 +5,9 @@ no tools) and judges stack and location. Before each step the loop checks that t
 profile still exist. Logs carry counts and reason codes only: never a title, a company, page text
 or a profile value (NFR-P6).
 
-Until PR3b a browser block or a budget stop ends the run as *failed* with the reason, and the
-vacancies not yet opened stay *found* with the reason, so the next run takes them again.
+A browser block ends the run *blocked* and a budget stop ends it *stopped*, each with its reason;
+the vacancies not yet opened stay *found* with the reason, so a resume (R14) or the next run takes
+them again. A resumed run keeps its counters and never exceeds 2 search pages or 25 vacancies.
 """
 
 import logging
@@ -50,6 +51,7 @@ log = logging.getLogger(__name__)
 SEARCH_PAGES = 2  # NFR-B2
 MAX_OPENED = 25  # NFR-B2
 COUNTERS = (
+    "attempts",
     "pages_read",
     "cards",
     "already_seen",
@@ -90,8 +92,7 @@ class _Run:
     def __init__(self, deps: SearchDeps, run: Run) -> None:
         self.deps = deps
         self.run = run
-        self.counters: dict[str, int] = dict.fromkeys(COUNTERS, 0)
-        self.attempts = 0  # vacancy pages opened or tried: the limit counts these
+        self.counters: dict[str, int] = {**dict.fromkeys(COUNTERS, 0), **run.counters}
         self.known_titles: set[str] = set()
         self.known_ids: set[str] = set()
         self.again_by_title: dict[str, Vacancy] = {}
@@ -147,9 +148,10 @@ class _Run:
                 raise BudgetExceeded from None
             raise _SearchFailed from None
         self.counters["pages_read"] += 1
+        self.save()
         return result.cards
 
-    def deduplicate(self, cards: list[SearchCard], profile: Profile) -> list[Vacancy]:
+    def deduplicate(self, cards: list[SearchCard], profile: Profile, page: int) -> list[Vacancy]:
         """Drop seen and repeated cards, store excluded ones, return the vacancies to open."""
         pending: list[Vacancy] = []
         for card in cards:
@@ -164,6 +166,7 @@ class _Run:
                 self.known_ids.add(match)
             if company_excluded(card.company, profile.requirements.excluded_companies):
                 vacancy = self.new_vacancy(card, profile)
+                vacancy.page = page
                 vacancy.status = VacancyStatus.SKIPPED_BY_FILTER
                 vacancy.reason = SkipReason.EXCLUDED_COMPANY.value
                 self.deps.vacancies.add(vacancy)
@@ -174,26 +177,38 @@ class _Run:
             )
             if earlier is not None:
                 earlier.run_id = self.run.id
+                earlier.page = page
                 earlier.status = VacancyStatus.FOUND
                 earlier.reason = None
                 self.deps.vacancies.update(earlier)
                 pending.append(earlier)
                 continue
             vacancy = self.new_vacancy(card, profile)
+            vacancy.page = page
             self.deps.vacancies.add(vacancy)
             pending.append(vacancy)
         return pending
 
     async def open_all(self, pending: list[Vacancy]) -> None:
         for position, vacancy in enumerate(pending):
-            if self.attempts >= MAX_OPENED:
+            if self.counters["attempts"] >= MAX_OPENED:
                 for rest in pending[position:]:
                     self._set(rest, VacancyStatus.FOUND, FoundReason.LIMIT.value)
-                    self.counters["not_opened"] += 1
                 return
             profile = self.checkpoint()
-            self.attempts += 1
-            await self._open_one(vacancy, profile)
+            self.counters["attempts"] += 1
+            try:
+                await self._open_one(vacancy, profile)
+            except BrowserBlockedError, BudgetExceeded:
+                if vacancy.status == VacancyStatus.FOUND and vacancy.reason is None:
+                    self.counters["attempts"] -= 1  # not done: a resume tries it again
+                raise
+            try:
+                self.checkpoint()
+            except _Abandoned:
+                # The profile was deleted while this page was open: remove what was just written.
+                self.deps.vacancies.delete_for_profile(profile.id)
+                raise
             self.save()
 
     def _set(self, vacancy: Vacancy, status: VacancyStatus, reason: str | None) -> None:
@@ -256,11 +271,31 @@ class _Run:
         for vacancy in pending:
             if vacancy.status == VacancyStatus.FOUND and vacancy.reason is None:
                 self._set(vacancy, VacancyStatus.FOUND, reason.value)
-                self.counters["not_opened"] += 1
+
+    def count_not_opened(self) -> None:
+        found = self.deps.vacancies.by_run(self.run.id)
+        self.counters["not_opened"] = sum(v.status == VacancyStatus.FOUND for v in found)
+
+    async def open_earlier(self, profile: Profile) -> list[Vacancy]:
+        """A resumed run opens the vacancies it left *found* first, page by page (R14)."""
+        left = [
+            v for v in self.deps.vacancies.by_run(self.run.id) if v.status == VacancyStatus.FOUND
+        ]
+        requirements = profile.requirements
+        location = requirements.locations[0] if requirements.locations else None
+        for page in sorted({v.page or 0 for v in left}):
+            if self.counters["attempts"] >= MAX_OPENED:
+                break
+            self.checkpoint()
+            self.deps.browser.open_search_page(requirements.positions, location, page)
+            self.deps.browser.snapshot()
+            await self.open_all([v for v in left if (v.page or 0) == page])
+        return left
 
 
 async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
-    """Run the search for `run`. The caller (the worker) records the final status."""
+    """Run the search for `run`, or continue it after a block. The caller (the worker) records the
+    final status."""
     state = _Run(deps, run)
     pending: list[Vacancy] = []
     try:
@@ -268,16 +303,17 @@ async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
         if not profile.requirements.positions:
             return SearchOutcome(RunStatus.FAILED, Reason.NO_POSITIONS)
         state.load_history(profile)
-        for page in range(SEARCH_PAGES):
+        pending += await state.open_earlier(profile)
+        for page in range(state.counters["pages_read"], SEARCH_PAGES):
+            if state.counters["attempts"] >= MAX_OPENED:
+                break
             state.checkpoint()
             cards = await state.read_page(profile, page)
             if not cards:
                 break
-            batch = state.deduplicate(cards, profile)
+            batch = state.deduplicate(cards, profile, page)
             pending += batch
             await state.open_all(batch)
-            if state.attempts >= MAX_OPENED:
-                break
         outcome = SearchOutcome(RunStatus.COMPLETED)
     except _Abandoned:
         log.info("run %s: the run or its profile is gone; stopped without writing", run.id)
@@ -286,12 +322,13 @@ async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
         return SearchOutcome(RunStatus.FAILED, Reason.NO_POSITIONS)
     except BrowserBlockedError as blocked:
         state.leave_found(pending, FoundReason.BLOCKED)
-        outcome = SearchOutcome(RunStatus.FAILED, blocked.reason)
+        outcome = SearchOutcome(RunStatus.BLOCKED, blocked.reason)
     except BudgetExceeded:
         state.leave_found(pending, FoundReason.STOPPED)
-        outcome = SearchOutcome(RunStatus.FAILED, Reason.BUDGET)
+        outcome = SearchOutcome(RunStatus.STOPPED, Reason.BUDGET)
     except _SearchFailed:
         outcome = SearchOutcome(RunStatus.FAILED, Reason.INTERNAL_ERROR)
+    state.count_not_opened()
     state.save()
     log.info("run %s counters %s", run.id, state.counters)
     return outcome

@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     llm_monthly_cap_usd: float = 10.0
     # The private Cloud Storage bucket for the profile files (ADR-0007); unused in `dev`.
     files_bucket: str = ""
+    # The web app's address, for the link in a run-level email (the service uri; not secret).
+    public_url: str = ""
 
     @property
     def is_dev(self) -> bool:

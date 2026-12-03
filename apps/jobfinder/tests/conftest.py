@@ -21,6 +21,7 @@ from jobfinder.storage.file_store import InMemoryFileStore
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
 from jobfinder.storage.runs_repo import InMemoryRunRepository
 from jobfinder.storage.settings_repo import InMemorySettingsRepository
+from jobfinder.storage.vacancies_repo import InMemoryVacancyRepository
 from jobfinder.web.app import create_app
 from jobfinder.web.auth import IAP_HEADER, IAP_ISSUER, KeyProvider
 from jobfinder.web.jobs import JobStartError
@@ -115,6 +116,11 @@ def runs_repo() -> InMemoryRunRepository:
 
 
 @pytest.fixture
+def vacancies_repo() -> InMemoryVacancyRepository:
+    return InMemoryVacancyRepository()
+
+
+@pytest.fixture
 def profiles_repo() -> InMemoryProfileRepository:
     return InMemoryProfileRepository()
 
@@ -137,6 +143,7 @@ def make_client(
     job_starter: FakeJobStarter,
     profiles_repo: InMemoryProfileRepository,
     file_store: InMemoryFileStore,
+    vacancies_repo: InMemoryVacancyRepository,
 ) -> Callable[..., TestClient]:
     def make(gateway: Any = None, **overrides: Any) -> TestClient:
         values: dict[str, Any] = {
@@ -154,6 +161,7 @@ def make_client(
             profiles=profiles_repo,
             files=file_store,
             gateway=gateway,
+            vacancies_repo=vacancies_repo,
         )
         return TestClient(app, base_url=f"https://{HOST}", follow_redirects=False)
 
