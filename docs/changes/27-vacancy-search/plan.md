@@ -92,9 +92,9 @@ Reused as is: the `BrowserGateway` skeleton (`check_search_page`, `_call`, `_ins
 
 | File | Change |
 |---|---|
-| `src/jobfinder/domain/runs.py` | `RunStatus.BLOCKED`; `Reason.BUDGET`, `Reason.PROFILE_DELETED`; texts |
+| `src/jobfinder/domain/runs.py` | `RunStatus.BLOCKED`; `ACTION_TEXT` and `is_run_problem` (the reasons `budget` and `profile_deleted` came in PR3a) |
 | `src/jobfinder/pipeline/search_run.py` | `BrowserBlockedError` → *blocked* with the reason; `BudgetExceeded` → *stopped*; remaining vacancies `found` with `blocked` or `stopped`; resume path (reads counters, opens `found` first, skips pages read) |
-| `src/jobfinder/storage/runs_repo.py`, `vacancies_repo.py` | `resume(run_id)` (only *blocked*), `delete_for_profile`, `unsent_problems(since)`, `record_delivery` |
+| `src/jobfinder/storage/runs_repo.py`, `vacancies_repo.py` | `resume(run_id, now)` (only *blocked*), `delete_for_profile`, `record_delivery`; the re-send reads `list_recent` (no `unsent_problems`) |
 | `src/jobfinder/notify/notifier.py`, `email_channel.py` | events `RunBlocked`, `RunStopped`, `RunFailed` (profile name, run id, reason, link; subject and body like `TestMessage`); the email channel renders them with CR/LF stripped from headers |
 | `src/jobfinder/worker/main.py` | after the run, notify on a run-level problem and record delivery; at start, re-send for problems that ended less than a day ago without delivery |
 | `src/jobfinder/config.py` | `public_url: str = ""` (`JOBFINDER_PUBLIC_URL`) |
