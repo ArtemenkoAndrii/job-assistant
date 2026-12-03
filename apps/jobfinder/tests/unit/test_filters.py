@@ -68,7 +68,18 @@ def test_ac10_currency_is_converted_and_unknowns_pass() -> None:
 def test_ac10_the_profile_without_a_minimum_or_a_currency_does_not_filter() -> None:
     cheap = vacancy(**pay(1_000, 2_000, "EUR", "year"))
     assert check_vacancy(cheap, profile()) is None
-    assert check_vacancy(cheap, profile(salary={"min": 60_000})) is None
+    assert check_vacancy(cheap, profile(salary={"min": 60_000})) is None  # no currency
+
+
+def test_ac10_a_profile_minimum_without_a_period_is_a_year() -> None:
+    yearly = profile(salary={"min": 60_000, "currency": "EUR"})
+    assert check_vacancy(vacancy(**pay(3_000, 4_000, "EUR", "month")), yearly) == SkipReason.SALARY
+    assert check_vacancy(vacancy(**pay(4_000, 5_000, "EUR", "month")), yearly) is None
+
+
+def test_ac10_a_profile_minimum_without_a_currency_turns_the_filter_off() -> None:
+    no_currency = profile(salary={"min": 60_000, "period": "year"})
+    assert check_vacancy(vacancy(**pay(1, 2, "EUR", "year")), no_currency) is None
 
 
 def test_ac10_the_original_salary_is_not_changed() -> None:

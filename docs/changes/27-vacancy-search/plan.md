@@ -267,3 +267,5 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 - **Not yet run:** the real-model eval (AC15 to AC18) is the owner's action; the unit tests use fake models only.
 
 - **Names differ from the PR2 table:** the verdict step is `check_fit(verdict)` (not `apply_fit`), `check_card` takes the company name (not the card), and no `evals/synthetic/cassettes/` were added: the extraction eval reads recorded pages, and the unit tests use a scripted fake model.
+- **Review fix, salary filter:** a profile minimum with no period is treated as a year; with no currency the filter stays off (the spec's Filter rules say so; the earlier entry "profile salary without currency or period does not filter" is replaced by this). Follow-up for #26: the profile preview should later warn when the salary has no currency.
+- **Note for PR3a, search snapshot size:** a search snapshot over `MAX_SEARCH_CHARS` must be cropped to the results list by the gateway, not refused, or every search fails when targeted snapshots are not available on A-1. `extract_search` keeps refusing an over-long text (`too_long`) as its last guard.

@@ -77,7 +77,7 @@ No other contradiction with an accepted ADR was found.
 | `location` | `locations`, `work_mode` | `location`, `work_mode` | the model says the vacancy cannot be worked from any wanted place | passes |
 | `stack` | `stack` groups, `positions` | `stack_required`, `stack_nice` | the model says the vacancy's core technology is not in the profile's families | passes |
 
-A profile value that is empty or `null` turns that filter off. Salary conversion (decision 8) uses a fixed table in code: currency rates to one base for the currencies the owner uses (plan fixes the list, date and values), and period factors month 12, day 260, hour 2080 per year. A currency outside the table passes the filter. The stored and shown salary is always the original.
+A profile value that is empty or `null` turns that filter off. Salary conversion (decision 8) uses a fixed table in code: currency rates to one base for the currencies the owner uses (plan fixes the list, date and values), and period factors month 12, day 260, hour 2080 per year. A currency outside the table passes the filter. A profile `min` with no period counts as a year; a profile `min` with no currency turns the salary filter off (no guessing). The stored and shown salary is always the original.
 
 ### Non-functional
 

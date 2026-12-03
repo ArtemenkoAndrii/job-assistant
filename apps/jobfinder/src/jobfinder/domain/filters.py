@@ -34,8 +34,9 @@ def _salary_below_minimum(fields: VacancyFields, requirements: RequirementsField
     wanted = requirements.salary
     if wanted.min is None:
         return False
+    # No period on the profile means a year; no currency means the filter is off (no guessing).
     minimum = to_eur_per_year(
-        wanted.min, wanted.currency, wanted.period.value if wanted.period else None
+        wanted.min, wanted.currency, wanted.period.value if wanted.period else "year"
     )
     offered = top_eur_per_year(fields.salary)
     if minimum is None or offered is None:
