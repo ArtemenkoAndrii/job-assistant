@@ -30,11 +30,11 @@ Reused as is: the `BrowserGateway` skeleton (`check_search_page`, `_call`, `_ins
 | Registry, `extract-search` | gpt-6-luna, effort low, 3 requests, 60,000 tokens, 25 s |
 | Registry, `extract-vacancy` | gpt-6-luna, effort low, 3 requests, 40,000 tokens, 25 s |
 | Registry, `judge-fit` | gpt-6-luna, effort low, 3 requests, 15,000 tokens, 25 s |
-| Search URL | `https://www.linkedin.com/jobs/search/?keywords=<kw>&location=<loc>&f_TPR=r604800&start=<0 or 25>`; `<kw>` is the first 5 positions, each cut to 80 characters, each in quotes, joined with ` OR `, URL-encoded; `location` is omitted when the profile has none |
+| Search URL | `https://www.linkedin.com/jobs/search/?keywords=<kw>&location=<loc>&f_TPR=r604800&start=<0 or 25>`; `<kw>` is the first 5 positions, each cut to 80 characters, each in parentheses and no quotes, joined with ` OR `, then URL-encoded: `(Lead Backend) OR (Solution Architect)` becomes `%28Lead%20Backend%29%20OR%20%28Solution%20Architect%29`; a position containing `(` or `)` has them removed first; `location` is omitted when the profile has none |
 | Company key | NFKD, strip accents, casefold, remove punctuation, drop trailing legal-form words (`inc ltd llc gmbh sl sa ag bv plc corp co limited srl spa ab oy`), collapse spaces |
 | Title key | `<company key>\|<title casefolded, punctuation removed, spaces collapsed>`; the `(Verified job)` suffix is removed by the extraction rules (labelling rule 22), not here |
 | Salary periods to year | year 1, month 12, day 260, hour 2080 |
-| Currency table to EUR | `EUR 1.00, USD 0.90, GBP 1.15, CHF 1.05, PLN 0.23, SEK 0.09`, dated 2026-12-03 in the file; **rounded starting values for the owner to confirm in review**; any other currency passes the filter |
+| Currency table to EUR | `EUR 1.00, USD 0.90, GBP 1.15, CHF 1.05, PLN 0.23, SEK 0.09`, dated 2026-12-03 in the file; rounded values, **confirmed by the owner in the plan review**; any other currency passes the filter |
 | Vacancy link | `https://www.linkedin.com/jobs/view/<digits>` only |
 | Run list | latest 20, newest first |
 | Poll interval of the run page | 5 s via htmx while the run is queued or running |
@@ -55,6 +55,7 @@ Reused as is: the `BrowserGateway` skeleton (`check_search_page`, `_call`, `_ins
 | `evals/profile-extraction/requirements/` , `expected.json` | one new fictional requirements file for an AI-first profile and its expected values |
 | `apps/jobfinder/tests/unit/test_extraction.py`, `test_profile_eval.py` | AC1 |
 | `README.md` / `docs/changes/26-search-profiles/` | a note that profiles created before this change must be re-created to get the AI-first stack items |
+| `spikes/browser-flows/prompts/06-validate-27.md`, `spikes/browser-flows/README.md` | new prompt and a row in the scenario table: the A-1 check of the owner action "Before PR3a merges" (it has no code and touches no job board from the repo) |
 
 ### PR2 — models, LLM steps, filters, eval
 
@@ -123,7 +124,8 @@ Reused as is: the `BrowserGateway` skeleton (`check_search_page`, `_call`, `_ins
 3. Update UC-07 A5, UC-08, add the crash flow; update `architecture.md` (notification events, navigation in search runs).
 4. Labelling rule 7 and version v4; leave the private labels to the owner.
 5. Extraction prompt, fictional AI-first requirements file and expected values, tests (AC1).
-6. `scripts/lint.sh`, `scripts/test.sh`; verifier; PR.
+6. The A-1 prompt `06-validate-27.md` and its row in the kit README (see Owner actions).
+7. `scripts/lint.sh`, `scripts/test.sh`; verifier; PR. The PR description lists the owner actions that follow from it.
 
 ### PR2
 
@@ -136,6 +138,7 @@ Reused as is: the `BrowserGateway` skeleton (`check_search_page`, `_call`, `_ins
 
 ### PR3a
 
+0. Needs the owner's A-1 check result (Owner actions) before the PR is merged; the code can be written before.
 1. Run and vacancy storage, in-memory first, then Firestore classes; retention (AC48).
 2. `browser/cards.py` and gateway methods against recorded synthetic pages through `ReplaySession` (AC22, AC23, AC30, AC31, AC34).
 3. The pipeline loop with fakes: search pages, dedup, prefilter, opening, filters, judging, storing, counters, limits (AC24–AC29, AC32, AC33, AC26a).
@@ -155,6 +158,48 @@ Reused as is: the `BrowserGateway` skeleton (`check_search_page`, `_call`, `_ins
 1. Routes and run view with unit tests (AC53–AC60, AC63).
 2. Templates and CSS, mobile first; UI checks (AC61, AC62).
 3. Docs touched by the change; the final checklist of CLAUDE.md for the whole issue; verifier verdict quoted in the PR.
+
+## Owner actions
+
+What only the owner can do, in order. Claude cannot do these (ADR status, private data, A-1, real runs).
+
+| When | Action | How |
+|---|---|---|
+| **PR1, before merge** | Set ADR-0014 and ADR-0015 to Accepted | Read both ADRs, edit the Status row in the editor and commit. `scripts/lint.sh` fails while either is Proposed |
+| **After PR1 is merged and deployed** | Re-create the search profiles, so the AI-first stack items are extracted | In the web app: Profiles, Delete the profile, New profile with the same two files. The saved extraction does not change by itself |
+| **After PR1, before the PR2 eval** | Relabel the private records under labelling rule 7, v4 | In `evals/private/expected.json`, add "AI-first development" or "AI SDLC" to `stack_required` or `stack_nice` of the vacancies whose posting asks for that way of working, and update `labeling.reviewer` and `reviewed_at`. Local only; the file is never committed (`scripts/check_evals_private.py` fails the lint if it is) |
+| **PR2, before merge** | Run the vacancy eval and read the per-field report | In a **separate terminal, not the agent's**, with a separate OpenAI project key that has a small spend limit (never the production key):<br>`cd apps/jobfinder`<br>`read -rs -p "Eval key: " EVAL_KEY; echo`<br>`OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.vacancy_extraction; unset EVAL_KEY`<br>The report prints ids, field names and counts. Add `--show-values` only to see the wrong and missing values; it prints a warning first, and its output is private: do not paste it into a PR, an issue or a chat. If fields are weak, tell Claude which fields and ids; the prompts change, then the eval runs again |
+| **Before PR3a merges** | Run the A-1 check for what #27 relies on (ADR-0011 §10 item 2, adapted) | See the command below. Item 2 as written tests filters set by clicks; #27 sets nothing by clicks, it uses URL parameters and clicks only on cards, so the check covers exactly that. Record conclusions and numbers only in `docs/spikes/linkedin-search-validation.md` (no names, no raw pages) |
+| **After PR4 is merged and deployed** | First real run | See the steps below |
+
+### A-1 check before PR3a merges
+
+The prompt `spikes/browser-flows/prompts/06-validate-27.md` is added in PR1. It asks the session to do only read-only steps on the real LinkedIn account of A-1: open the search URL built as in PR3a (`https://www.linkedin.com/jobs/search/?keywords=%28Lead%20Backend%29%20OR%20%28Solution%20Architect%29&location=Madrid&f_TPR=r604800&start=0`, with your own positions and location), take a snapshot, report the input parameters of `browser_snapshot` (is a targeted snapshot possible), open `start=25`, click one card and report the `currentJobId` in the URL, and say whether the `(…) OR (…)` keywords were understood. It makes no filter clicks. It stops on any challenge or login page.
+
+In PowerShell, in a copy of the kit **outside** the repository (recordings hold personal data):
+
+```powershell
+Copy-Item -Recurse .\spikes\browser-flows C:\spikes\browser-flows-27
+cd C:\spikes\browser-flows-27
+. .\set-credentials.ps1
+.\check-connection.ps1
+claude
+# in the session: edit the placeholders of prompts/06-validate-27.md, paste it, approve only the one card click
+# /exit
+python extract.py 06-validate-27
+```
+
+Pass means: the results page loads with cards for the combined keywords, page 2 loads with `start=25`, the card click gives a `currentJobId`, and no login page or challenge appears. Tell Claude the result (pass, or what failed, in words and numbers). If the targeted snapshot is not available, say so; the plan's fallback applies (risk R2). If anything fails, ADR-0011 is revisited before PR3a, as §10 says. Optional, same session style: §10 item 1 (20 `navigate` and `snapshot` calls without a blank page) is the other condition of that section.
+
+### First real run after PR4
+
+1. Settings: press "Check A-1" and "Send test email" and see both pass; confirm LinkedIn is logged in on A-1.
+2. Profiles: choose one profile (re-created after PR1), press "Run now".
+3. Watch the run page. Expected: queued, running, then completed within a few minutes (pauses of 1–5 s per action); counts that add up (cards read = already seen + opened + not opened + skipped by an excluded company); each vacancy with a status and a reason in words; the cost on the page (about $0.05).
+4. Judge the result: are the skipped-by-filter reasons right for a few vacancies you open on LinkedIn, and did anything you would want slip through? Note wrong cases by vacancy title only, in words, for Claude; do not paste pages.
+5. Press "Run now" again on the same profile: the run should find the same cards as already seen and open nothing new.
+6. If a run ends *blocked*, fix the cause (log in on A-1), press "Resume run", and check that it continues without reopening what it already has. A blocked, stopped or failed run sends one email; a completed run sends none.
+7. Do not run more than a couple of times a day: the limit is 150 page loads a day, and each run uses up to 27.
 
 ## Risks
 
@@ -184,7 +229,7 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 | AC15–AC18 | eval run by the owner on the synthetic and private datasets: per-field report (no values) pasted in the PR |
 | AC19, AC20, AC20a | `test_vacancy_eval.py` (fake model, planted private value, warning text) |
 | AC21, AC52 | the network guard in `tests/conftest.py` stays on for every suite |
-| AC22, AC23 | `test_gateway_search.py` |
+| AC22, AC23 | `test_gateway_search.py`: positions "Lead Backend" and "Solution Architect" with location "Madrid" give exactly `https://www.linkedin.com/jobs/search/?keywords=%28Lead%20Backend%29%20OR%20%28Solution%20Architect%29&location=Madrid&f_TPR=r604800&start=0` (and `start=25` for page 2); no `"` or `%22` appears; a profile without a location has no `location=`; a sixth position and characters beyond 80 are cut |
 | AC24–AC29, AC26a | `test_search_run.py` over in-memory repositories and the replayed pages |
 | AC30, AC31, AC34 | `test_cards.py`, `test_gateway_search.py` |
 | AC32, AC33 | `test_search_run.py` |
