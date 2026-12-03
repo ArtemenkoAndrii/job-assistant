@@ -1,6 +1,6 @@
 # Labeling rules
 
-Source of truth for the labels in `expected.json` (private and synthetic). **Version: v3** — the rules the owner reviewed the 30 private vacancies under (2026-11-30). Change a rule here first, then relabel every affected record.
+Source of truth for the labels in `expected.json` (private and synthetic). **Version: v4** — v3 is the rules the owner reviewed the 30 private vacancies under (2026-11-30); v4 (2026-12-03, #27) changes rule 7 only, so private records are relabelled where a posting asks for AI-first development. Change a rule here first, then relabel every affected record.
 
 Labels were made in a review sheet and exported to `expected.json`. In the sheet a missing value is written `n/a`; in `expected.json` it is `null`. In the sheet a stack is one string (`A / B; C`); in `expected.json` it is a list of alternative groups (`[["A", "B"], ["C"]]`).
 
@@ -15,7 +15,7 @@ Labels were made in a review sheet and exported to `expected.json`. In the sheet
 
 5. **Work mode:** `hybrid` / `remote` / `on_site` only when stated outright — a header chip, or the words remote / hybrid / on-site / remoto / híbrido / presencial in the body. «2 days from home» or «hybrid when possible» → `n/a`.
 6. **Salary:** only when given by the employer. Glassdoor «Proporcionado por la empresa» counts; «Estimación de Glassdoor» does not. Currency and period only when stated.
-7. **Stack:** named technologies only — languages, frameworks, databases, clouds, tools, and AI development tools such as Claude Code, Cursor, GitHub Copilot. Generic words (microservices, CI/CD, DevOps, cloud-native) are not technologies. Canonical names: Node.js, PostgreSQL, Kubernetes (not K8s), Spring Boot.
+7. **Stack:** named technologies only — languages, frameworks, databases, clouds, tools, and AI development tools such as Claude Code, Cursor, GitHub Copilot. **"AI-first development" and "AI SDLC" are stack items** when the posting asks for that way of working (AI as the main way code is written and delivered, not a passing mention of using Copilot); the same two names are used when the requirements file of a profile asks for it (#26, #27). Generic words (microservices, CI/CD, DevOps, cloud-native) are not technologies. Canonical names: Node.js, PostgreSQL, Kubernetes (not K8s), Spring Boot.
 8. **Stack required** = technologies in the requirements section («What you bring», «Requirements», «Qué buscamos», «About your skills»). **Stack nice** = items marked nice-to-have / preferred / plus / se valorará, and team-stack lists («Our tech stack», «Con qué trabajamos») that are not in the requirements. If the posting has no split, everything named goes to required.
 9. **Alternatives** («AWS, Azure or GCP», «Kotlin, Java, or Node.js») are one item joined by ` / `; separate items are joined by `; `. There is no notation for technologies that are needed together inside an alternative: keep the alternatives flat.
 10. **Experience years min:** the smallest total years required for the role («5+ years» → 5, «6-8 years» → 6). Years for a sub-skill («2 years leading teams») only if no total is given.

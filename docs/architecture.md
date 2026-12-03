@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v1: consolidates ADR-0004 to ADR-0013 and the learnings from the walking skeleton (#22, §10) |
+| **Status** | v1: consolidates ADR-0004 to ADR-0015 and the learnings from the walking skeleton (#22, §10) |
 | **Date** | 2026-11-28 |
 | **Issues** | #14 (draft), #23 (v1) |
 | **Inputs** | [Vision](vision.md), [use cases](requirements/use-cases.md), [NFR](requirements/nfr.md), [ADRs](adr/README.md); spikes: [browser flows](spikes/browser-flows.md), [LLM cost](spikes/llm-cost.md), [application channels](spikes/application-channels.md) |
@@ -130,11 +130,11 @@ flowchart LR
 
 | Component | Responsibility | ADR |
 |---|---|---|
-| **pipeline** | UC-07 steps in order; statuses per vacancy; continues past single failures; scopes a block to the board or source where it happened | [0004](adr/0004-agent-runtime.md), [0011](adr/0011-browser-automation-policy.md) |
-| **agent tasks** | Short Pydantic AI agents with fresh context, typed output and `UsageLimits` (search 40 tool calls; vacancy or employer 20) | [0004](adr/0004-agent-runtime.md) |
+| **pipeline** | UC-07 steps in order; statuses per vacancy; continues past single failures; scopes a block to the board or source where it happened. In search runs navigation is code and the model only reads page text | [0004](adr/0004-agent-runtime.md), [0011](adr/0011-browser-automation-policy.md), [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
+| **agent tasks** | Short Pydantic AI agents with fresh context, typed output and `UsageLimits`. Search runs use single-call reading steps without tools; agent browsing with gateway tools (search 40 tool calls; vacancy or employer 20) is not used there and is reviewed in #38 | [0004](adr/0004-agent-runtime.md), [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
 | **browser / BrowserGateway** | The only path to A-1, over one MCP session. Allowed tools: navigate, snapshot, find, click, back, tabs, wait, plus web search for the dossier; no typing, forms, uploads or JavaScript. Enforces URL provenance, the click allowlist, limits and pace, and stop triggers after every result. Redacts owner identifiers | [0011](adr/0011-browser-automation-policy.md) |
 | **llm / LLM gateway** | Model registry per step (Luna for most steps, Sol for review); cost per step from usage × price table; budget guard against the monthly cap using each task's worst case; `store=false` | [0004](adr/0004-agent-runtime.md) |
-| **notify** | Typed events (RunSummary, RunBlocked, RunFailed, BudgetAlert, RestrictionNotice) → `Notifier` → enabled `NotificationChannel`s. MVP: `EmailChannel` (Gmail API, `gmail.send`); later e.g. Telegram | [0010](adr/0010-email-delivery.md) |
+| **notify** | Typed events (RunSummary, RunBlocked, RunStopped, RunFailed, BudgetAlert, RestrictionNotice; every run-level problem notifies, ADR-0014) → `Notifier` → enabled `NotificationChannel`s. MVP: `EmailChannel` (Gmail API, `gmail.send`); later e.g. Telegram | [0010](adr/0010-email-delivery.md), [0014](adr/0014-run-problem-notifications.md) |
 | **storage** | Repository interfaces; Firestore and GCS implementations; in-memory fakes for tests. Nothing else imports a Google client | [0007](adr/0007-data-storage.md) |
 | **run guard** | Checked before each step and browser call: kill switch, LLM budget, daily page loads per board, paused boards | NFR-O3, NFR-B5 |
 | **web** | Pages, htmx fragments, IAP JWT dependency, Origin check | [0005](adr/0005-application-stack.md), [0008](adr/0008-user-authentication.md) |
@@ -172,7 +172,7 @@ sequenceDiagram
     W->>F: release lease
 ```
 
-- A login prompt, challenge or restriction skips **that board** for the rest of the run. The run is *blocked* only if every board is blocked or A-1 is unreachable (ADR-0011 §6, UC-07 A3/A4).
+- A login prompt, challenge or restriction skips **that board** for the rest of the run. The run is *blocked* only if every board is blocked or A-1 is unreachable (ADR-0011 §6, UC-07 A3/A4). A blocked, budget-stopped or crashed run emails the owner (ADR-0014).
 - The run guard is checked before each step: the kill switch stops a run within 1 minute (NFR-O3); the budget guard stops it with *stopped: budget* (NFR-C4).
 
 ## 5. Data
@@ -243,6 +243,8 @@ The steps, in order, are in [docs/runbooks/bootstrap.md](runbooks/bootstrap.md).
 | Browser policy | Allowlists, limits, stop triggers per board, exit criteria | [0011](adr/0011-browser-automation-policy.md) |
 | Deployer's Cloud Run IAM right | Project level, without a condition (supersedes that scope in ADR-0009) | [0012](adr/0012-deployer-cloud-run-iam.md) |
 | CSRF Origin rule | `Origin == "https://" + Host`, no configured list (supersedes ADR-0008 §5) | [0013](adr/0013-origin-check.md) |
+| Run-level notifications | Every blocked, budget-stopped or failed run emails the owner; a single failed vacancy does not (supersedes the notification bullet of ADR-0011 §6) | [0014](adr/0014-run-problem-notifications.md) |
+| Navigation in search runs | Code drives the browser through the gateway; the model only reads page text (supersedes ADR-0004 Option C and point 2 for search runs) | [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
 
 ## 9. Open items
 

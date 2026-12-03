@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "rules": "Labeling rules v3 (#24); see evals/labeling-rules.md",
+  "rules": "Labeling rules v4 (#24, #27); see evals/labeling-rules.md",
   "records": [
     {
       "id": "synthetic-vacancy-linkedin-01",

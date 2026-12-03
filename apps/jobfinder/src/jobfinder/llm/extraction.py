@@ -36,7 +36,9 @@ Fields and rules:
 - stack: technologies they want to work with, as a list of alternative groups. Alternatives \
 ("AWS, Azure or GCP") are one group; separate items are separate groups, e.g. \
 [["Python"], ["AWS", "GCP"]]. Use canonical names (Node.js, PostgreSQL, Kubernetes). Named \
-technologies only, not generic words such as microservices or DevOps.
+technologies only, not generic words such as microservices or DevOps. "AI-first development" \
+and "AI SDLC" count as technologies when the person says they want to work that way (AI as the \
+main way software is built and delivered); use those exact names, as written by the person.
 - seniority: levels they are looking for, only from: junior, mid, senior, lead, staff, principal, \
 manager. Use the level word they state; no level word means an empty list.
 - work_mode: only from: remote, hybrid, on_site. Only when stated outright; "two days from home" \

@@ -246,4 +246,11 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 
 ## Divergence log
 
-<Filled during implementation.>
+### PR1
+
+- **Branch:** the PR uses `27-vacancy-search` (where intent, spec and plan were committed), not `27-docs-and-extraction`; later PRs use their own `27-<slug>` branches. `main` could not be fetched in the sandbox, so `main` is merged by the owner's CI check or by a later `git merge origin/main`.
+- **No notes added to ADR-0004 and ADR-0011.** ADR-0012 and ADR-0013 leave the superseded ADR unedited and carry the link in their own Supersedes row, the ADR index and `CLAUDE.md`; ADR-0014 and ADR-0015 do the same.
+- **No new fictional requirements file for AI-first.** #26 AC20 fixes the eval at 3 to 5 requirements files and there are already five. The prose file (`02-prose.txt`) now also asks for AI-first development and its expected `stack` has the group `["AI-first development"]`.
+- **The re-create note** is in `evals/README.md` (profile extraction section), not in the root README.
+- **Targeted snapshots** are already used by the spike kit (`spikes/browser-flows/CLAUDE.md` says to prefer `browser_snapshot` with a `target`), so risk R2 is lower than planned; the A-1 check still reports the exact parameters.
+- `evals/synthetic/expected.json` says "Labeling rules v4".

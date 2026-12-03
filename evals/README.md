@@ -48,7 +48,7 @@ uv run pytest tests/unit/test_dataset.py     # synthetic always; private only if
 
 ## Profile extraction eval (#26)
 
-A small local eval of the extraction behind the profile preview (UC-03 step 4): fictional resumes and requirements files in `evals/profile-extraction/` (bullets, prose, PDF, missing fields, injected text) and the expected values in `expected.json`, in the typed models of `jobfinder.domain.profiles`. The person, companies, emails (`example.*`), URLs and phone numbers (`555 01xx`) are invented, so the report may print values. It is **not a CI gate** (#25 is deferred); CI only tests that the files load, are fictional and score correctly with a fake model.
+A small local eval of the extraction behind the profile preview (UC-03 step 4): fictional resumes and requirements files in `evals/profile-extraction/` (bullets, prose, PDF, missing fields, injected text) and the expected values in `expected.json`, in the typed models of `jobfinder.domain.profiles`. The person, companies, emails (`example.*`), URLs and phone numbers (`555 01xx`) are invented, so the report may print values. Since #27 the prose requirements file also asks for AI-first development, which must come out as a stack item (labelling rule 7, v4); profiles created before that change must be re-created to get it. It is **not a CI gate** (#25 is deferred); CI only tests that the files load, are fictional and score correctly with a fake model.
 
 The extraction calls the real OpenAI API, so the eval needs a key. Use a **separate OpenAI project key with a small spend limit**, never the production key (`openai-api-key` in Secret Manager). Run it in **a separate terminal, not the agent's**, and give the key to that one command only:
 
