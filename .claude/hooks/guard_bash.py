@@ -2,12 +2,17 @@
 """PreToolUse hook for Bash: blocks commands that bypass review or touch secrets.
 
 Claude Code passes the tool call as JSON on stdin. Exit code 2 blocks the call and
-shows stderr to the agent. Rules: ADR-0003 (branching) and CLAUDE.md (rules).
+shows stderr to the agent. Rules: ADR-0003 (branching) and CLAUDE.md (rules), plus the
+owner-only Status of intent, spec and plan (guard_status.py).
 """
 import json
+import pathlib
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import guard_status  # noqa: E402
 
 RULES = [
     (r"\bgit\b[^|;&]*\bpush\b[^|;&]*(\s--force\b|\s--force-with-lease\b|\s-[a-zA-Z]*f\b|\s\+\S)",
@@ -49,6 +54,9 @@ def check(command, cwd=None, branch=None):
     for pattern, reason in RULES:
         if re.search(pattern, command):
             return reason
+    status_reason = guard_status.check_bash(command)
+    if status_reason:
+        return status_reason
     # A bare `git push` (no refspec) while on main pushes main.
     if re.search(r"\bgit\b[^|;&]*\bpush\b", command):
         if branch is None:

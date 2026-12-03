@@ -34,7 +34,8 @@ CI runs all four on every PR, then builds the container image and smoke-tests it
 ## Workflow
 
 1. Work starts from a GitHub issue; branch from the latest `main`, name `<issue>-<short-slug>`, keep it short-lived ([ADR-0003](docs/adr/0003-branching-strategy.md)).
-2. Product changes go **intent → spec → plan → code**. Specs follow the `writing-specs` skill. Plan in plan mode first; do not write code before the plan is approved. Plan mode is read-only: right after approval, the first commit saves the approved plan as `docs/changes/<issue>-<slug>/plan.md` (from `docs/templates/plan.md`); code comes after.
+2. Product changes go **intent → spec → plan → code**. Specs follow the `writing-specs` skill. Plan in plan mode first; do not write code before the plan is approved. Plan mode is read-only: right after approval, the first commit saves the plan as `docs/changes/<issue>-<slug>/plan.md` (from `docs/templates/plan.md`) with Status: Draft; code comes after the owner sets Approved.
+   **Only the owner accepts.** Claude writes intent, spec and plan with Status: Draft and never sets Accepted, Approved or Rejected: answers to open questions, review comments or "looks good" are not acceptance. When a document is ready, say so and stop; the owner sets the status in the editor and commits it. A guard hook blocks Claude from setting it (#96).
    Which artifacts: user-facing behaviour → intent, spec, plan; test or dev infrastructure → plan only; bug fix, docs, small refactor → straight to a PR (with a test for code). Unsure → ask the owner.
 3. Open a PR with `Closes #N`; the owner reviews and squash-merges. Never push to `main` (a ruleset blocks it). To update a branch, merge `main` into it; never force-push a branch under review.
 4. If the implementation diverges from `plan.md`, update it in the same commit.
@@ -79,3 +80,4 @@ A spec must not contradict an accepted ADR; if it has to, stop and propose a new
 
 <!-- When an agent makes the same mistake twice, add the correction here. -->
 - ADRs were merged while still Proposed (ADR-0003, ADR-0007). Ask the owner to accept before merge and set Accepted + indexes in the same PR; `scripts/lint.sh` now fails while an ADR is Proposed (#59).
+- In #26 Claude set the intent and spec to Accepted and the plan to Approved after the owner answered its questions. Answers are not acceptance; only the owner sets those statuses, and a hook now blocks Claude from doing it (#96).
