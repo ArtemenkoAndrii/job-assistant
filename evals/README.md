@@ -61,3 +61,19 @@ OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.profile_extraction; 
 Never put the key in `.env`, `devcontainer.json` or a shell profile, so the agent's environment never holds it. The command never prints or logs it.
 
 The report has one block per case. Each field shows `match`; a `missing` or `wrong` field also shows the expected and the actual value, which is what a prompt fix needs. A summary line gives the counts and the LLM cost. The command exits 0 whatever the results (2 if it cannot run, e.g. no key). If the PDF source changes, rebuild the PDF with `python3 evals/profile-extraction/build_pdf.py <source.txt> <target.pdf>`; a test checks that the committed PDF equals the builder's output.
+
+## Vacancy extraction eval (#27)
+
+A local eval of what a search run reads from LinkedIn pages: the cards of a result list, the filter fields of a vacancy page, and the model's fit verdicts. It reads `evals/synthetic/` (committed, invented), `evals/private/` when it exists (the owner's real recordings and labels, compared with `expected.json` under [labeling-rules.md](labeling-rules.md) v4) and `evals/fit-cases/cases.json` (synthetic profiles and vacancies with the expected `stack` and `location` verdicts). It is **not a CI gate** (#25 is deferred); CI only tests that the files load and that the report is built correctly with a fake model.
+
+By default the report holds **record ids, field names and counts only**, also for the private dataset, so that it can be read in a PR or a chat. `--show-values` first prints a warning and then the expected and the actual value of every wrong or missing field; that output can reveal your job search, so do not paste it into a PR, an issue or a chat.
+
+Use a **separate OpenAI project key with a small spend limit**, never the production key, and run it in **a terminal of your own, not the agent's**:
+
+```
+cd apps/jobfinder
+read -rs -p "Eval key: " EVAL_KEY; echo
+OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.vacancy_extraction; unset EVAL_KEY
+```
+
+Add `--show-values` to the python command to see the values of wrong and missing fields. The command exits 0 whatever the results.

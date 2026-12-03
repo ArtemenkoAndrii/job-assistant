@@ -1,0 +1,121 @@
+"""Vacancy data of a search run (spec #27, R4, R8, R11).
+
+The value sets are those of `evals/labeling-rules.md` (v4), the same words that `domain/profiles.py`
+uses for work mode and seniority, so a filter compares like with like. A value the page does not
+state is `None` or an empty list, never guessed. These models are also the output types of the
+extraction agents, which is why they are closed: extra fields and values outside a set are refused.
+"""
+
+from enum import StrEnum
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from jobfinder.domain.profiles import Seniority, Text, WorkMode, YesNo
+
+MAX_CARDS = 60
+MAX_STACK_GROUPS = 30
+MAX_GROUP = 15
+
+JobId = Annotated[str, StringConstraints(pattern=r"^\d{1,20}$")]
+Technology = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+StackGroups = Annotated[
+    list[Annotated[list[Technology], Field(min_length=1, max_length=MAX_GROUP)]],
+    Field(max_length=MAX_STACK_GROUPS),
+]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class SalaryPeriod(StrEnum):
+    YEAR = "year"
+    MONTH = "month"
+    DAY = "day"
+    HOUR = "hour"
+
+
+class VacancySalary(_Model):
+    """As the employer states it; each part is `None` when the page does not say."""
+
+    min: Annotated[float, Field(ge=0)] | None = None
+    max: Annotated[float, Field(ge=0)] | None = None
+    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")] | None = None
+    period: SalaryPeriod | None = None
+
+
+class VacancyFields(_Model):
+    """What is read from one vacancy page. The description text is not kept (NFR-P1)."""
+
+    title: Text
+    company: Text
+    location: Text | None = None
+    work_mode: WorkMode | None = None
+    salary: VacancySalary = Field(default_factory=VacancySalary)
+    seniority: Seniority | None = None
+    stack_required: StackGroups = Field(default_factory=list)
+    stack_nice: StackGroups = Field(default_factory=list)
+    visa_sponsorship: YesNo | None = None  # the employer offers it; on a profile it is a need
+
+
+class SearchCard(_Model):
+    """One job card of a result list. LinkedIn cards carry no link, so `job_id` is usually None
+    (labelling rule 21): it is the id of the selected card only."""
+
+    job_id: JobId | None = None
+    title: Text
+    company: Text
+    location: Text | None = None
+
+
+class SearchPage(_Model):
+    cards: list[SearchCard] = Field(default_factory=list, max_length=MAX_CARDS)
+
+
+class Fit(StrEnum):
+    FIT = "fit"
+    NO_FIT = "no_fit"
+    UNKNOWN = "unknown"
+
+
+class FitVerdict(_Model):
+    """The model's judgement of the two filters that need understanding (R10)."""
+
+    stack: Fit = Fit.UNKNOWN
+    location: Fit = Fit.UNKNOWN
+
+
+class VacancyStatus(StrEnum):
+    FOUND = "found"  # read from the list, page not opened
+    MATCHED = "matched"  # passed every filter
+    SKIPPED_BY_FILTER = "skipped_by_filter"
+    FAILED = "failed"
+
+
+class SkipReason(StrEnum):
+    """In the order the filters run (R9); the first that fails is the reason."""
+
+    EXCLUDED_COMPANY = "excluded_company"
+    SENIORITY = "seniority"
+    WORK_MODE = "work_mode"
+    SALARY = "salary"
+    VISA = "visa"
+    LOCATION = "location"
+    STACK = "stack"
+
+
+class FailReason(StrEnum):
+    CARD_NOT_FOUND = "card_not_found"
+    PAGE_UNREADABLE = "page_unreadable"
+    LLM_ERROR = "llm_error"
+
+
+class FoundReason(StrEnum):
+    LIMIT = "limit"
+    BLOCKED = "blocked"
+    STOPPED = "stopped"
+
+
+# A vacancy with one of these is "seen" for later runs (R5); `llm_error` is tried again.
+SEEN_FAILURES = frozenset({FailReason.CARD_NOT_FOUND, FailReason.PAGE_UNREADABLE})

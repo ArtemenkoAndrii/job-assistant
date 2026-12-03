@@ -1,0 +1,30 @@
+"""Salary conversion for the filter (spec #27: AC10)."""
+
+from jobfinder.domain.salary import RATES_TO_EUR, to_eur_per_year, top_eur_per_year
+from jobfinder.domain.vacancies import SalaryPeriod, VacancySalary
+
+
+def test_periods_convert_to_a_year() -> None:
+    assert to_eur_per_year(5_000, "EUR", "month") == 60_000
+    assert to_eur_per_year(100, "EUR", "day") == 26_000
+    assert to_eur_per_year(50, "EUR", "hour") == 104_000
+    assert to_eur_per_year(60_000, "EUR", "year") == 60_000
+
+
+def test_currency_is_converted_with_the_fixed_table() -> None:
+    assert to_eur_per_year(1_000, "USD", "year") == 1_000 * RATES_TO_EUR["USD"]
+
+
+def test_unknown_currency_or_period_cannot_be_converted() -> None:
+    assert to_eur_per_year(1_000, "JPY", "year") is None
+    assert to_eur_per_year(1_000, "EUR", "week") is None
+    assert to_eur_per_year(1_000, None, "year") is None
+    assert to_eur_per_year(1_000, "EUR", None) is None
+
+
+def test_the_top_amount_is_max_else_min() -> None:
+    both = VacancySalary(min=3_000, max=4_000, currency="EUR", period=SalaryPeriod.MONTH)
+    assert top_eur_per_year(both) == 48_000
+    only_min = VacancySalary(min=3_000, currency="EUR", period=SalaryPeriod.MONTH)
+    assert top_eur_per_year(only_min) == 36_000
+    assert top_eur_per_year(VacancySalary()) is None

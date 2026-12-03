@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0",
+  "rules": "Synthetic fit cases for the judge-fit step (spec #27, R10). Profiles and vacancies are invented. Verdicts: fit, no_fit, unknown.",
+  "cases": [
+    {
+      "id": "java-profile-kotlin-vacancy",
+      "profile": {"positions": ["Backend Engineer"], "stack": [["Java"], ["PostgreSQL"]], "work_mode": [], "locations": ["Madrid"]},
+      "vacancy": {"title": "Backend Engineer", "location": "Madrid, Spain", "work_mode": "hybrid", "stack_required": [["Kotlin"], ["PostgreSQL"]], "stack_nice": []},
+      "expected": {"stack": "fit", "location": "fit"}
+    },
+    {
+      "id": "ai-first-profile-other-language",
+      "profile": {"positions": ["Software Engineer"], "stack": [["AI-first development"]], "work_mode": ["remote"], "locations": ["Spain"]},
+      "vacancy": {"title": "Software Engineer", "location": "Spain", "work_mode": "remote", "stack_required": [["Go"], ["AI-first development"]], "stack_nice": []},
+      "expected": {"stack": "fit", "location": "fit"}
+    },
+    {
+      "id": "java-profile-python-vacancy",
+      "profile": {"positions": ["Backend Engineer"], "stack": [["Java"]], "work_mode": [], "locations": ["Madrid"]},
+      "vacancy": {"title": "Backend Engineer", "location": "Barcelona, Spain", "work_mode": "on_site", "stack_required": [["Python"], ["Django"]], "stack_nice": []},
+      "expected": {"stack": "no_fit", "location": "no_fit"}
+    },
+    {
+      "id": "city-inside-the-wanted-country",
+      "profile": {"positions": ["Data Engineer"], "stack": [], "work_mode": [], "locations": ["Spain"]},
+      "vacancy": {"title": "Data Engineer", "location": "Malaga, Andalusia, Spain", "work_mode": "on_site", "stack_required": [], "stack_nice": []},
+      "expected": {"stack": "unknown", "location": "fit"}
+    },
+    {
+      "id": "remote-but-another-country",
+      "profile": {"positions": ["Data Engineer"], "stack": [["Python"]], "work_mode": ["remote"], "locations": ["Spain"]},
+      "vacancy": {"title": "Data Engineer", "location": "United States", "work_mode": "remote", "stack_required": [["Python"]], "stack_nice": []},
+      "expected": {"stack": "fit", "location": "no_fit"}
+    },
+    {
+      "id": "nothing-to-judge",
+      "profile": {"positions": ["Backend Engineer"], "stack": [["Java"]], "work_mode": [], "locations": ["Madrid"]},
+      "vacancy": {"title": "Backend Engineer", "location": null, "work_mode": null, "stack_required": [], "stack_nice": []},
+      "expected": {"stack": "unknown", "location": "unknown"}
+    }
+  ]
+}

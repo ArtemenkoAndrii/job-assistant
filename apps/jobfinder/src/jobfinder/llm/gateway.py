@@ -24,6 +24,9 @@ from jobfinder.storage.secret_reader import OPENAI_API_KEY, SecretReader
 logger = logging.getLogger(__name__)
 
 EXTRACT_PREVIEW = "extract-preview"
+EXTRACT_SEARCH = "extract-search"
+EXTRACT_VACANCY = "extract-vacancy"
+JUDGE_FIT = "judge-fit"
 
 
 def utc_now() -> datetime:
@@ -63,6 +66,33 @@ REGISTRY: dict[str, StepConfig] = {
         effort="low",
         request_limit=3,
         total_tokens_limit=30_000,
+        timeout_seconds=25.0,
+        input_price=0.10,
+        output_price=0.50,
+    ),
+    EXTRACT_SEARCH: StepConfig(
+        model="gpt-6-luna",
+        effort="low",
+        request_limit=3,
+        total_tokens_limit=60_000,
+        timeout_seconds=25.0,
+        input_price=0.10,
+        output_price=0.50,
+    ),
+    EXTRACT_VACANCY: StepConfig(
+        model="gpt-6-luna",
+        effort="low",
+        request_limit=3,
+        total_tokens_limit=40_000,
+        timeout_seconds=25.0,
+        input_price=0.10,
+        output_price=0.50,
+    ),
+    JUDGE_FIT: StepConfig(
+        model="gpt-6-luna",
+        effort="low",
+        request_limit=3,
+        total_tokens_limit=15_000,
         timeout_seconds=25.0,
         input_price=0.10,
         output_price=0.50,
