@@ -266,3 +266,4 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 - **Salary of the profile without currency or period** does not filter (the vacancy passes), as for an unknown currency.
 - **Not yet run:** the real-model eval (AC15 to AC18) is the owner's action; the unit tests use fake models only.
 
+- **Names differ from the PR2 table:** the verdict step is `check_fit(verdict)` (not `apply_fit`), `check_card` takes the company name (not the card), and no `evals/synthetic/cassettes/` were added: the extraction eval reads recorded pages, and the unit tests use a scripted fake model.
