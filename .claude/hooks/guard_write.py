@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for Write/Edit/MultiEdit/NotebookEdit: blocks secrets and secret files.
+"""PreToolUse hook for Write/Edit/MultiEdit/NotebookEdit: blocks secrets and secret files,
+and Claude setting an owner-only Status on intent, spec or plan (guard_status.py).
 
 The repo is public (CLAUDE.md), so a secret written to a tracked file is one commit away
 from leaking. Exit code 2 blocks the call and shows stderr to the agent.
 Gitleaks (pre-commit and CI) is the second line of defence.
 """
 import json
+import pathlib
 import re
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import guard_status  # noqa: E402
 
 SECRET_PATTERNS = [
     ("private key", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
@@ -51,7 +56,7 @@ def check(tool_input):
             if re.search(pattern, text):
                 return (f"{path}: looks like a {name}. The repo is public; secrets live in a "
                         "secret manager. Use a placeholder or an environment variable name.")
-    return None
+    return guard_status.check_write(tool_input)
 
 
 def main():

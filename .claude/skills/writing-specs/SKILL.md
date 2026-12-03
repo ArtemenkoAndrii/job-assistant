@@ -14,7 +14,8 @@ An intent records what the owner wants and why, in the owner's words. It is the 
 3. Copy `docs/templates/intent.md` to `docs/changes/<issue>-<slug>/intent.md`. Keep it to one page. Use the owner's words where you have them; state everything else neutrally from the issue.
 4. No solution design: storage, screens, APIs and libraries belong in the spec.
 5. Anything unclear, or in conflict with the vision, a use case or an accepted ADR, goes to *Open questions*. Do not pick an answer.
-6. Set Status to *Draft*, commit, show the owner the intent and the open questions, and **stop**. Write the spec only after the owner accepts the intent.
+6. Set Status to *Draft*, commit, show the owner the intent and the open questions, and **stop**. Write the spec only after the owner has set the intent to *Accepted*.
+7. When the owner answers questions or asks for changes, apply them, keep Status *Draft*, and say the intent is ready for acceptance. Only the owner sets *Accepted*, in the editor (CLAUDE.md, #96); a hook blocks you from setting it.
 
 ## Spec
 
@@ -22,7 +23,7 @@ A spec turns an accepted `intent.md` into requirements and design that a plan ca
 
 ## 1. Read before writing
 
-1. The issue and `docs/changes/<issue>-<slug>/intent.md`. No accepted intent → stop and ask for it.
+1. The issue and `docs/changes/<issue>-<slug>/intent.md`. Intent Status not *Accepted* → stop and ask the owner to accept it.
 2. `docs/vision.md` — scope and principles (§8 MVP scope, §9 principles).
 3. `docs/requirements/use-cases.md` — the use cases this change touches (UC-NN).
 4. `docs/requirements/nfr.md` — requirement IDs that apply.
@@ -57,4 +58,4 @@ Conflicts with the vision, an ADR, an NFR target or another spec go to **Flagged
 - [ ] Every requirement maps to a use case or an NFR ID, and to at least one acceptance criterion.
 - [ ] All applicable policy skills applied and their results written in.
 - [ ] No contradiction with accepted ADRs (or a flagged concern with a proposed ADR).
-- [ ] Status set to *Draft* until the owner accepts it.
+- [ ] Status left at *Draft*: the owner sets *Accepted* (CLAUDE.md, #96). After review changes, say the spec is ready for acceptance and stop.
