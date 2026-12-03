@@ -148,7 +148,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 - **Actors:** Job Finder, User.
 - **Main flow:**
   1. The browser shows a login page, authwall, CAPTCHA, challenge or restriction notice — or A-1 is unreachable.
-  2. Job Finder stops browsing that board immediately (no retries) and keeps what it already processed. If every board is blocked or A-1 is unreachable, the run gets status *blocked: <reason>* and the user gets an email with a short description and what to do ([ADR-0014](../adr/0014-run-problem-notifications.md)); otherwise it completes and lists the skipped board in the run and the summary ([ADR-0011](../adr/0011-browser-automation-policy.md) §6).
+  2. Job Finder stops browsing that board immediately (no retries) and keeps what it already processed. If every board is blocked or A-1 is unreachable, the run gets status *blocked: <reason>* and the user gets an email with a short description and what to do ([ADR-0014](../adr/0014-run-problem-notifications.md)); otherwise it completes and lists the skipped board in the run and the summary. A login prompt or a restriction notice on any board always notifies, even then; a challenge that skips one board is shown in the run only ([ADR-0011](../adr/0011-browser-automation-policy.md) §6, [ADR-0014](../adr/0014-run-problem-notifications.md)).
   3. The user fixes the cause (e.g. logs in again on A-1 manually) and clicks "Resume run" or waits for the next scheduled run.
 - **Alternative flows:**
   - A1. Restriction or "unusual activity" notice → also pause the schedule for that job board until the user re-enables it.

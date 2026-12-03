@@ -6,7 +6,7 @@
 | **Date** | 2026-12-03 |
 | **Issue** | #27 |
 | **Deciders** | ArtemenkoAndrii (owner); drafted with Claude |
-| **Supersedes** | ADR-0011, §6 (Stop triggers) of its decision only: the notification bullet ("a login on a board or a restriction always notifies … a challenge is shown in the run and the summary only") |
+| **Supersedes** | ADR-0011, §6 (Stop triggers) of its decision only: the notification bullet, in part. Login and restriction keep always notifying, a challenge that skips one board keeps being shown in the run only; what is added is that a run ending blocked, stopped by budget or failed notifies |
 
 ## Context
 
@@ -46,7 +46,10 @@ The owner decided (#27, intent decision 10): any run-level problem sends an emai
 
 Option 2. This replaces only the notification bullet of ADR-0011 §6; the stop triggers, their scope per place, the "blocked" rule and the pattern file in §6 stand, as does the whole of ADR-0011 otherwise.
 
-1. **What notifies.** A run that ends *blocked* (login or authwall, challenge, restriction, unknown dialog, A-1 unreachable or refusing the token, daily page-load limit), *stopped* because the LLM budget is reached, or *failed* by an unexpected error. A challenge or a login that skips a board while another board still delivers is shown in the run only, as ADR-0011 §6 says for a run that is not *blocked*; while LinkedIn is the only board, every block blocks the run.
+1. **What notifies.**
+   - A **login prompt or a restriction notice on any board always notifies**, even when another board still delivers and the run completes: the owner must act (ADR-0011 §6 and §1). This does not change.
+   - A **challenge** that skips one board while another board delivers is shown in the run (and the summary) only, as ADR-0011 §6 says. This does not change.
+   - A run that ends **blocked** (login or authwall, challenge, restriction, unknown dialog, A-1 unreachable or refusing the token, daily page-load limit), **stopped** because the LLM budget is reached, or **failed** by an unexpected error notifies. This is new: a challenge that blocks the whole run, a budget stop and a crash were not covered. While LinkedIn is the only board, every block on it blocks the run.
 2. **What does not.** A single vacancy that failed; a run that completes with zero matches; a stop because the lease was lost (another worker took over).
 3. **The message.** One email per problem run, to the notification email: the profile name, what happened in one sentence, what to do in one sentence, and the link to the run page. No vacancy title, company, page text, resume content, token or host (NFR-P6). The subject starts with `[Job Finder]`.
 4. **Events.** ADR-0010's event list gains `RunStopped` (budget); `RunBlocked` and `RunFailed` are used as named there. They are typed and carry only the fields of point 3. The restriction-specific event `RestrictionNotice` of ADR-0010 is not used until a board's schedule can be paused (#31).
@@ -56,5 +59,6 @@ Option 2. This replaces only the notification bullet of ADR-0011 §6; the stop t
 ## Consequences
 
 - Positive: no silent stop; one rule instead of a per-trigger list; the same event path serves the summary email later (#30).
-- Negative: a transient challenge sends an email the owner can do nothing about; accepted, since the run is not retried and the next run is the retry.
+- Negative: a transient challenge that blocks the whole run sends an email the owner can do nothing about; accepted, since the run is not retried and the next run is the retry.
+- Unchanged: ADR-0011 §6 and §1 for login and restriction (always notify) and for a challenge that skips one board among several (run only).
 - Follow-ups: #27 implements it (spec R15, PR3b). #30 adds the summary event. #31 revisits the restriction case when the schedule exists (pause of a board). ADR-0011 is not edited; this ADR's Supersedes row, the ADR index and `CLAUDE.md` carry the link.

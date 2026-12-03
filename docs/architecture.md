@@ -172,7 +172,7 @@ sequenceDiagram
     W->>F: release lease
 ```
 
-- A login prompt, challenge or restriction skips **that board** for the rest of the run. The run is *blocked* only if every board is blocked or A-1 is unreachable (ADR-0011 §6, UC-07 A3/A4). A blocked, budget-stopped or crashed run emails the owner (ADR-0014).
+- A login prompt, challenge or restriction skips **that board** for the rest of the run. The run is *blocked* only if every board is blocked or A-1 is unreachable (ADR-0011 §6, UC-07 A3/A4). A login prompt or restriction notice always emails, a challenge that skips one board among several does not, and a blocked, budget-stopped or crashed run emails the owner (ADR-0011 §6, ADR-0014).
 - The run guard is checked before each step: the kill switch stops a run within 1 minute (NFR-O3); the budget guard stops it with *stopped: budget* (NFR-C4).
 
 ## 5. Data
@@ -243,7 +243,7 @@ The steps, in order, are in [docs/runbooks/bootstrap.md](runbooks/bootstrap.md).
 | Browser policy | Allowlists, limits, stop triggers per board, exit criteria | [0011](adr/0011-browser-automation-policy.md) |
 | Deployer's Cloud Run IAM right | Project level, without a condition (supersedes that scope in ADR-0009) | [0012](adr/0012-deployer-cloud-run-iam.md) |
 | CSRF Origin rule | `Origin == "https://" + Host`, no configured list (supersedes ADR-0008 §5) | [0013](adr/0013-origin-check.md) |
-| Run-level notifications | Every blocked, budget-stopped or failed run emails the owner; a single failed vacancy does not (supersedes the notification bullet of ADR-0011 §6) | [0014](adr/0014-run-problem-notifications.md) |
+| Run-level notifications | Every blocked, budget-stopped or failed run emails the owner; a single failed vacancy does not (extends the notification bullet of ADR-0011 §6; login and restriction still always notify) | [0014](adr/0014-run-problem-notifications.md) |
 | Navigation in search runs | Code drives the browser through the gateway; the model only reads page text (supersedes ADR-0004 Option C and point 2 for search runs) | [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
 
 ## 9. Open items

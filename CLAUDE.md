@@ -55,7 +55,7 @@ CI runs all four on every PR, then builds the container image and smoke-tests it
 - ADR-0011 Browser automation policy (gateway tool/URL/click allowlists, no JavaScript or typing, limits, stop triggers per board)
 - ADR-0012 Deployer's Cloud Run IAM-policy right at project level (supersedes that scope in ADR-0009)
 - ADR-0013 Origin check against the request's own host (supersedes the Origin rule in ADR-0008 §5)
-- ADR-0014 Every run-level problem notifies the owner (supersedes the notification bullet in ADR-0011 §6)
+- ADR-0014 Every run-level problem notifies the owner (extends the notification bullet in ADR-0011 §6)
 - ADR-0015 Code-driven navigation in search runs (supersedes ADR-0004 Option C and point 2 for search runs only)
 
 A spec must not contradict an accepted ADR; if it has to, stop and propose a new ADR.
