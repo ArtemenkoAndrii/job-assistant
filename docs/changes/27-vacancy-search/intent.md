@@ -64,9 +64,10 @@ For the developer: a local eval of vacancy and search extraction against the #24
 7. Seniority: exact match with the profile's list; several values → any of them.
 8. Salary in another currency or period is converted only for the filter, with a fixed rate table in code; the user always sees the original values.
 9. All positions of the profile are combined into one search (NFR-B2: 2 search pages per source per run).
-10. Any run-level problem (blocked by the board, A-1 unreachable, budget stop, run crash) sends an email with a short description. Single failed vacancies are shown on the run page only. This extends UC-08 and ADR-0011 §6, where a challenge is shown but not emailed: see Open questions 1.
+10. Any run-level problem (blocked by the board, A-1 unreachable, budget stop, run crash) sends an email with a short description. Single failed vacancies are shown on the run page only. This extends UC-08 and ADR-0011 §6, where a challenge is shown but not emailed: see decision 11.
+11. A new ADR supersedes only the notification bullet of ADR-0011 §6 (as ADR-0012 and ADR-0013 did for theirs). UC-08, UC-07 A5 and a new crash flow are updated in the same PR. This is done at spec stage, in the first PR of #27.
+12. The #26 extraction is fixed inside #27, in the first PR: the prompt and an eval case with "AI-first development" / "AI SDLC". Existing profiles must be re-created to pick it up.
 
 ## Open questions
 
-1. **Decision 10 changes accepted text.** UC-08 step 2 and ADR-0011 §6 (Notifications) say a login or restriction notifies, while a challenge is only shown in the run and the summary; UC-07 A5 alerts on a budget stop but nothing emails a run crash. To change: UC-08 (every run-level problem emails; a skipped board with a challenge counts, even if the run still completes), UC-07 A5 and a new alternative flow for a crash. ADR-0011 §6 contradicts the decision, and accepted ADRs are not edited casually: does it need an amendment ADR that supersedes that one bullet (as ADR-0012 and ADR-0013 did for theirs), or an edit in place? Owner decides.
-2. **Decision 5 and the #26 extraction.** No mention of "AI-first development" or "AI SDLC" was found in the #26 extraction code (`apps/jobfinder/src/jobfinder/llm/extraction.py`, `evals/profile_extraction.py`). Does the owner want this fixed inside #27 (spec) or as a separate small change on #26's extraction?
+None at the moment.
