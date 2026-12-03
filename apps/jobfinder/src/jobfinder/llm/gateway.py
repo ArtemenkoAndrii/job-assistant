@@ -137,6 +137,7 @@ class LlmGateway:
         self._model_factory = model_factory or self.openai_model
         self._registry = registry or REGISTRY
         self._api_key: str | None = None
+        self.cost_by_step: dict[str, float] = {}  # this gateway's spend, for the run (NFR-C3)
 
     def openai_model(self, step: StepConfig) -> Model:
         if self._api_key is None:
@@ -186,6 +187,7 @@ class LlmGateway:
         if not (usage.input_tokens or usage.output_tokens):
             return
         cost = config.cost(usage.input_tokens, usage.output_tokens)
+        self.cost_by_step[step] = self.cost_by_step.get(step, 0.0) + cost
         await asyncio.to_thread(
             self._ledger.add, month, step, usage.input_tokens, usage.output_tokens, cost
         )

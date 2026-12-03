@@ -11,8 +11,16 @@ import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
+from jobfinder.browser.cards import (
+    card_refs,
+    crop_to_results,
+    element_name,
+    find_card_ref,
+    job_id_from_url,
+    redact,
+)
 from jobfinder.browser.mcp_session import (
     McpAuthError,
     McpSession,
@@ -30,6 +38,17 @@ SEARCH_KEYWORDS = (
 SEARCH_HOST = "www.linkedin.com"
 MIN_SNAPSHOT_CHARS = 100
 PAUSE_RANGE = (1.0, 5.0)  # NFR-B6
+MAX_POSITIONS = 5
+MAX_POSITION_CHARS = 80
+MAX_LOCATION_CHARS = 120
+RESULTS_PER_PAGE = 25
+MAX_SNAPSHOT_CHARS = 100_000  # a larger page is cropped to its results list, not refused
+# ADR-0011 §4: a click is never made on an element whose own name holds one of these words.
+DENIED_CLICK_WORDS = re.compile(
+    r"\b(apply|easy apply|submit|send|save|follow|connect|message|sign in|log in|sign up|like"
+    r"|report|share|upload|accept|agree)\b",
+    re.IGNORECASE,
+)
 
 _URL_LINE = re.compile(r"^\s*-?\s*Page URL:\s*(\S+)", re.MULTILINE)
 _TITLE_LINE = re.compile(r"^\s*-?\s*Page Title:\s*(.*)$", re.MULTILINE)
@@ -41,6 +60,35 @@ class BrowserBlockedError(Exception):
     def __init__(self, reason: Reason) -> None:
         super().__init__(reason.value)
         self.reason = reason
+
+
+class NoPositionsError(Exception):
+    """The profile has no position to search for: a search run cannot start (spec AC23)."""
+
+
+class CardNotFoundError(Exception):
+    """The card could not be found in a fresh snapshot. There is no blind retry (spec AC30)."""
+
+
+class ClickRefusedError(Exception):
+    """A click the click policy does not allow was asked for (ADR-0011 §4)."""
+
+
+def profile_search_url(positions: list[str], location: str | None, start: int = 0) -> str:
+    """The search URL of a profile: positions and location only, nothing else of the profile.
+
+    All positions go into one search, each in parentheses and joined with OR, with no quotes
+    (intent decision 9): `(Lead Backend) OR (Solution Architect)`.
+    """
+    names = [p.strip()[:MAX_POSITION_CHARS] for p in positions if p.strip()][:MAX_POSITIONS]
+    if not names:
+        raise NoPositionsError
+    query = {"keywords": " OR ".join(f"({name})" for name in names)}
+    if location and location.strip():
+        query["location"] = location.strip()[:MAX_LOCATION_CHARS]
+    query["f_TPR"] = "r604800"
+    query["start"] = str(start)
+    return f"https://{SEARCH_HOST}/jobs/search/?{urlencode(query, quote_via=quote)}"
 
 
 def search_url() -> str:
@@ -57,7 +105,10 @@ class BrowserGateway:
         sleep: Callable[[float], None] = time.sleep,
         uniform: Callable[[float, float], float] = random.uniform,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        redact_values: tuple[str, ...] = (),
     ) -> None:
+        self._redact_values = redact_values
+        self._last_url: str | None = None
         self._session = session
         self._counter = counter
         self._sleep = sleep
@@ -78,6 +129,59 @@ class BrowserGateway:
             raise BrowserBlockedError(Reason.EMPTY_SNAPSHOT)
         self._check_policy(final_url)
         return len(snapshot.text)
+
+    def open_search_page(self, positions: list[str], location: str | None, page: int) -> None:
+        """Load result page `page` (0 or 1) of the profile's search."""
+        url = profile_search_url(positions, location, start=page * RESULTS_PER_PAGE)
+        self._load(url)
+
+    def snapshot(self) -> str:
+        """The current page as text: cropped to the results if large, owner identifiers removed."""
+        result = self._call("browser_snapshot", {})
+        url = self._inspect(result, fallback_url=self._last_url or "")
+        if len(result.text.strip()) < MIN_SNAPSHOT_CHARS:
+            raise BrowserBlockedError(Reason.EMPTY_SNAPSHOT)
+        self._check_policy(url)
+        self._last_url = url
+        return redact(crop_to_results(result.text, MAX_SNAPSHOT_CHARS), self._redact_values)
+
+    def open_card(self, title: str, company: str) -> None:
+        """Click the card of this title and company, found in a fresh snapshot just before."""
+        fresh = self._call("browser_snapshot", {})
+        self._inspect(fresh, fallback_url=self._last_url or "")
+        ref = find_card_ref(fresh.text, title, company)
+        if ref is None:
+            raise CardNotFoundError
+        self._click_card(ref, fresh.text)
+
+    def current_job_id(self) -> str | None:
+        """The job id in the URL of the page the browser is on, if there is one."""
+        return job_id_from_url(self._last_url)
+
+    def _click_card(self, ref: str, latest_snapshot: str) -> None:
+        """A click only on a card element that is in the latest snapshot (ADR-0011 §4)."""
+        if ref not in card_refs(latest_snapshot):
+            raise ClickRefusedError
+        if DENIED_CLICK_WORDS.search(element_name(latest_snapshot, ref)):
+            raise ClickRefusedError
+        previous = self._last_url
+        result = self._call("browser_click", {"element": "job card", "ref": ref})
+        url = self._inspect(result, fallback_url=previous or "")
+        self._check_policy(url)
+        self._sleep(self._uniform(*PAUSE_RANGE))
+        if url != previous:  # the URL changed: a page load counts (NFR-B3)
+            if not self._counter.increment_if_below(BOARD, self._clock()):
+                raise BrowserBlockedError(Reason.DAILY_LIMIT)
+            self._last_url = url
+
+    def _load(self, url: str) -> None:
+        if not self._counter.increment_if_below(BOARD, self._clock()):
+            raise BrowserBlockedError(Reason.DAILY_LIMIT)
+        navigated = self._call("browser_navigate", {"url": url})
+        final = self._inspect(navigated, fallback_url=url)
+        self._check_policy(final)
+        self._last_url = final
+        self._sleep(self._uniform(*PAUSE_RANGE))
 
     def _call(self, tool: str, arguments: dict[str, str]) -> ToolResult:
         try:

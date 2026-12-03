@@ -1,0 +1,119 @@
+"""A fake LinkedIn behind the MCP protocol, and a fake model that reads its text (NFR-M5).
+
+`FakeLinkedIn` is an `McpSession`: `browser_navigate` opens a result page (`start=0`, `start=25`),
+`browser_click` on a card ref selects that vacancy, `browser_snapshot` returns the page with the
+selected vacancy's detail beside the list, as LinkedIn does. Every name and number is invented.
+"""
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from jobfinder.browser.mcp_session import ToolResult
+
+
+@dataclass
+class FakeCard:
+    title: str
+    company: str
+    location: str = "Madrid, Spain"
+    job_id: str = "9000000001"
+    body: str = ""  # the detail pane text (what the model reads)
+    answer: dict[str, Any] = field(default_factory=dict)  # what the fake model returns for it
+    clickable: bool = True
+
+
+def _detail(card: FakeCard) -> str:
+    return (
+        f'- generic [ref=d1]:\n  - heading "{card.title}" [level=1] [ref=d2]\n'
+        f'  - paragraph [ref=d3]: {card.company}\n  - heading "About the job" [level=2] [ref=d4]\n'
+        f"  - paragraph [ref=d5]: {card.body or 'Details.'}\n"
+    )
+
+
+class FakeLinkedIn:
+    def __init__(self, pages: list[list[FakeCard]]) -> None:
+        self.pages = pages
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self._start = 0
+        self._selected: FakeCard | None = None
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+    @property
+    def navigations(self) -> list[str]:
+        return [a["url"] for n, a in self.calls if n == "browser_navigate"]
+
+    @property
+    def clicks(self) -> list[dict[str, Any]]:
+        return [a for n, a in self.calls if n == "browser_click"]
+
+    def _cards(self) -> list[FakeCard]:
+        index = self._start // 25
+        return self.pages[index] if index < len(self.pages) else []
+
+    def _url(self) -> str:
+        base = f"https://www.linkedin.com/jobs/search/?start={self._start}"
+        return base + (f"&currentJobId={self._selected.job_id}" if self._selected else "")
+
+    def _page(self) -> str:
+        lines = ["- main [ref=m1]:", "  - list [ref=l1]:"]
+        for i, card in enumerate(self._cards()):
+            lines += [
+                f"    - listitem [ref=i{i}]:",
+                f"      - generic [ref=c{i}]{' [cursor=pointer]' if card.clickable else ''}:",
+                f"        - generic [ref=t{i}]: {card.title}",
+                f"        - generic [ref=n{i}]: {card.company}",
+                f"        - generic [ref=o{i}]: {card.location}",
+            ]
+        detail = _detail(self._selected) if self._selected else ""
+        return (
+            f"### Page\n- Page URL: {self._url()}\n- Page Title: Jobs | LinkedIn\n"
+            "### Snapshot\n```yaml\n" + "\n".join(lines) + "\n" + detail + "```"
+        )
+
+    def call_tool(self, name: str, arguments: dict[str, Any]) -> ToolResult:
+        self.calls.append((name, dict(arguments)))
+        if name == "browser_navigate":
+            query = parse_qs(urlsplit(arguments["url"]).query)
+            self._start = int(query.get("start", ["0"])[0])
+            self._selected = None
+            return ToolResult(self._page())
+        if name == "browser_click":
+            match = re.fullmatch(r"c(\d+)", arguments["ref"])
+            cards = self._cards()
+            if not match or int(match.group(1)) >= len(cards):
+                return ToolResult("no such element", is_error=True)
+            self._selected = cards[int(match.group(1))]
+            return ToolResult(self._page())
+        if name == "browser_snapshot":
+            return ToolResult(self._page())
+        return ToolResult("unknown tool", is_error=True)
+
+
+def fake_answers(pages: list[list[FakeCard]], fit: dict[str, str] | None = None) -> Any:
+    """The fake model: reads the prompt the way the real one would and returns typed data."""
+    verdict = fit or {"stack": "fit", "location": "fit"}
+    by_title = {c.title: c for page in pages for c in page}
+
+    def answer(prompt: str) -> dict[str, Any]:
+        if prompt.startswith("<profile>"):
+            return verdict
+        if "About the job" in prompt:
+            heading = re.search(r'heading "([^"]+)" \[level=1\]', prompt)
+            card = by_title[heading.group(1)] if heading else None
+            assert card is not None
+            return {"title": card.title, "company": card.company, **card.answer}
+        start = re.search(r"start=(\d+)", prompt)
+        index = int(start.group(1)) // 25 if start else 0
+        shown = pages[index] if index < len(pages) else []
+        return {
+            "cards": [
+                {"title": c.title, "company": c.company, "location": c.location} for c in shown
+            ]
+        }
+
+    return answer

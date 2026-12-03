@@ -1,18 +1,21 @@
 """Validation runs (spec #71): kinds, statuses, reason codes and the card text for each reason."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 
 RETENTION = timedelta(
     days=30
 )  # a validation record is operational; ADR-0007 caps runs at 12 months
+RETENTION_SEARCH = timedelta(days=365)  # a search run and its vacancies: 12 months (ADR-0007)
 TRIGGER_VALIDATION = "validation"
+TRIGGER_MANUAL = "manual"
 
 
 class RunKind(StrEnum):
     A1_CHECK = "a1_check"
     EMAIL_TEST = "email_test"
+    SEARCH = "search"
 
 
 class RunStatus(StrEnum):
@@ -42,6 +45,9 @@ class Reason(StrEnum):
     WORKER_CRASHED = "worker_crashed"
     LEASE_LOST = "lease_lost"
     INTERNAL_ERROR = "internal_error"
+    BUDGET = "budget"
+    PROFILE_DELETED = "profile_deleted"
+    NO_POSITIONS = "no_positions"
 
 
 REASON_TEXT: dict[Reason, str] = {
@@ -60,6 +66,9 @@ REASON_TEXT: dict[Reason, str] = {
     Reason.WORKER_CRASHED: "The worker stopped during the check.",
     Reason.LEASE_LOST: "The worker lost its lock and stopped.",
     Reason.INTERNAL_ERROR: "Something went wrong in the worker.",
+    Reason.BUDGET: "The monthly language-model budget is reached.",
+    Reason.PROFILE_DELETED: "The profile was deleted while the run was going.",
+    Reason.NO_POSITIONS: "The profile has no position to search for.",
 }
 
 
@@ -77,7 +86,15 @@ class Run:
     sent: bool | None = None
     start_error: bool = False
     trigger: str = TRIGGER_VALIDATION
+    profile_id: str | None = None  # search runs only
+    counters: dict[str, int] = field(default_factory=dict)
+    cost_by_step: dict[str, float] = field(default_factory=dict)
+    delivery: dict[str, object] | None = None  # the run-level email (PR3b)
 
     @property
     def active(self) -> bool:
         return self.status in ACTIVE
+
+
+def retention_for(kind: RunKind) -> timedelta:
+    return RETENTION_SEARCH if kind == RunKind.SEARCH else RETENTION

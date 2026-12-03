@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from jobfinder.domain.runs import RETENTION, Reason, RunKind, RunStatus
+from jobfinder.domain.runs import RETENTION, RETENTION_SEARCH, Reason, RunKind, RunStatus
 from jobfinder.storage.runs_repo import InMemoryRunRepository
 
 T0 = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
@@ -85,3 +85,50 @@ def test_start_error_flag() -> None:
     run, _ = repo.create_if_none_active(RunKind.A1_CHECK, T0)
     repo.set_start_error(run.id)
     assert repo.runs[run.id].start_error
+
+
+def test_ac42_a_profile_with_an_active_run_gets_no_second_one() -> None:
+    repo = InMemoryRunRepository()
+    first, created = repo.create_search_run("p1", T0)
+    assert created and first.kind == RunKind.SEARCH and first.profile_id == "p1"
+    again, created = repo.create_search_run("p1", T0 + timedelta(seconds=3))
+    assert not created and again.id == first.id
+    repo.mark_running(first.id, T0)
+    again, created = repo.create_search_run("p1", T0 + timedelta(seconds=9))
+    assert not created and again.id == first.id and len(repo.runs) == 1
+    repo.finish(first.id, RunStatus.COMPLETED, T0)
+    _, created = repo.create_search_run("p1", T0 + timedelta(hours=1))
+    assert created
+
+
+def test_ac42_other_profiles_and_validation_runs_are_independent() -> None:
+    repo = InMemoryRunRepository()
+    a, _ = repo.create_search_run("p1", T0)
+    b, created = repo.create_search_run("p2", T0)
+    assert created and a.id != b.id
+    _, created = repo.create_if_none_active(RunKind.A1_CHECK, T0)
+    assert created
+
+
+def test_ac48_a_search_run_keeps_twelve_months_and_a_validation_run_thirty_days() -> None:
+    repo = InMemoryRunRepository()
+    search, _ = repo.create_search_run("p1", T0)
+    check, _ = repo.create_if_none_active(RunKind.A1_CHECK, T0)
+    assert search.expire_at == T0 + RETENTION_SEARCH and check.expire_at == T0 + RETENTION
+    assert timedelta(days=365) == RETENTION_SEARCH
+
+
+def test_progress_is_saved_and_the_runs_are_listed_newest_first() -> None:
+    repo = InMemoryRunRepository()
+    old, _ = repo.create_search_run("p1", T0)
+    repo.finish(old.id, RunStatus.COMPLETED, T0)
+    new, _ = repo.create_search_run("p1", T0 + timedelta(days=7))
+    repo.save_progress(new.id, {"cards": 4}, {"judge-fit": 0.001})
+    got = repo.get(new.id)
+    assert (
+        got is not None
+        and got.counters == {"cards": 4}
+        and got.cost_by_step == {"judge-fit": 0.001}
+    )
+    assert [r.id for r in repo.list_recent(10)] == [new.id, old.id]
+    assert repo.get("missing") is None

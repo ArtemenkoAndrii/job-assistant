@@ -269,3 +269,63 @@ def test_no_secret_address_host_or_text_in_logs_or_records(
     for value in (TOKEN, A1_HOST, RECIPIENT, "PAGE-TEXT-SENTINEL", "client-id-value"):
         assert value not in caplog.text
         assert value not in stored
+
+
+# -- #27 AC41: a search run in the worker, one run per execution ----------------------------
+
+
+def test_ac41_two_queued_runs_of_different_profiles_run_one_at_a_time() -> None:
+    import asyncio  # noqa: F401
+
+    from jobfinder.domain.profiles import Profile, RequirementsFields, ResumeFields
+    from jobfinder.llm.gateway import LlmGateway
+    from jobfinder.storage.ledger import InMemoryCostLedger
+    from jobfinder.storage.profiles_repo import InMemoryProfileRepository
+    from tests.unit.fake_model import ScriptedModel
+    from tests.unit.linkedin_fakes import FakeCard, FakeLinkedIn, fake_answers
+
+    pages = [[FakeCard("Role", "Acme")]]
+    fake = FakeLinkedIn(pages)
+    model = ScriptedModel(fake_answers(pages))
+    profiles = InMemoryProfileRepository()
+    runs = InMemoryRunRepository()
+    for n in (1, 2):
+        profiles.create(
+            Profile(
+                id=f"p{n}",
+                name=f"P{n}",
+                created_at=NOW,
+                resume_path="r",
+                requirements_path="q",
+                resume=ResumeFields(),
+                requirements=RequirementsFields.model_validate({"positions": ["Dev"]}),
+            )
+        )
+    first, _ = runs.create_search_run("p1", NOW)
+    second, _ = runs.create_search_run("p2", NOW + timedelta(seconds=1))
+    deps = Dependencies(
+        runs=runs,
+        lease=InMemoryLease(),
+        secrets=InMemorySecretReader(A1_SECRETS),
+        settings=InMemorySettingsRepository(),
+        counter=InMemoryPageLoadCounter(),
+        session_factory=lambda *_a: fake,
+        channel_factory=lambda _c: FakeChannel(),  # pyright: ignore[reportArgumentType]
+        holder="h1",
+        clock=lambda: NOW,
+        sleep=lambda _s: None,
+        uniform=lambda a, _b: a,
+        profiles=profiles,
+        llm_factory=lambda: LlmGateway(
+            InMemoryCostLedger(),
+            InMemorySecretReader(),
+            10.0,
+            clock=lambda: NOW,
+            model_factory=lambda _s: model.model,
+        ),
+    )
+    assert run_once(deps) == 0
+    assert runs.runs[first.id].status == RunStatus.COMPLETED
+    assert runs.runs[first.id].counters["cards"] == 1
+    assert runs.runs[second.id].status == RunStatus.QUEUED
+    assert deps.lease.take("h2", NOW) is True  # released after the run

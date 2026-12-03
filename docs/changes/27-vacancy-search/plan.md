@@ -280,3 +280,17 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
   - *Canonical names:* `canonical_stack` splits "A/B" into alternatives of one group (names that are one thing, such as CI/CD, TCP/IP, PL/SQL, are kept); the eval comparison uses the same function.
   - *Vacancy prompt:* certifications (for example "AWS Solutions Architect Associate"), practices (Infrastructure as Code) and work trackers (Jira, Confluence) are not stack items.
 
+### PR3a
+
+- **Branch** `27-search-run`, from `main` after PR2 (#101).
+- **Reading and opening are interleaved per page** (spec Design step order differs): page 1 is read, its cards deduplicated and its vacancies opened, then page 2. The result list and the opened vacancies stay in the same order, and the browser is never sent back to page 1 (which would cost an extra page load). Deduplication state is shared over both pages; once 25 vacancies were tried, page 2 is not read.
+- **The limit counts attempts** (a vacancy whose card was not found also uses one of the 25), not only pages opened; the `opened` counter counts pages actually opened.
+- **Repository names:** `RunRepository.save_progress(run_id, counters, cost_by_step)` replaces `save_counters` and `add_cost` (one write); `VacancyRepository` has `add`, `update`, `seen`, `reopenable`, `by_run` (`found_in_run` and `seen_keys` are not needed: `seen` and `reopenable` return the rows and the pipeline builds the key sets). A card that matches a *found* or `llm_error` row of an earlier run reuses that row (it moves to the new run) instead of adding a second one.
+- **Cost per step** is kept by `LlmGateway.cost_by_step` (a per-instance total) rather than returned by each call; the worker builds one gateway per run.
+- **New reasons** `budget`, `profile_deleted`, `no_positions` are added in PR3a (the plan had `budget` and `profile_deleted` in PR3b), since the run ends `failed` with them until PR3b. An unreadable result list (the search step cannot return cards) ends the run `failed` with `internal_error`.
+- **Click policy:** a card is the shallowest `cursor=pointer` element inside a `listitem` that holds the card's title and company exactly; the denied words of ADR-0011 §4 are checked against the clicked element's own name only (LinkedIn cards carry an "Easy Apply" label in their text, which must not block them).
+- **Targeted snapshot:** not used yet; the gateway takes the full snapshot and, above 100,000 characters, crops it to the page header and the largest list (the review note for PR3a). It stays redacted of the profile's name and the notification email. The A-1 check (owner action) decides whether a targeted snapshot can replace the crop.
+- **Stored title, company and location** are the card's, not the page header's, so keys stay stable; the page's typed fields are stored next to them.
+- **Firestore indexes:** the new queries are `profile_id ==` with `status in [...]` (merges single-field indexes) and `profile_id ==` / `run_id ==` alone; `infra/platform` needs no new composite index, to be confirmed by the owner's first run.
+- **Not done in PR3a (as planned):** blocked and stopped statuses, resume, run-level emails, profile deletion cascade, `JOBFINDER_PUBLIC_URL` (PR3b); pages (PR4).
+
