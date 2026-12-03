@@ -61,11 +61,16 @@ and max as whole numbers: expand shorthand such as 69.2K or 90k to 69200 or 9000
 otherwise null.
 - stack_required and stack_nice: named technologies only (languages, frameworks, databases, \
 clouds, tools, AI development tools such as Claude Code, Cursor, GitHub Copilot), canonical names \
-(Node.js, PostgreSQL, Kubernetes, Spring Boot, Go, Kafka). "AI-first development" and "AI SDLC" \
-are technologies when the posting asks for that way of working (AI as the main way software is \
-built and delivered), not for a passing mention of a tool. Not technologies: generic words \
-(microservices, CI/CD, DevOps, cloud-native), methodologies (Scrum, Kanban, Agile), protocols and \
-standards (OAuth, OpenID Connect, SAML, MCP), and categories (NoSQL, "SQL databases"). Each item \
+(Node.js, PostgreSQL, Kubernetes, Spring Boot, Go, Kafka). \
+When the posting asks for AI as the main way software is built and delivered (words such as \
+AI-first, AI-native, AI SDLC, agentic coding, agentic development), add the item \
+["AI-first development"] to the list it belongs to, or ["AI SDLC"] when the posting writes it \
+that way, even when the exact words are not used. This is a technology: the rule below that \
+excludes methodologies and protocols does not exclude these two. A passing mention of an AI tool \
+is not enough. Not technologies: generic words (microservices, CI/CD, DevOps, cloud-native), \
+methodologies (Scrum, Kanban, Agile), practices (Infrastructure as Code), protocols and standards \
+(OAuth, OpenID Connect, SAML, MCP), certifications (for example "AWS Solutions Architect \
+Associate"), work trackers (Jira, Confluence) and categories (NoSQL, "SQL databases"). Each item \
 is a list of alternatives: "AWS, Azure or GCP" is one item ["AWS", "Azure", "GCP"], and "A/B" is \
 two alternatives in one item; separate items are separate lists, e.g. [["Python"], \
 ["AWS", "GCP"]]. stack_required holds what the requirements section asks for. stack_nice holds \
@@ -86,11 +91,11 @@ Answer with fit, no_fit or unknown for each.
 
 stack: does the vacancy need the profile's core technology or language, judged by family and \
 not by exact name? The core is the main technologies of the profile's stack (usually its first \
-groups). \
-A Java profile accepts Kotlin (both are JVM); a Python profile does not accept Java. When the \
-profile's core is "AI-first development" or "AI SDLC", the language does not matter if the vacancy \
-also lists "AI-first development" or "AI SDLC". Answer unknown when the profile or the vacancy \
-gives too little to judge. Do not answer no_fit because of a missing nice-to-have.
+groups). A Java profile accepts Kotlin (both are JVM); a Python profile does not accept Java. When \
+the profile's core is "AI-first development" or "AI SDLC", the language does not matter if the \
+vacancy is AI-first: it lists "AI-first development" or "AI SDLC", or its stack_required has an AI \
+development tool (Claude Code, Cursor, GitHub Copilot). Answer unknown when the profile or the \
+vacancy gives too little to judge. Do not answer no_fit because of a missing nice-to-have.
 
 location: can the vacancy be worked from a place or in a mode the profile accepts? A city lies in \
 its region and country: Málaga is in Spain. A vacancy whose work_mode is remote is fit when the \

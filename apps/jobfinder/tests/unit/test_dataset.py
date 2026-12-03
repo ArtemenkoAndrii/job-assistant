@@ -26,7 +26,7 @@ PRIVATE = REPO / "evals" / "private"
 def test_synthetic_dataset_loads() -> None:
     data = load_dataset(SYNTHETIC)
     kinds = [r.kind for r in data.records]
-    assert kinds.count("vacancy") == 7
+    assert kinds.count("vacancy") == 8
     assert kinds.count("search") == 3
     assert len(data.stop_pages) == 13
     assert len(data.cassettes) == 15

@@ -86,6 +86,7 @@ def test_the_synthetic_dataset_holds_the_cases_the_eval_needs() -> None:
     assert {c.id for c in load_fit_cases()} >= {
         "java-profile-kotlin-vacancy",
         "ai-first-profile-other-language",
+        "ai-first-profile-ai-tool-vacancy",
         "java-profile-python-vacancy",
     }
 

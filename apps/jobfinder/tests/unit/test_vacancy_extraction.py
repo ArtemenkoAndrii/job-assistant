@@ -212,3 +212,39 @@ def test_the_vacancy_prompt_expands_k_and_lists_what_is_not_a_technology() -> No
         assert word in VACANCY_INSTRUCTIONS
     for word in ("NoSQL", "Our tech stack", "We work with", "stack_nice", "A/B"):
         assert word in VACANCY_INSTRUCTIONS
+
+
+async def test_the_extracted_stack_splits_a_slash_into_alternatives() -> None:
+    scripted = ScriptedModel(
+        {"title": "T", "company": "C", "stack_required": [["AWS/GCP"], ["Python"]]}
+    )
+    fields = await extract_vacancy(gateway_for(scripted), PAGE)
+    assert fields.stack_required == [["AWS", "GCP"], ["Python"]]
+
+
+def test_ac17_the_vacancy_prompt_adds_ai_first_even_without_the_exact_words() -> None:
+    for word in (
+        "AI-native",
+        "agentic coding",
+        "agentic development",
+        "AI-first development",
+        "AI SDLC",
+    ):
+        assert word in VACANCY_INSTRUCTIONS
+    assert "does not exclude these two" in VACANCY_INSTRUCTIONS
+
+
+def test_the_vacancy_prompt_excludes_certifications_practices_and_trackers() -> None:
+    for word in (
+        "certifications",
+        "AWS Solutions Architect",
+        "Infrastructure as Code",
+        "Jira",
+        "Confluence",
+    ):
+        assert word in VACANCY_INSTRUCTIONS
+
+
+def test_the_fit_prompt_counts_an_ai_development_tool_as_ai_first() -> None:
+    for word in ("Claude Code", "Cursor", "GitHub Copilot", "stack_required"):
+        assert word in FIT_INSTRUCTIONS

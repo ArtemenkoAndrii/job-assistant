@@ -34,3 +34,19 @@ def test_a_stack_is_canonicalised_per_group_and_duplicates_collapse() -> None:
         ["Python"],
     ]
     assert canonical_stack([]) == []
+
+
+def test_a_slash_splits_into_alternatives_of_the_same_group() -> None:
+    assert canonical_stack([["AWS/GCP"], ["Golang / Rust", "Python"]]) == [
+        ["AWS", "GCP"],
+        ["Go", "Rust", "Python"],
+    ]
+    assert canonical_stack([["Postgres/PostgreSQL"]]) == [["PostgreSQL"]]
+
+
+def test_a_slash_that_is_one_name_is_kept() -> None:
+    assert canonical_stack([["CI/CD"], ["TCP/IP"], ["PL/SQL"]]) == [
+        ["CI/CD"],
+        ["TCP/IP"],
+        ["PL/SQL"],
+    ]

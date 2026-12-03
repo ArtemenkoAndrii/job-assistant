@@ -575,6 +575,68 @@
         "reviewed_at": "2026-12-03",
         "comment": "Hand-written page; every value invented."
       }
+    },
+    {
+      "id": "synthetic-vacancy-linkedin-ai-native",
+      "kind": "vacancy",
+      "snapshot_file": "pages/vacancy-linkedin-ai-native.json",
+      "expected": {
+        "board": "linkedin",
+        "job_id": "9000000036",
+        "link": "https://www.linkedin.com/jobs/view/9000000036/",
+        "title": "Software Engineer",
+        "company": "Northwind Sample Studio",
+        "location": "Remote, Exampleland",
+        "company_page_url": "https://www.linkedin.com/company/northwind-sample-studio/life/",
+        "work_mode": "remote",
+        "salary": {
+          "min": null,
+          "max": null,
+          "currency": null,
+          "period": null
+        },
+        "stack_required": [
+          [
+            "Python"
+          ],
+          [
+            "AI-first development"
+          ],
+          [
+            "Terraform"
+          ]
+        ],
+        "stack_nice": null,
+        "experience_years_min": null,
+        "seniority": null,
+        "visa_sponsorship": null,
+        "required_languages": null,
+        "channel": "employer_site",
+        "apply_url": "https://careers.example.com/apply/9000000036",
+        "ats_vendor": null,
+        "description": "About Northwind Sample Studio\nNorthwind Sample Studio is an invented product studio.\nHow we work\nWe are an AI-native team: agentic development is how every feature is designed, written, reviewed and shipped.\nRequirements\n- Strong Python\n- Experience shipping with coding agents every day\n- AWS Solutions Architect Associate is a plus\n- Jira and Confluence for planning, Infrastructure as Code with Terraform",
+        "company_description": null,
+        "company_profile": {
+          "industry": "Software Development",
+          "size": null,
+          "hq": null,
+          "founded": null,
+          "rating": null
+        }
+      },
+      "dedup_group": null,
+      "tags": [
+        "ai_first",
+        "ai_first_without_the_words",
+        "not_technologies"
+      ],
+      "evidence": "AI-native and agentic development asked without the words AI-first; certification, tracker and practice are not stack items.",
+      "labeling": {
+        "method": "synthetic",
+        "reviewer": "owner",
+        "reviewed_at": "2026-12-03",
+        "comment": "Hand-written page; every value invented."
+      }
     }
   ]
 }
