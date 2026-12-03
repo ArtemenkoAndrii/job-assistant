@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Proposed |
+| **Status** | Accepted |
 | **Date** | 2026-12-03 |
 | **Issue** | #27 |
 | **Deciders** | ArtemenkoAndrii (owner); drafted with Claude |
