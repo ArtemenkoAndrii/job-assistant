@@ -52,9 +52,9 @@ Reused as is: the `BrowserGateway` skeleton (`check_search_page`, `_call`, `_ins
 | `docs/requirements/use-cases.md` | UC-07 A5 (email on budget stop), UC-08 step 2 (every run-level problem emails, a challenge too), a new crash flow in UC-07 (A7) |
 | `evals/labeling-rules.md` | rule 7: "AI-first development" and "AI SDLC" are stack items; version v4; the note that affected private labels are relabelled by the owner |
 | `apps/jobfinder/src/jobfinder/llm/extraction.py` | `REQUIREMENTS_INSTRUCTIONS`: stack names AI-first development and AI SDLC |
-| `evals/profile-extraction/requirements/` , `expected.json` | one new fictional requirements file for an AI-first profile and its expected values |
+| `evals/profile-extraction/requirements/02-prose.txt`, `expected.json` | the prose requirements file also asks for AI-first development; its expected `stack` gets the group (no new file, see Divergence log) |
 | `apps/jobfinder/tests/unit/test_extraction.py`, `test_profile_eval.py` | AC1 |
-| `README.md` / `docs/changes/26-search-profiles/` | a note that profiles created before this change must be re-created to get the AI-first stack items |
+| `evals/README.md` | a note that profiles created before this change must be re-created to get the AI-first stack items |
 | `spikes/browser-flows/prompts/06-validate-27.md`, `spikes/browser-flows/README.md` | new prompt and a row in the scenario table: the A-1 check of the owner action "Before PR3a merges" (it has no code and touches no job board from the repo) |
 
 ### PR2 — models, LLM steps, filters, eval
@@ -221,7 +221,7 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 
 | Acceptance criterion | Evidence |
 |---|---|
-| AC1 | `test_extraction.py::test_requirements_instructions_name_ai_first`, `test_profile_eval.py` scores the new file |
+| AC1 | `test_extraction.py::test_27_ac1_requirements_instructions_name_ai_first_and_ai_sdlc`, `test_profile_eval.py::test_27_ac1_a_requirements_case_asks_for_ai_first_and_is_scored` |
 | AC2 | `scripts/lint.sh` output |
 | AC3 | `test_dataset.py` or a text check on rule 7 |
 | AC4–AC7 | `test_vacancy_models.py`, `test_vacancy_extraction.py` |
