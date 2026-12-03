@@ -15,11 +15,13 @@ from urllib.parse import quote, urlencode, urlsplit
 
 from jobfinder.browser.cards import (
     card_refs,
+    crop_to_details,
     crop_to_results,
     element_name,
     find_card_ref,
     job_id_from_url,
     redact,
+    same_text,
 )
 from jobfinder.browser.mcp_session import (
     McpAuthError,
@@ -42,7 +44,8 @@ MAX_POSITIONS = 5
 MAX_POSITION_CHARS = 80
 MAX_LOCATION_CHARS = 120
 RESULTS_PER_PAGE = 25
-MAX_SNAPSHOT_CHARS = 100_000  # a larger page is cropped to its results list, not refused
+MAX_SNAPSHOT_CHARS = 100_000  # a larger search page is cropped to its results list
+MAX_VACANCY_SNAPSHOT_CHARS = 80_000  # a vacancy snapshot is cropped to the details pane to this
 # ADR-0011 §4: a click is never made on an element whose own name holds one of these words.
 DENIED_CLICK_WORDS = re.compile(
     r"\b(apply|easy apply|submit|send|save|follow|connect|message|sign in|log in|sign up|like"
@@ -64,6 +67,10 @@ class BrowserBlockedError(Exception):
 
 class NoPositionsError(Exception):
     """The profile has no position to search for: a search run cannot start (spec AC23)."""
+
+
+class DetailsNotFoundError(Exception):
+    """A vacancy snapshot is too large and its details pane cannot be found: it is not read."""
 
 
 class CardNotFoundError(Exception):
@@ -135,15 +142,28 @@ class BrowserGateway:
         url = profile_search_url(positions, location, start=page * RESULTS_PER_PAGE)
         self._load(url)
 
-    def snapshot(self) -> str:
-        """The current page as text: cropped to the results if large, owner identifiers removed."""
+    def snapshot(self, mode: str = "search") -> str:
+        """The current page as text, owner identifiers removed.
+
+        `search`: cropped to the results list when large. `vacancy`: cropped to the job details
+        pane, never to the list; if the pane cannot be found and the page is too large to read
+        whole, `DetailsNotFoundError` is raised instead of reading the wrong content.
+        """
         result = self._call("browser_snapshot", {})
         url = self._inspect(result, fallback_url=self._last_url or "")
         if len(result.text.strip()) < MIN_SNAPSHOT_CHARS:
             raise BrowserBlockedError(Reason.EMPTY_SNAPSHOT)
         self._check_policy(url)
         self._last_url = url
-        return redact(crop_to_results(result.text, MAX_SNAPSHOT_CHARS), self._redact_values)
+        if mode == "vacancy":
+            text = crop_to_details(result.text, MAX_VACANCY_SNAPSHOT_CHARS)
+            if text is None:
+                if len(result.text) > MAX_VACANCY_SNAPSHOT_CHARS:
+                    raise DetailsNotFoundError
+                text = result.text
+        else:
+            text = crop_to_results(result.text, MAX_SNAPSHOT_CHARS)
+        return redact(text, self._redact_values)
 
     def open_card(self, title: str, company: str) -> None:
         """Click the card of this title and company, found in a fresh snapshot just before."""
@@ -152,17 +172,23 @@ class BrowserGateway:
         ref = find_card_ref(fresh.text, title, company)
         if ref is None:
             raise CardNotFoundError
-        self._click_card(ref, fresh.text)
+        self._click_card(ref, fresh.text, title)
 
     def current_job_id(self) -> str | None:
         """The job id in the URL of the page the browser is on, if there is one."""
         return job_id_from_url(self._last_url)
 
-    def _click_card(self, ref: str, latest_snapshot: str) -> None:
-        """A click only on a card element that is in the latest snapshot (ADR-0011 §4)."""
+    def _click_card(self, ref: str, latest_snapshot: str, title: str | None = None) -> None:
+        """A click only on a card element that is in the latest snapshot (ADR-0011 §4).
+
+        The denied words apply to every element except the card's own name, which is the job
+        title ("Message Queue Engineer").
+        """
         if ref not in card_refs(latest_snapshot):
             raise ClickRefusedError
-        if DENIED_CLICK_WORDS.search(element_name(latest_snapshot, ref)):
+        name = element_name(latest_snapshot, ref)
+        own_name = title is not None and same_text(name, title)
+        if not own_name and DENIED_CLICK_WORDS.search(name):
             raise ClickRefusedError
         previous = self._last_url
         result = self._call("browser_click", {"element": "job card", "ref": ref})

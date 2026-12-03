@@ -119,6 +119,58 @@ def redact(text: str, names: tuple[str, ...]) -> str:
     return text
 
 
+def same_text(a: str, b: str) -> bool:
+    """Equal after case, spacing and an accessibility suffix such as "(Verified job)"."""
+    return _normal(a) == _normal(b)
+
+
+DETAILS_HEADINGS = ("about the job", "acerca del empleo", "informaci\u00f3n sobre el empleo")
+
+
+def _header(snapshot: str) -> str:
+    marker = snapshot.find("```yaml")
+    return snapshot[:marker].rstrip() if marker != -1 else ""
+
+
+def crop_to_details(snapshot: str, limit: int) -> str | None:
+    """The job details pane of a split view: the page header plus the largest container of the
+    "About the job" heading that holds no result card. `None` when the pane cannot be found.
+
+    After a card click LinkedIn shows the results list and the details side by side; the model
+    must read only the details, never a card of the list.
+    """
+    lines = [raw for raw in snapshot.splitlines() if raw.strip().startswith("-")]
+    parsed = [_Line(raw) for raw in lines]
+    heading = next(
+        (
+            i
+            for i, line in enumerate(parsed)
+            if line.role == "heading" and any(h in line.values for h in DETAILS_HEADINGS)
+        ),
+        None,
+    )
+    if heading is None:
+        return None
+    best: tuple[int, int] | None = None
+    level = parsed[heading].indent
+    for start in range(heading, -1, -1):
+        line = parsed[start]
+        if start != heading and line.indent >= level:
+            continue
+        level = min(level, line.indent)
+        end = start + 1
+        while end < len(parsed) and parsed[end].indent > line.indent:
+            end += 1
+        block = "\n".join(lines[start:end])
+        if card_refs(block):
+            break  # this ancestor already holds the results list
+        best = (start, end)
+    if best is None:
+        return None
+    body = "\n".join(lines[best[0] : best[1]])
+    return f"{_header(snapshot)}\n```yaml\n{body}\n```"[:limit]
+
+
 def crop_to_results(snapshot: str, limit: int) -> str:
     """At most `limit` characters: the page header plus the largest list (the results).
 

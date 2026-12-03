@@ -187,3 +187,83 @@ def test_a_snapshot_over_the_limit_is_cropped_not_refused() -> None:
     finally:
         module.MAX_SNAPSHOT_CHARS = original
     assert len(text) <= 1_500 and "Title 0" in text
+
+
+# -- review of #102: the vacancy snapshot and the click policy ------------------------------
+
+
+def test_an_over_long_split_view_keeps_the_details_and_drops_the_list() -> None:
+    from jobfinder.browser import gateway as module
+
+    cards = [FakeCard(f"List role {i}", "Acme", job_id=str(9_000_000_000 + i)) for i in range(120)]
+    cards[7] = FakeCard("Wanted role", "Acme", job_id="9000000007", body="DETAILS BODY " + "x" * 50)
+    fake = FakeLinkedIn([cards])
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    gw.snapshot()
+    gw.open_card("Wanted role", "Acme")
+    original = module.MAX_VACANCY_SNAPSHOT_CHARS
+    module.MAX_VACANCY_SNAPSHOT_CHARS = 2_000
+    try:
+        text = gw.snapshot("vacancy")
+    finally:
+        module.MAX_VACANCY_SNAPSHOT_CHARS = original
+    assert len(text) <= 2_000
+    assert "DETAILS BODY" in text and "Wanted role" in text
+    assert "List role 3" not in text and "List role 100" not in text
+
+
+def test_a_details_pane_that_cannot_be_found_in_a_large_page_is_not_read() -> None:
+    from jobfinder.browser import gateway as module
+    from jobfinder.browser.gateway import DetailsNotFoundError
+
+    cards = [FakeCard(f"List role {i}", "Acme") for i in range(60)]
+    cards[0] = FakeCard("Hidden pane", "Acme", job_id="9000000009", heading="Something else")
+    fake = FakeLinkedIn([cards])
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    gw.snapshot()
+    gw.open_card("Hidden pane", "Acme")
+    original = module.MAX_VACANCY_SNAPSHOT_CHARS
+    module.MAX_VACANCY_SNAPSHOT_CHARS = 1_500
+    try:
+        with pytest.raises(DetailsNotFoundError):
+            gw.snapshot("vacancy")
+    finally:
+        module.MAX_VACANCY_SNAPSHOT_CHARS = original
+
+
+def test_a_small_page_without_a_details_heading_is_returned_whole() -> None:
+    fake = FakeLinkedIn([[FakeCard("Hidden pane", "Acme", heading="Something else")]])
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    gw.snapshot()
+    gw.open_card("Hidden pane", "Acme")
+    assert "Hidden pane" in gw.snapshot("vacancy")
+
+
+def test_the_denied_words_do_not_apply_to_a_job_cards_own_name() -> None:
+    title = "Message Queue Engineer"
+    page = (
+        "### Page\n- Page URL: https://www.linkedin.com/jobs/search/\n- Page Title: Jobs\n"
+        "### Snapshot\n```yaml\n- list [ref=l]:\n  - listitem [ref=i]:\n"
+        f'    - button "{title}" [ref=b1] [cursor=pointer]:\n'
+        "      - generic [ref=t]: Acme\n```"
+    )
+    gw = gateway(FakeLinkedIn([[]]))
+    with pytest.raises(BrowserBlockedError):  # allowed: it reaches the click, which this fake fails
+        gw._click_card("b1", page, title)  # pyright: ignore[reportPrivateUsage]
+    assert [n for n, _ in gw._session.calls][-1:] == ["browser_click"]  # type: ignore[attr-defined]  # pyright: ignore
+    with pytest.raises(ClickRefusedError):  # the same name on an element that is not the title
+        gw._click_card("b1", page, "Another Title")  # pyright: ignore[reportPrivateUsage]
+    with pytest.raises(ClickRefusedError):
+        gw._click_card("b1", page)  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_card_with_a_denied_word_in_its_title_is_opened_through_the_gateway() -> None:
+    fake = FakeLinkedIn([[FakeCard("Message Queue Engineer", "Acme", job_id="9000000005")]])
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    gw.snapshot()
+    gw.open_card("Message Queue Engineer", "Acme")
+    assert [c["ref"] for c in fake.clicks] == ["c0"]

@@ -22,12 +22,13 @@ class FakeCard:
     body: str = ""  # the detail pane text (what the model reads)
     answer: dict[str, Any] = field(default_factory=dict)  # what the fake model returns for it
     clickable: bool = True
+    heading: str = "About the job"  # the details pane's heading; another text hides the pane
 
 
 def _detail(card: FakeCard) -> str:
     return (
         f'- generic [ref=d1]:\n  - heading "{card.title}" [level=1] [ref=d2]\n'
-        f'  - paragraph [ref=d3]: {card.company}\n  - heading "About the job" [level=2] [ref=d4]\n'
+        f'  - paragraph [ref=d3]: {card.company}\n  - heading "{card.heading}" [level=2] [ref=d4]\n'
         f"  - paragraph [ref=d5]: {card.body or 'Details.'}\n"
     )
 

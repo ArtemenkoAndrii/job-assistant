@@ -77,3 +77,52 @@ def test_a_large_snapshot_is_cropped_to_the_results_list() -> None:
     assert len(cropped) <= 20_000 and "Page URL" in cropped
     assert "Card 5" in cropped and "footer text 1999" not in cropped
     assert crop_to_results("short", 100) == "short"
+
+
+# -- the details pane of a split view ---------------------------------------------------------
+
+
+def split_view(cards: int = 300, body_chars: int = 200) -> str:
+    items = "\n".join(
+        f"      - listitem [ref=i{i}]:\n        - generic [ref=c{i}] [cursor=pointer]:\n"
+        f"          - generic [ref=t{i}]: List card {i}\n          - generic [ref=n{i}]: Other Co"
+        for i in range(cards)
+    )
+    details = (
+        '    - generic [ref=d1]:\n      - heading "The Real Title" [level=1] [ref=d2]\n'
+        '      - heading "About the job" [level=2] [ref=d3]\n'
+        f"      - paragraph [ref=d4]: DETAILS TEXT {'x' * body_chars}\n"
+        "      - list [ref=d5]:\n        - listitem [ref=d6]: first bullet\n"
+        "        - listitem [ref=d7]: second bullet\n        - listitem [ref=d8]: third bullet"
+    )
+    return (
+        "### Page\n- Page URL: https://www.linkedin.com/jobs/search/?currentJobId=9000000001\n"
+        "- Page Title: The Real Title | Acme | LinkedIn\n### Snapshot\n```yaml\n"
+        f"- main [ref=m1]:\n  - generic [ref=g1]:\n    - list [ref=l1]:\n{items}\n{details}\n```"
+    )
+
+
+def test_the_details_pane_is_kept_and_the_results_list_is_dropped() -> None:
+    from jobfinder.browser.cards import crop_to_details
+
+    cropped = crop_to_details(split_view(), 80_000)
+    assert cropped is not None
+    assert "DETAILS TEXT" in cropped and "third bullet" in cropped
+    assert "The Real Title" in cropped and "Page Title" in cropped
+    assert "List card 5" not in cropped and "List card 299" not in cropped
+
+
+def test_the_details_crop_fits_the_limit_and_a_missing_pane_gives_none() -> None:
+    from jobfinder.browser.cards import crop_to_details
+
+    assert len(crop_to_details(split_view(body_chars=5_000), 1_000) or "") <= 1_000
+    no_pane = split_view().replace("About the job", "Something else")
+    assert crop_to_details(no_pane, 80_000) is None
+    assert crop_to_details("no snapshot here", 80_000) is None
+
+
+def test_the_spanish_details_heading_is_found_too() -> None:
+    from jobfinder.browser.cards import crop_to_details
+
+    spanish = split_view().replace("About the job", "Acerca del empleo")
+    assert "DETAILS TEXT" in (crop_to_details(spanish, 80_000) or "")

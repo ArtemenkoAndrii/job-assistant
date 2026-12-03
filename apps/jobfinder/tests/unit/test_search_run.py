@@ -360,3 +360,21 @@ def test_a_deleted_profile_stops_the_run_at_the_next_step_with_no_further_write(
     assert (result.status, result.reason) == (RunStatus.STOPPED, Reason.PROFILE_DELETED)
     assert len(fake.clicks) == 1
     assert s.vacancies["B"].status == VacancyStatus.FOUND  # stored before the delete, not changed
+
+
+def test_a_vacancy_page_whose_details_cannot_be_found_is_page_unreadable_not_misread() -> None:
+    from jobfinder.browser import gateway as module
+
+    page = [FakeCard(f"Filler {i}", "Acme", job_id=str(9_000_000_100 + i)) for i in range(40)]
+    page[0] = FakeCard("Hidden pane", "Acme", job_id="9000000009", heading="Something else")
+    s = setup([page])
+    original = module.MAX_VACANCY_SNAPSHOT_CHARS
+    module.MAX_VACANCY_SNAPSHOT_CHARS = 1_500
+    try:
+        s.go()
+    finally:
+        module.MAX_VACANCY_SNAPSHOT_CHARS = original
+    assert s.vacancies["Hidden pane"].status == VacancyStatus.FAILED
+    assert s.vacancies["Hidden pane"].reason == FailReason.PAGE_UNREADABLE.value
+    # the model was never given the list as if it were the vacancy
+    assert not any("currentJobId=9000000009" in p for p in s.model.prompts)

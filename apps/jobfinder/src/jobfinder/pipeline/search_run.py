@@ -20,6 +20,7 @@ from jobfinder.browser.gateway import (
     BrowserGateway,
     CardNotFoundError,
     ClickRefusedError,
+    DetailsNotFoundError,
     NoPositionsError,
 )
 from jobfinder.domain.filters import company_excluded, evaluate
@@ -211,9 +212,13 @@ class _Run:
         except CardNotFoundError, ClickRefusedError:
             self._fail(vacancy, FailReason.CARD_NOT_FOUND)
             return
-        snapshot = browser.snapshot()
-        job_id = browser.current_job_id()
         self.counters["opened"] += 1
+        try:
+            snapshot = browser.snapshot("vacancy")
+        except DetailsNotFoundError:
+            self._fail(vacancy, FailReason.PAGE_UNREADABLE)
+            return
+        job_id = browser.current_job_id()
         if job_id and not vacancy.job_id:
             vacancy.job_id = job_id
             vacancy.link = link_for(job_id)
