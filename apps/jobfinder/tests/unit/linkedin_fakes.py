@@ -34,8 +34,9 @@ def _detail(card: FakeCard) -> str:
 
 
 class FakeLinkedIn:
-    def __init__(self, pages: list[list[FakeCard]]) -> None:
+    def __init__(self, pages: list[list[FakeCard]], *, reject_target: bool = False) -> None:
         self.pages = pages
+        self.reject_target = reject_target  # a tool version that does not know `target`
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self._start = 0
         self._selected: FakeCard | None = None
@@ -91,6 +92,8 @@ class FakeLinkedIn:
             self._selected = cards[int(match.group(1))]
             return ToolResult(self._page())
         if name == "browser_snapshot":
+            if self.reject_target and "target" in arguments:
+                return ToolResult("unknown argument: target", is_error=True)
             return ToolResult(self._page())
         return ToolResult("unknown tool", is_error=True)
 

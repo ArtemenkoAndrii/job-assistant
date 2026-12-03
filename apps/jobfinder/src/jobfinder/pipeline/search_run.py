@@ -216,7 +216,7 @@ class _Run:
         try:
             snapshot = browser.snapshot("vacancy")
         except DetailsNotFoundError:
-            self._fail(vacancy, FailReason.PAGE_UNREADABLE)
+            self._fail(vacancy, FailReason.DETAILS_NOT_FOUND)
             return
         job_id = browser.current_job_id()
         if job_id and not vacancy.job_id:

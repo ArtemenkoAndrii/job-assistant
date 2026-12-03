@@ -59,6 +59,13 @@ def test_ac26_ac26a_found_and_llm_error_vacancies_are_candidates_again() -> None
     assert {v.id for v in repo.seen("p1")} == {"v3"}
 
 
+def test_a_vacancy_whose_details_pane_was_not_found_is_a_candidate_again_not_seen() -> None:
+    repo = InMemoryVacancyRepository()
+    repo.add(vacancy(1, VacancyStatus.FAILED, FailReason.DETAILS_NOT_FOUND.value))
+    assert [v.id for v in repo.reopenable("p1")] == ["v1"]
+    assert repo.seen("p1") == []
+
+
 def test_vacancies_are_per_profile_and_per_run() -> None:
     repo = InMemoryVacancyRepository()
     repo.add(vacancy(1, VacancyStatus.MATCHED, profile="p1", run="r1"))

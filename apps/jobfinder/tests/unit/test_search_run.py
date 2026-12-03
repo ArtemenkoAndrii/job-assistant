@@ -362,19 +362,19 @@ def test_a_deleted_profile_stops_the_run_at_the_next_step_with_no_further_write(
     assert s.vacancies["B"].status == VacancyStatus.FOUND  # stored before the delete, not changed
 
 
-def test_a_vacancy_page_whose_details_cannot_be_found_is_page_unreadable_not_misread() -> None:
-    from jobfinder.browser import gateway as module
-
-    page = [FakeCard(f"Filler {i}", "Acme", job_id=str(9_000_000_100 + i)) for i in range(40)]
-    page[0] = FakeCard("Hidden pane", "Acme", job_id="9000000009", heading="Something else")
+def test_a_vacancy_whose_details_pane_is_not_found_fails_and_is_tried_again_next_run() -> None:
+    page = [FakeCard("Hidden pane", "Acme", job_id="9000000009", heading="Something else")]
     s = setup([page])
-    original = module.MAX_VACANCY_SNAPSHOT_CHARS
-    module.MAX_VACANCY_SNAPSHOT_CHARS = 1_500
-    try:
-        s.go()
-    finally:
-        module.MAX_VACANCY_SNAPSHOT_CHARS = original
-    assert s.vacancies["Hidden pane"].status == VacancyStatus.FAILED
-    assert s.vacancies["Hidden pane"].reason == FailReason.PAGE_UNREADABLE.value
-    # the model was never given the list as if it were the vacancy
+    s.go()
+    vacancy = s.vacancies["Hidden pane"]
+    assert (vacancy.status, vacancy.reason) == (VacancyStatus.FAILED, "details_not_found")
+    # the model was never given the page as if it were the vacancy
     assert not any("currentJobId=9000000009" in p for p in s.model.prompts)
+    # a layout change must not burn the vacancy: the next run takes the card again
+    assert s.deps.vacancies.seen("p1") == []
+    assert [v.id for v in s.deps.vacancies.reopenable("p1")] == [vacancy.id]
+    page2 = [FakeCard("Hidden pane", "Acme", job_id="9000000009")]
+    again = setup([page2])
+    again.deps.vacancies.add(vacancy)
+    again.go()
+    assert again.deps.vacancies.vacancies[vacancy.id].status == VacancyStatus.MATCHED  # type: ignore[attr-defined]

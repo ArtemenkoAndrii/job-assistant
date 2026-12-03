@@ -85,14 +85,19 @@ def profile_search_url(positions: list[str], location: str | None, start: int = 
     """The search URL of a profile: positions and location only, nothing else of the profile.
 
     All positions go into one search, each in parentheses and joined with OR, with no quotes
-    (intent decision 9): `(Lead Backend) OR (Solution Architect)`.
+    (intent decision 9): `(Lead Backend) OR (Solution Architect) in Madrid`.
     """
     names = [p.strip()[:MAX_POSITION_CHARS] for p in positions if p.strip()][:MAX_POSITIONS]
     if not names:
         raise NoPositionsError
-    query = {"keywords": " OR ".join(f"({name})" for name in names)}
+    keywords = " OR ".join(f"({name})" for name in names)
+    query = {"keywords": keywords}
     if location and location.strip():
-        query["location"] = location.strip()[:MAX_LOCATION_CHARS]
+        place = location.strip()[:MAX_LOCATION_CHARS]
+        # LinkedIn's results page (/jobs/search-results/) drops `location=` and reads the keywords
+        # as a sentence, so the place is also named in them (A-1 check, #27).
+        query["keywords"] = f"{keywords} in {place}"
+        query["location"] = place
     query["f_TPR"] = "r604800"
     query["start"] = str(start)
     return f"https://{SEARCH_HOST}/jobs/search/?{urlencode(query, quote_via=quote)}"
@@ -116,6 +121,7 @@ class BrowserGateway:
     ) -> None:
         self._redact_values = redact_values
         self._last_url: str | None = None
+        self._targeted = True
         self._session = session
         self._counter = counter
         self._sleep = sleep
@@ -145,11 +151,15 @@ class BrowserGateway:
     def snapshot(self, mode: str = "search") -> str:
         """The current page as text, owner identifiers removed.
 
-        `search`: cropped to the results list when large. `vacancy`: cropped to the job details
-        pane, never to the list; if the pane cannot be found and the page is too large to read
-        whole, `DetailsNotFoundError` is raised instead of reading the wrong content.
+        The tool is asked for the `main` region (the results list and the details pane, without
+        the header and the filters). If it rejects `target`, the full snapshot is taken and
+        cropped here. `search`: cropped to the results list when large. `vacancy`: cropped to the
+        job details pane, never to the list; if the pane cannot be found, `DetailsNotFoundError`
+        is raised whatever the size, so a snapshot that may hold the list is never read.
+        The stop triggers run on this snapshot, not only on the navigate result (which holds a
+        file path, not the page).
         """
-        result = self._call("browser_snapshot", {})
+        result = self._take_snapshot()
         url = self._inspect(result, fallback_url=self._last_url or "")
         if len(result.text.strip()) < MIN_SNAPSHOT_CHARS:
             raise BrowserBlockedError(Reason.EMPTY_SNAPSHOT)
@@ -158,12 +168,23 @@ class BrowserGateway:
         if mode == "vacancy":
             text = crop_to_details(result.text, MAX_VACANCY_SNAPSHOT_CHARS)
             if text is None:
-                if len(result.text) > MAX_VACANCY_SNAPSHOT_CHARS:
-                    raise DetailsNotFoundError
-                text = result.text
+                raise DetailsNotFoundError
         else:
             text = crop_to_results(result.text, MAX_SNAPSHOT_CHARS)
         return redact(text, self._redact_values)
+
+    def _take_snapshot(self) -> ToolResult:
+        if self._targeted:
+            try:
+                result = self._session.call_tool("browser_snapshot", {"target": "main"})
+            except McpAuthError:
+                raise BrowserBlockedError(Reason.A1_AUTH) from None
+            except McpUnreachableError:
+                raise BrowserBlockedError(Reason.A1_UNREACHABLE) from None
+            if not result.is_error:
+                return result
+            self._targeted = False  # the tool rejected `target`: use full snapshots from now on
+        return self._call("browser_snapshot", {})
 
     def open_card(self, title: str, company: str) -> None:
         """Click the card of this title and company, found in a fresh snapshot just before."""

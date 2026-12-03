@@ -23,15 +23,19 @@ class VacancyRepository(Protocol):
         ...
 
     def reopenable(self, profile_id: str) -> list[Vacancy]:
-        """*found* vacancies and those *failed* with `llm_error`: candidates again (R5)."""
+        """*found* vacancies and those *failed* with `llm_error` or `details_not_found` (R5)."""
         ...
 
     def by_run(self, run_id: str) -> list[Vacancy]: ...
 
 
+_RETRIED = frozenset({FailReason.LLM_ERROR.value, FailReason.DETAILS_NOT_FOUND.value})
+
+
 def _is_reopenable(vacancy: Vacancy) -> bool:
+    """*found*, or *failed* in a way that says nothing about the vacancy itself (R5)."""
     return vacancy.status == VacancyStatus.FOUND or (
-        vacancy.status == VacancyStatus.FAILED and vacancy.reason == FailReason.LLM_ERROR.value
+        vacancy.status == VacancyStatus.FAILED and vacancy.reason in _RETRIED
     )
 
 

@@ -111,6 +111,7 @@ class FailReason(StrEnum):
     CARD_NOT_FOUND = "card_not_found"
     PAGE_UNREADABLE = "page_unreadable"
     LLM_ERROR = "llm_error"
+    DETAILS_NOT_FOUND = "details_not_found"  # the details pane was not in the page: tried again
 
 
 class FoundReason(StrEnum):

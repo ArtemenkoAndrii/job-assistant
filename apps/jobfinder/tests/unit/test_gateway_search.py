@@ -13,6 +13,7 @@ from jobfinder.browser.gateway import (
     NoPositionsError,
     profile_search_url,
 )
+from jobfinder.browser.mcp_session import ToolResult
 from jobfinder.domain.runs import Reason
 from jobfinder.storage.page_loads import InMemoryPageLoadCounter
 from tests.unit.linkedin_fakes import FakeCard, FakeLinkedIn
@@ -40,8 +41,8 @@ def test_ac22_the_url_holds_positions_location_and_the_past_week_only() -> None:
         "/jobs/search/",
     )
     query = parse_qs(parts.query)
-    assert query["keywords"] == ["(Lead Backend) OR (Solution Architect)"]
-    assert "%28Lead%20Backend%29%20OR%20%28Solution%20Architect%29" in url
+    assert query["keywords"] == ["(Lead Backend) OR (Solution Architect) in Madrid"]
+    assert "%28Lead%20Backend%29%20OR%20%28Solution%20Architect%29%20in%20Madrid" in url
     assert query["location"] == ["Madrid"] and query["f_TPR"] == ["r604800"]
     assert set(query) == {"keywords", "location", "f_TPR", "start"}
     assert '"' not in url and "%22" not in url
@@ -53,6 +54,9 @@ def test_ac22_extra_and_long_positions_are_cut() -> None:
     assert keywords.count(" OR ") == 4 and "Position 5" not in keywords
     long = parse_qs(urlsplit(profile_search_url(["x" * 200], None)).query)["keywords"][0]
     assert long == f"({'x' * 80})"
+    assert parse_qs(urlsplit(profile_search_url(["Dev"], "y" * 300)).query)["location"] == [
+        "y" * 120
+    ]
 
 
 def test_ac23_no_location_means_no_parameter_and_no_position_is_refused() -> None:
@@ -233,13 +237,52 @@ def test_a_details_pane_that_cannot_be_found_in_a_large_page_is_not_read() -> No
         module.MAX_VACANCY_SNAPSHOT_CHARS = original
 
 
-def test_a_small_page_without_a_details_heading_is_returned_whole() -> None:
+def test_a_details_pane_that_cannot_be_found_is_never_returned_whatever_the_size() -> None:
+    from jobfinder.browser.gateway import DetailsNotFoundError
+
     fake = FakeLinkedIn([[FakeCard("Hidden pane", "Acme", heading="Something else")]])
     gw = gateway(fake)
     gw.open_search_page(["Dev"], None, 0)
     gw.snapshot()
     gw.open_card("Hidden pane", "Acme")
-    assert "Hidden pane" in gw.snapshot("vacancy")
+    with pytest.raises(DetailsNotFoundError):
+        gw.snapshot("vacancy")  # a small page: still not read, it may hold the results list
+
+
+def test_the_snapshot_asks_for_the_main_region() -> None:
+    fake = FakeLinkedIn([[FakeCard("First", "Acme")]])
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    gw.snapshot()
+    snapshots = [a for n, a in fake.calls if n == "browser_snapshot"]
+    assert snapshots == [{"target": "main"}]
+
+
+def test_a_tool_that_rejects_target_falls_back_to_the_full_snapshot_once() -> None:
+    fake = FakeLinkedIn([[FakeCard("First", "Acme")]], reject_target=True)
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    assert "First" in gw.snapshot()
+    gw.snapshot()
+    snapshots = [a for n, a in fake.calls if n == "browser_snapshot"]
+    assert snapshots == [{"target": "main"}, {}, {}]  # `target` is not tried again
+
+
+def test_the_stop_triggers_run_on_the_snapshot_not_only_on_the_navigate_result() -> None:
+    class LoginOnSnapshot(FakeLinkedIn):
+        def call_tool(self, name: str, arguments: dict[str, object]) -> ToolResult:
+            if name == "browser_snapshot":
+                return ToolResult(
+                    "### Page\n- Page URL: https://www.linkedin.com/authwall?x=1\n"
+                    "- Page Title: Sign in | LinkedIn\n### Snapshot\n- text: Sign in to view"
+                )
+            return ToolResult("snapshot-file.yml")  # navigate returns a file name, not the page
+
+    gw = gateway(LoginOnSnapshot([[]]))
+    gw.open_search_page(["Dev"], None, 0)
+    with pytest.raises(BrowserBlockedError) as info:
+        gw.snapshot()
+    assert info.value.reason == Reason.LOGIN_WALL
 
 
 def test_the_denied_words_do_not_apply_to_a_job_cards_own_name() -> None:
