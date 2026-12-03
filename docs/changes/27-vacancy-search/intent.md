@@ -18,11 +18,11 @@ From issue #27: "Find vacancies from one source and drop obvious mismatches."
 When this is done, the user can:
 
 - click "Run now" on a profile (UC-05) and see the run queued, then running, then finished;
-- get vacancies found from one job source, searched with the profile's criteria, within the browsing limits;
+- get vacancies found from one job source, LinkedIn, searched with the profile's criteria, within the browsing limits;
 - not see vacancies already processed in earlier runs of the same profile, nor the same vacancy twice;
-- have obvious mismatches dropped by hard filters on salary, location and stack; each dropped vacancy stays visible with its reason (*skipped by filter*);
+- have obvious mismatches dropped by hard filters on salary, location, work type, stack and excluded companies; a vacancy that does not show a value (e.g. no salary) is kept, not dropped; each dropped vacancy stays visible with its reason (*skipped by filter*);
 - open a run page listing vacancies with title, company, status and the skip or failure reason (basic UC-10);
-- when the job board blocks the run (login page, CAPTCHA, challenge, restriction) or A-1 is unreachable, see the run stop at once, keep what it already found, and receive an email (UC-08);
+- when the job board blocks the run (login page, CAPTCHA, challenge, restriction) or A-1 is unreachable, see the run stop at once, keep what it already found, and receive an email (UC-08), and after fixing the cause (e.g. logging in again on A-1) click "Resume run" (UC-08 step 3);
 - delete a profile and have its runs and vacancies deleted with it (NFR-P4; #26 deletes only the profile and its files);
 - do all of this comfortably on a phone.
 
@@ -44,16 +44,20 @@ For the developer: a local eval of vacancy and search extraction against the #24
 
 ## Out of scope
 
-- A second job source (the other board of LinkedIn and Glassdoor).
+- A second job source (Glassdoor).
 - Deduplication against the applied registry and merging across sources (#30, #27 has one source).
 - Employer dossier, re-filter, tailoring, review, packages (#28–#30).
 - Scheduled runs and the full run history with counts and cost (#31); the kill switch (#31).
 - Pausing the schedule for a board after a restriction (UC-08 A1), since there is no schedule yet.
 - A CI gate on the eval (#25).
 
+## Decisions (owner)
+
+1. The first source is LinkedIn.
+2. "Resume run" (UC-08 step 3) is part of #27.
+3. A vacancy with missing salary or location is kept by the hard filter.
+4. Work type and excluded companies are hard filters in #27, together with salary, location and stack.
+
 ## Open questions
 
-1. **Which source first, LinkedIn or Glassdoor?** The issue says "one job source". The spikes and risks suggest LinkedIn is the more stable one (Glassdoor's challenge blocked 2 of 3 attempts in spike #2). Owner decides.
-2. **"Resume run" (UC-08 step 3):** is it part of #27, or does the user just start a new "Run now" after fixing the cause?
-3. **Hard filter on missing data:** when a vacancy shows no salary (or no location), is it kept or dropped? The vision says "obvious mismatches", which suggests keep.
-4. **Hard filter scope:** the issue lists salary, location and stack. UC-07 step 3 also lists work type and excluded companies. Are those two in #27?
+None at the moment.
