@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #27 |
 | **Intent** | [intent.md](intent.md) (Accepted) |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-03 |
 
 ## Delivery: five PRs under #27
