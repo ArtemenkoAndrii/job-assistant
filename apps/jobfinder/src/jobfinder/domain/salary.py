@@ -10,6 +10,10 @@ from jobfinder.domain.vacancies import SalaryPeriod, VacancySalary
 # Working periods per year: month 12, day 260, hour 2080.
 PERIODS_PER_YEAR: dict[str, int] = {"year": 1, "month": 12, "day": 260, "hour": 2080}
 
+# A yearly amount below this (before the currency rate) is not a salary: the page said "69.2K" and
+# the model kept 69.2. Such a salary counts as not stated, so the filter passes the vacancy.
+MIN_PLAUSIBLE_PER_YEAR = 1000
+
 # Rounded rates to EUR, fixed on 2026-12-03 and confirmed by the owner (plan #27). A currency not
 # listed here passes the filter. Update the date together with the values.
 RATES_TO_EUR: dict[str, float] = {
@@ -39,4 +43,6 @@ def top_eur_per_year(salary: VacancySalary) -> float | None:
     if amount is None:
         return None
     period: SalaryPeriod | None = salary.period
+    if period is not None and amount * PERIODS_PER_YEAR[period.value] < MIN_PLAUSIBLE_PER_YEAR:
+        return None
     return to_eur_per_year(amount, salary.currency, period.value if period else None)

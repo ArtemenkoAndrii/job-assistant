@@ -190,4 +190,25 @@ def test_the_registry_has_the_three_steps_with_the_planned_ceilings() -> None:
     for step in (EXTRACT_SEARCH, EXTRACT_VACANCY, JUDGE_FIT):
         config = REGISTRY[step]
         assert (config.model, config.effort, config.request_limit) == ("gpt-6-luna", "low", 3)
-        assert config.timeout_seconds == 25.0
+        assert config.timeout_seconds == (45.0 if step == EXTRACT_VACANCY else 25.0)
+
+
+async def test_the_extracted_stack_gets_canonical_names() -> None:
+    scripted = ScriptedModel(
+        {
+            "title": "T",
+            "company": "C",
+            "stack_required": [["Golang", "Rust"], ["Postgres"]],
+            "stack_nice": [["Apache Kafka"], ["K8s"], ["DataDog"], ["Mongo"]],
+        }
+    )
+    fields = await extract_vacancy(gateway_for(scripted), PAGE)
+    assert fields.stack_required == [["Go", "Rust"], ["PostgreSQL"]]
+    assert fields.stack_nice == [["Kafka"], ["Kubernetes"], ["Datadog"], ["MongoDB"]]
+
+
+def test_the_vacancy_prompt_expands_k_and_lists_what_is_not_a_technology() -> None:
+    for word in ("69.2K", "69200", "Scrum", "Kanban", "OAuth", "OpenID Connect", "SAML", "MCP"):
+        assert word in VACANCY_INSTRUCTIONS
+    for word in ("NoSQL", "Our tech stack", "We work with", "stack_nice", "A/B"):
+        assert word in VACANCY_INSTRUCTIONS

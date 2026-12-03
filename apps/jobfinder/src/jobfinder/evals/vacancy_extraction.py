@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from jobfinder.config import Settings
 from jobfinder.domain.profiles import RequirementsFields
+from jobfinder.domain.technologies import canonical_name
 from jobfinder.domain.vacancies import Fit, FitVerdict, SearchPage, VacancyFields
 from jobfinder.evals.dataset import (
     DatasetError,
@@ -77,6 +78,9 @@ class Row:
     verdict: Verdict
     expected: Any = None
     actual: Any = None
+    hits: int | None = None  # stack fields: expected items found, of `wanted`
+    wanted: int | None = None
+    extra: int | None = None  # stack fields: items found that are not expected
 
 
 @dataclass
@@ -97,7 +101,8 @@ def _text(value: Any) -> str | None:
 
 def _stack(groups: Any) -> frozenset[frozenset[str]]:
     return frozenset(
-        frozenset(name for name in (_text(n) for n in group) if name) for group in groups or []
+        frozenset(name for name in (_text(canonical_name(n)) for n in group) if name)
+        for group in groups or []
     )
 
 
@@ -134,15 +139,35 @@ def _verdict(name: str, expected: Any, actual: Any) -> Verdict:
     return "match"
 
 
+def _items(groups: Any) -> frozenset[str]:
+    """All names over all OR-groups as one flat set."""
+    return frozenset(name for group in _stack(groups) for name in group)
+
+
 def compare_vacancy(record: VacancyRecord, actual: VacancyFields) -> list[Row]:
     want = record.expected.model_dump(mode="json")
     got = actual.model_dump(mode="json")
-    return [
-        Row(
-            record.id, "vacancy", name, _verdict(name, want[name], got[name]), want[name], got[name]
-        )
-        for name in VACANCY_FIELDS
-    ]
+    rows: list[Row] = []
+    for name in VACANCY_FIELDS:
+        verdict = _verdict(name, want[name], got[name])
+        if name in ("stack_required", "stack_nice"):
+            expected_items, found_items = _items(want[name]), _items(got[name])
+            rows.append(
+                Row(
+                    record.id,
+                    "vacancy",
+                    name,
+                    verdict,
+                    want[name],
+                    got[name],
+                    hits=len(expected_items & found_items),
+                    wanted=len(expected_items),
+                    extra=len(found_items - expected_items),
+                )
+            )
+        else:
+            rows.append(Row(record.id, "vacancy", name, verdict, want[name], got[name]))
+    return rows
 
 
 def compare_search(record: SearchRecord, actual: SearchPage) -> list[Row]:
@@ -293,11 +318,17 @@ def render(report: Report, *, show_values: bool = False, spent_usd: float | None
     lines.append("PER FIELD (kind field: match / missing / wrong)")
     per_field: dict[tuple[str, str], Counter[str]] = {}
     for row in report.rows:
-        per_field.setdefault((row.kind, row.field), Counter())[row.verdict] += 1
+        counts = per_field.setdefault((row.kind, row.field), Counter())
+        counts[row.verdict] += 1
+        if row.wanted is not None and row.hits is not None and row.extra is not None:
+            counts["hits"] += row.hits
+            counts["wanted"] += row.wanted
+            counts["extra"] += row.extra
     for (kind, name), counts in per_field.items():
-        lines.append(
-            f"   {kind} {name}: {counts['match']} / {counts['missing']} / {counts['wrong']}"
-        )
+        line = f"   {kind} {name}: {counts['match']} / {counts['missing']} / {counts['wrong']}"
+        if "wanted" in counts:
+            line += f"; items recall {counts['hits']}/{counts['wanted']}, extra {counts['extra']}"
+        lines.append(line)
     totals = Counter(row.verdict for row in report.rows)
     summary = (
         f"SUMMARY: {len(by_record)} records, {totals['match']} match, {totals['missing']} missing, "

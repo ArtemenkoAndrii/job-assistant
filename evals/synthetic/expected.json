@@ -504,6 +504,77 @@
         "reviewed_at": "2026-12-03",
         "comment": "Hand-written page; every value invented."
       }
+    },
+    {
+      "id": "synthetic-vacancy-linkedin-k-salary",
+      "kind": "vacancy",
+      "snapshot_file": "pages/vacancy-linkedin-k-salary.json",
+      "expected": {
+        "board": "linkedin",
+        "job_id": "9000000035",
+        "link": "https://www.linkedin.com/jobs/view/9000000035/",
+        "title": "Senior Platform Engineer",
+        "company": "Fabrikam Sample Labs",
+        "location": "Remote, Exampleland",
+        "company_page_url": "https://www.linkedin.com/company/fabrikam-sample-labs/life/",
+        "work_mode": "remote",
+        "salary": {
+          "min": 69200,
+          "max": 84000,
+          "currency": "USD",
+          "period": "year"
+        },
+        "stack_required": [
+          [
+            "Go",
+            "Rust"
+          ],
+          [
+            "PostgreSQL"
+          ]
+        ],
+        "stack_nice": [
+          [
+            "Kafka"
+          ],
+          [
+            "Kubernetes"
+          ],
+          [
+            "Datadog"
+          ]
+        ],
+        "experience_years_min": null,
+        "seniority": "senior",
+        "visa_sponsorship": null,
+        "required_languages": null,
+        "channel": "employer_site",
+        "apply_url": "https://careers.example.com/apply/9000000035",
+        "ats_vendor": null,
+        "description": "About Fabrikam Sample Labs\nFabrikam Sample Labs is an invented platform company.\nRequirements\n- Golang or Rust\n- Postgres\n- Agile delivery with Scrum and OAuth experience\nCompensation\nSalary range: USD 69.2K - 84K per year.\nOur tech stack\nWe work with Apache Kafka, K8s and Datadog.",
+        "company_description": null,
+        "company_profile": {
+          "industry": "Software Development",
+          "size": null,
+          "hq": null,
+          "founded": null,
+          "rating": null
+        }
+      },
+      "dedup_group": null,
+      "tags": [
+        "salary_k",
+        "stack_aliases",
+        "not_technologies",
+        "team_stack"
+      ],
+      "evidence": "Salary written with K; team stack outside the requirements is nice; Scrum and OAuth are not technologies.",
+      "labeling": {
+        "method": "synthetic",
+        "reviewer": "owner",
+        "reviewed_at": "2026-12-03",
+        "comment": "Hand-written page; every value invented."
+      }
     }
   ]
 }

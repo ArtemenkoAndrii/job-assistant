@@ -84,7 +84,7 @@ REGISTRY: dict[str, StepConfig] = {
         effort="low",
         request_limit=3,
         total_tokens_limit=40_000,
-        timeout_seconds=25.0,
+        timeout_seconds=45.0,
         input_price=0.10,
         output_price=0.50,
     ),

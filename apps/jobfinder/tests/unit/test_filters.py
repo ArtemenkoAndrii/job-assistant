@@ -59,9 +59,13 @@ def test_ac10_currency_is_converted_and_unknowns_pass() -> None:
         check_vacancy(vacancy(**pay(50_000, 60_000, "USD", "year")), MINIMUM) == SkipReason.SALARY
     )
     assert check_vacancy(vacancy(**pay(70_000, 80_000, "USD", "year")), MINIMUM) is None
-    assert check_vacancy(vacancy(**pay(1, 2, "JPY", "year")), MINIMUM) is None  # not in the table
+    assert (
+        check_vacancy(vacancy(**pay(1_000, 2_000, "JPY", "year")), MINIMUM) is None
+    )  # not in the table
     assert check_vacancy(vacancy(**pay(1, 2, "EUR", None)), MINIMUM) is None  # unknown period
-    assert check_vacancy(vacancy(**pay(1, 2, None, "year")), MINIMUM) is None  # unknown currency
+    assert (
+        check_vacancy(vacancy(**pay(1_000, 2_000, None, "year")), MINIMUM) is None
+    )  # unknown currency
     assert check_vacancy(vacancy(), MINIMUM) is None  # no salary
 
 
@@ -79,7 +83,13 @@ def test_ac10_a_profile_minimum_without_a_period_is_a_year() -> None:
 
 def test_ac10_a_profile_minimum_without_a_currency_turns_the_filter_off() -> None:
     no_currency = profile(salary={"min": 60_000, "period": "year"})
-    assert check_vacancy(vacancy(**pay(1, 2, "EUR", "year")), no_currency) is None
+    assert check_vacancy(vacancy(**pay(20_000, 30_000, "EUR", "year")), no_currency) is None
+
+
+def test_ac10_an_implausible_salary_passes_the_filter_and_is_kept_as_read() -> None:
+    fields = vacancy(**pay(69.2, 84.0, "EUR", "year"))  # "69.2K - 84K" read without the K
+    assert check_vacancy(fields, MINIMUM) is None
+    assert fields.salary.max == 84.0
 
 
 def test_ac10_the_original_salary_is_not_changed() -> None:
@@ -121,7 +131,10 @@ def test_ac13_the_first_failing_filter_is_the_reason() -> None:
         salary={"min": 90_000, "currency": "EUR", "period": "year"},
     )
     everything = vacancy(
-        seniority="junior", work_mode="on_site", **pay(1, 2, "EUR", "year"), visa_sponsorship="no"
+        seniority="junior",
+        work_mode="on_site",
+        **pay(20_000, 30_000, "EUR", "year"),
+        visa_sponsorship="no",
     )
     assert check_vacancy(everything, wanted) == SkipReason.EXCLUDED_COMPANY
     other = everything.model_copy(update={"company": "Other"})

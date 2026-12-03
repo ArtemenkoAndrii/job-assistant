@@ -28,3 +28,23 @@ def test_the_top_amount_is_max_else_min() -> None:
     only_min = VacancySalary(min=3_000, currency="EUR", period=SalaryPeriod.MONTH)
     assert top_eur_per_year(only_min) == 36_000
     assert top_eur_per_year(VacancySalary()) is None
+
+
+def test_a_yearly_amount_below_1000_is_not_a_salary() -> None:
+    # "69.2K" read as 69.2: implausible, so the salary counts as not stated
+    assert (
+        top_eur_per_year(VacancySalary(min=69.2, currency="EUR", period=SalaryPeriod.YEAR)) is None
+    )
+    assert (
+        top_eur_per_year(VacancySalary(max=69, currency="EUR", period=SalaryPeriod.MONTH)) is None
+    )
+    assert (
+        top_eur_per_year(VacancySalary(max=0.4, currency="EUR", period=SalaryPeriod.HOUR)) is None
+    )
+    assert (
+        top_eur_per_year(VacancySalary(max=69_200, currency="EUR", period=SalaryPeriod.YEAR))
+        == 69_200
+    )
+    assert (
+        top_eur_per_year(VacancySalary(max=50, currency="EUR", period=SalaryPeriod.HOUR)) == 104_000
+    )

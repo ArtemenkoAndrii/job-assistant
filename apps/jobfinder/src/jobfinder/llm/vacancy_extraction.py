@@ -10,6 +10,7 @@ import json
 import re
 
 from jobfinder.domain.profiles import RequirementsFields
+from jobfinder.domain.technologies import canonical_stack
 from jobfinder.domain.vacancies import FitVerdict, SearchPage, VacancyFields
 from jobfinder.llm.extraction import ExtractionError
 from jobfinder.llm.gateway import (
@@ -55,18 +56,22 @@ Rules:
 the words remote, hybrid, on-site, remoto, híbrido, presencial). "Two days from home" or "hybrid \
 when possible" is not stated. If the body contradicts the header, take the header.
 - salary: only an amount given by the employer; an estimate by the job board does not count. min \
-and max as numbers, currency as a 3-letter code, period one of year, month, day, hour, each only \
-when stated, otherwise null.
+and max as whole numbers: expand shorthand such as 69.2K or 90k to 69200 or 90000 and 1.2M to \
+1200000. currency as a 3-letter code, period one of year, month, day, hour, each only when stated, \
+otherwise null.
 - stack_required and stack_nice: named technologies only (languages, frameworks, databases, \
 clouds, tools, AI development tools such as Claude Code, Cursor, GitHub Copilot), canonical names \
-(Node.js, PostgreSQL, Kubernetes, Spring Boot). "AI-first development" and "AI SDLC" are \
-technologies when the posting asks for that way of working (AI as the main way software is built \
-and delivered), not for a passing mention of a tool. Generic words (microservices, CI/CD, DevOps, \
-cloud-native) are not technologies. Each item is a list of alternatives: "AWS, Azure or GCP" is \
-one item ["AWS", "Azure", "GCP"]; separate items are separate lists, e.g. [["Python"], \
-["AWS", "GCP"]]. stack_required holds what the requirements section asks for; stack_nice holds \
-what is marked nice to have, preferred or a plus, and team-stack lists that are not in the \
-requirements. If the posting has no such split, everything named is required.
+(Node.js, PostgreSQL, Kubernetes, Spring Boot, Go, Kafka). "AI-first development" and "AI SDLC" \
+are technologies when the posting asks for that way of working (AI as the main way software is \
+built and delivered), not for a passing mention of a tool. Not technologies: generic words \
+(microservices, CI/CD, DevOps, cloud-native), methodologies (Scrum, Kanban, Agile), protocols and \
+standards (OAuth, OpenID Connect, SAML, MCP), and categories (NoSQL, "SQL databases"). Each item \
+is a list of alternatives: "AWS, Azure or GCP" is one item ["AWS", "Azure", "GCP"], and "A/B" is \
+two alternatives in one item; separate items are separate lists, e.g. [["Python"], \
+["AWS", "GCP"]]. stack_required holds what the requirements section asks for. stack_nice holds \
+what is marked nice to have, preferred or a plus, and every list of the team's technology outside \
+the requirements section ("Our tech stack", "We work with", "Con qué trabajamos"). If the posting \
+has no such split, everything named is required.
 - seniority: the highest level word in the title, only from junior, mid, senior, lead (also tech \
 lead, team leader), staff, principal, manager. No level word in the title means null.
 - visa_sponsorship: "yes" or "no" only when the page says the employer does or does not sponsor a \
@@ -123,8 +128,14 @@ async def extract_search(gateway: LlmGateway, snapshot: str) -> SearchPage:
 async def extract_vacancy(gateway: LlmGateway, snapshot: str) -> VacancyFields:
     if len(snapshot) > MAX_VACANCY_CHARS:
         raise ExtractionError("too_long")
-    return await _call(
+    fields = await _call(
         gateway, EXTRACT_VACANCY, VacancyFields, VACANCY_INSTRUCTIONS, wrap_page(snapshot)
+    )
+    return fields.model_copy(
+        update={
+            "stack_required": canonical_stack(fields.stack_required),
+            "stack_nice": canonical_stack(fields.stack_nice),
+        }
     )
 
 

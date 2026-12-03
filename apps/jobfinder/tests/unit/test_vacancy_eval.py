@@ -75,7 +75,14 @@ def expected_answers(root: Path, change: dict[str, Any] | None = None) -> Script
 def test_the_synthetic_dataset_holds_the_cases_the_eval_needs() -> None:
     dataset = load_dataset(SYNTHETIC)
     tags = {tag for r in dataset.records for tag in r.tags}
-    assert {"ai_first", "prompt_injection", "salary_month", "no_salary", "no_links"} <= tags
+    assert {
+        "ai_first",
+        "prompt_injection",
+        "salary_month",
+        "no_salary",
+        "no_links",
+        "salary_k",
+    } <= tags
     assert {c.id for c in load_fit_cases()} >= {
         "java-profile-kotlin-vacancy",
         "ai-first-profile-other-language",
@@ -199,3 +206,30 @@ def test_it_does_not_run_without_a_key(
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     assert main([]) == 2
     assert "OPENAI_API_KEY" in capsys.readouterr().out
+
+
+def test_stack_fields_report_item_recall_and_extra_items() -> None:
+    dataset = load_dataset(SYNTHETIC)
+    record = next(c.record for c in dataset.cases if c.record.id.endswith("k-salary"))
+    assert isinstance(record, VacancyRecord)
+    got = VacancyFields.model_validate(
+        {
+            "title": record.expected.title,
+            "company": record.expected.company,
+            "stack_required": [["golang"], ["Postgres"], ["Docker"], ["Terraform"]],  # aliases
+            "stack_nice": [["Kafka"]],
+        }
+    )
+    rows = {r.field: r for r in compare_vacancy(record, got)}
+    required = rows["stack_required"]
+    assert (required.hits, required.wanted, required.extra) == (
+        2,
+        3,
+        2,
+    )  # Go, PostgreSQL; Rust missed
+    nice = rows["stack_nice"]
+    assert (nice.hits, nice.wanted, nice.extra) == (1, 3, 0)
+    report = Report(rows=list(rows.values()))
+    text = render(report)
+    assert "items recall 2/3, extra 2" in text and "items recall 1/3, extra 0" in text
+    assert "Docker" not in text and "Terraform" not in text
