@@ -12,12 +12,16 @@ from jobfinder.worker.main import Dependencies, run_once
 def build_dev() -> Dependencies:
     """In-memory dependencies for the CI smoke test and local runs (`JOBFINDER_ENVIRONMENT=dev`)."""
     from jobfinder.browser.mcp_session import HttpMcpSession
+    from jobfinder.llm.gateway import LlmGateway
     from jobfinder.notify.email_channel import EmailChannel
     from jobfinder.storage.lease import InMemoryLease
+    from jobfinder.storage.ledger import InMemoryCostLedger
     from jobfinder.storage.page_loads import InMemoryPageLoadCounter
+    from jobfinder.storage.profiles_repo import InMemoryProfileRepository
     from jobfinder.storage.runs_repo import InMemoryRunRepository
     from jobfinder.storage.secret_reader import InMemorySecretReader
     from jobfinder.storage.settings_repo import InMemorySettingsRepository
+    from jobfinder.storage.vacancies_repo import InMemoryVacancyRepository
 
     return Dependencies(
         runs=InMemoryRunRepository(),
@@ -28,17 +32,26 @@ def build_dev() -> Dependencies:
         session_factory=lambda url, cid, secret: HttpMcpSession(url, cid, secret),
         channel_factory=lambda creds: EmailChannel(creds),
         holder=uuid.uuid4().hex,
+        profiles=InMemoryProfileRepository(),
+        vacancies=InMemoryVacancyRepository(),
+        llm_factory=lambda: LlmGateway(
+            InMemoryCostLedger(), InMemorySecretReader(), get_settings().llm_monthly_cap_usd
+        ),
     )
 
 
 def build() -> Dependencies:
     from jobfinder.browser.mcp_session import HttpMcpSession
+    from jobfinder.llm.gateway import LlmGateway
     from jobfinder.notify.email_channel import EmailChannel
     from jobfinder.storage.lease import FirestoreLease
+    from jobfinder.storage.ledger import FirestoreCostLedger
     from jobfinder.storage.page_loads import FirestorePageLoadCounter
+    from jobfinder.storage.profiles_repo import FirestoreProfileRepository
     from jobfinder.storage.runs_repo import FirestoreRunRepository
     from jobfinder.storage.secret_reader import SecretManagerReader
     from jobfinder.storage.settings_repo import FirestoreSettingsRepository
+    from jobfinder.storage.vacancies_repo import FirestoreVacancyRepository
 
     settings = get_settings()
     return Dependencies(
@@ -50,6 +63,13 @@ def build() -> Dependencies:
         session_factory=lambda url, cid, secret: HttpMcpSession(url, cid, secret),
         channel_factory=lambda creds: EmailChannel(creds),
         holder=os.environ.get("CLOUD_RUN_EXECUTION") or uuid.uuid4().hex,
+        profiles=FirestoreProfileRepository(),
+        vacancies=FirestoreVacancyRepository(),
+        llm_factory=lambda: LlmGateway(
+            FirestoreCostLedger(),
+            SecretManagerReader(settings.project_number),
+            settings.llm_monthly_cap_usd,
+        ),
     )
 
 

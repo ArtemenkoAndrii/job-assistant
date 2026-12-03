@@ -6,6 +6,8 @@ state is `None` or an empty list, never guessed. These models are also the outpu
 extraction agents, which is why they are closed: extra fields and values outside a set are refused.
 """
 
+from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
@@ -109,6 +111,7 @@ class FailReason(StrEnum):
     CARD_NOT_FOUND = "card_not_found"
     PAGE_UNREADABLE = "page_unreadable"
     LLM_ERROR = "llm_error"
+    DETAILS_NOT_FOUND = "details_not_found"  # the details pane was not in the page: tried again
 
 
 class FoundReason(StrEnum):
@@ -119,3 +122,49 @@ class FoundReason(StrEnum):
 
 # A vacancy with one of these is "seen" for later runs (R5); `llm_error` is tried again.
 SEEN_FAILURES = frozenset({FailReason.CARD_NOT_FOUND, FailReason.PAGE_UNREADABLE})
+
+
+SOURCE = "linkedin"
+LINK_PREFIX = "https://www.linkedin.com/jobs/view/"
+
+
+def match_key_for(job_id: str | None) -> str | None:
+    """The board-wide id of a vacancy (ADR-0007), known only after its page was seen."""
+    return f"{SOURCE}:{job_id}" if job_id else None
+
+
+def link_for(job_id: str) -> str:
+    return f"{LINK_PREFIX}{job_id}"
+
+
+@dataclass
+class Vacancy:
+    """A stored vacancy of a search run. No description and no page text (NFR-P1)."""
+
+    id: str
+    profile_id: str
+    run_id: str
+    title: str
+    company: str
+    title_key: str
+    status: VacancyStatus
+    created_at: datetime
+    expire_at: datetime
+    location: str | None = None
+    reason: str | None = None  # a `SkipReason`, `FailReason` or `FoundReason` value
+    job_id: str | None = None
+    link: str | None = None
+    fields: VacancyFields | None = None
+
+    @property
+    def match_key(self) -> str | None:
+        return match_key_for(self.job_id)
+
+    @property
+    def seen(self) -> bool:
+        """Later runs do not open it again (R5): a decision was taken or the page cannot be read."""
+        if self.status in (VacancyStatus.MATCHED, VacancyStatus.SKIPPED_BY_FILTER):
+            return True
+        return self.status == VacancyStatus.FAILED and self.reason in {
+            reason.value for reason in SEEN_FAILURES
+        }

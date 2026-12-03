@@ -6,11 +6,12 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from jobfinder.domain.runs import (
-    RETENTION,
+    TRIGGER_MANUAL,
     Reason,
     Run,
     RunKind,
     RunStatus,
+    retention_for,
 )
 
 COLLECTION = "runs"
@@ -23,6 +24,23 @@ class RunRepository(Protocol):
         Returns the run and whether this call created it.
         """
         ...
+
+    def create_search_run(self, profile_id: str, now: datetime) -> tuple[Run, bool]:
+        """Queue a search run for the profile, unless it already has a queued or running one.
+
+        Returns the run and whether this call created it (spec AC42).
+        """
+        ...
+
+    def get(self, run_id: str) -> Run | None: ...
+
+    def list_recent(self, limit: int) -> list[Run]:
+        """Search runs, newest first."""
+        ...
+
+    def save_progress(
+        self, run_id: str, counters: dict[str, int], cost_by_step: dict[str, float]
+    ) -> None: ...
 
     def latest(self, kind: RunKind) -> Run | None: ...
 
@@ -48,13 +66,15 @@ class RunRepository(Protocol):
     def set_start_error(self, run_id: str) -> None: ...
 
 
-def _new_run(kind: RunKind, now: datetime) -> Run:
+def _new_run(kind: RunKind, now: datetime, profile_id: str | None = None) -> Run:
     return Run(
         id=uuid.uuid4().hex,
         kind=kind,
         status=RunStatus.QUEUED,
         created_at=now,
-        expire_at=now + RETENTION,
+        expire_at=now + retention_for(kind),
+        profile_id=profile_id,
+        trigger=TRIGGER_MANUAL if kind == RunKind.SEARCH else "validation",
     )
 
 
@@ -73,6 +93,32 @@ class InMemoryRunRepository:
             run = _new_run(kind, now)
             self.runs[run.id] = run
             return run, True
+
+    def create_search_run(self, profile_id: str, now: datetime) -> tuple[Run, bool]:
+        with self._lock:
+            for run in self.runs.values():
+                if run.profile_id == profile_id and run.active:
+                    return run, False
+            run = _new_run(RunKind.SEARCH, now, profile_id)
+            self.runs[run.id] = run
+            return run, True
+
+    def get(self, run_id: str) -> Run | None:
+        with self._lock:
+            return self.runs.get(run_id)
+
+    def list_recent(self, limit: int) -> list[Run]:
+        with self._lock:
+            found = [r for r in self.runs.values() if r.kind == RunKind.SEARCH]
+            return sorted(found, key=lambda r: r.created_at, reverse=True)[:limit]
+
+    def save_progress(
+        self, run_id: str, counters: dict[str, int], cost_by_step: dict[str, float]
+    ) -> None:
+        with self._lock:
+            run = self.runs[run_id]
+            run.counters = dict(counters)
+            run.cost_by_step = dict(cost_by_step)
 
     def _latest(self, kind: RunKind) -> Run | None:
         of_kind = [r for r in self.runs.values() if r.kind == kind]
@@ -141,6 +187,10 @@ def _to_run(doc_id: str, data: dict[str, Any]) -> Run:
         sent=result.get("sent"),
         start_error=bool(data.get("start_error", False)),
         trigger=data.get("trigger", "validation"),
+        profile_id=data.get("profile_id"),
+        counters=dict(data.get("counters") or {}),
+        cost_by_step=dict(data.get("cost_by_step") or {}),
+        delivery=data.get("delivery"),
     )
 
 
@@ -197,6 +247,61 @@ class FirestoreRunRepository:
             return new, True
 
         return txn(db.transaction())
+
+    def create_search_run(self, profile_id: str, now: datetime) -> tuple[Run, bool]:
+        from google.cloud import firestore
+
+        db = self._db()
+        new = _new_run(RunKind.SEARCH, now, profile_id)
+        active = [RunStatus.QUEUED.value, RunStatus.RUNNING.value]
+
+        @firestore.transactional
+        def txn(transaction: Any) -> tuple[Run, bool]:
+            query = (
+                db.collection(COLLECTION)
+                .where("profile_id", "==", profile_id)
+                .where("status", "in", active)
+                .limit(1)
+            )
+            for doc in query.get(transaction=transaction):
+                return _to_run(doc.id, doc.to_dict()), False
+            transaction.create(
+                db.collection(COLLECTION).document(new.id),
+                {
+                    "trigger": new.trigger,
+                    "kind": new.kind.value,
+                    "status": new.status.value,
+                    "profile_id": profile_id,
+                    "created_at": new.created_at,
+                    "expire_at": new.expire_at,
+                },
+            )
+            return new, True
+
+        return txn(db.transaction())
+
+    def get(self, run_id: str) -> Run | None:
+        doc = self._db().collection(COLLECTION).document(run_id).get()
+        return _to_run(doc.id, doc.to_dict()) if doc.exists else None
+
+    def list_recent(self, limit: int) -> list[Run]:
+        from google.cloud import firestore
+
+        query = (
+            self._db()
+            .collection(COLLECTION)
+            .where("kind", "==", RunKind.SEARCH.value)
+            .order_by("created_at", direction=firestore.Query.DESCENDING)
+            .limit(limit)
+        )
+        return [_to_run(doc.id, doc.to_dict()) for doc in query.get()]
+
+    def save_progress(
+        self, run_id: str, counters: dict[str, int], cost_by_step: dict[str, float]
+    ) -> None:
+        self._db().collection(COLLECTION).document(run_id).update(
+            {"counters": counters, "cost_by_step": cost_by_step}
+        )
 
     def latest(self, kind: RunKind) -> Run | None:
         for doc in self._latest_query(kind).get():

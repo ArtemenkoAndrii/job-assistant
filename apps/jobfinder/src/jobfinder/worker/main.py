@@ -4,21 +4,25 @@ One run per execution keeps every run inside the job timeout. Logs carry run ids
 codes only: never an address, a token, a host or a page (NFR-P6).
 """
 
+import asyncio
 import logging
 import random
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from jobfinder.browser.gateway import BrowserBlockedError, BrowserGateway
 from jobfinder.browser.mcp_session import McpSession
 from jobfinder.domain.runs import Reason, Run, RunKind, RunStatus
+from jobfinder.llm.gateway import LlmGateway
 from jobfinder.notify.email_channel import EmailCredentials, parse_credentials
 from jobfinder.notify.notifier import Channel, ChannelError, Notifier, TestMessage
+from jobfinder.pipeline.search_run import SearchDeps, execute
 from jobfinder.storage.lease import RENEW_EVERY, Lease
 from jobfinder.storage.page_loads import PageLoadCounter
+from jobfinder.storage.profiles_repo import InMemoryProfileRepository, ProfileRepository
 from jobfinder.storage.runs_repo import RunRepository
 from jobfinder.storage.secret_reader import (
     A1_CLIENT_ID,
@@ -30,6 +34,7 @@ from jobfinder.storage.secret_reader import (
     SecretReadError,
 )
 from jobfinder.storage.settings_repo import SettingsRepository
+from jobfinder.storage.vacancies_repo import InMemoryVacancyRepository, VacancyRepository
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +53,9 @@ class Dependencies:
     session_factory: Callable[[str, str, str], McpSession]
     channel_factory: Callable[[EmailCredentials], Channel]
     holder: str
+    profiles: ProfileRepository = field(default_factory=InMemoryProfileRepository)
+    vacancies: VacancyRepository = field(default_factory=InMemoryVacancyRepository)
+    llm_factory: Callable[[], LlmGateway] | None = None
     clock: Callable[[], datetime] = _utcnow
     renew_every_seconds: float = RENEW_EVERY.total_seconds()
     sleep: Callable[[float], None] = time.sleep
@@ -117,6 +125,8 @@ def _execute(deps: Dependencies, run: Run) -> Outcome:
     try:
         if run.kind == RunKind.A1_CHECK:
             return _a1_check(deps)
+        if run.kind == RunKind.SEARCH:
+            return _search(deps, run)
         return _email_test(deps)
     except Exception as exc:
         log.warning("run %s failed: %s", run.id, type(exc).__name__)
@@ -143,6 +153,43 @@ def _a1_check(deps: Dependencies) -> Outcome:
     finally:
         session.close()
     return Outcome(RunStatus.COMPLETED, snapshot_chars=chars)
+
+
+def _search(deps: Dependencies, run: Run) -> Outcome:
+    profile = deps.profiles.get(run.profile_id) if run.profile_id else None
+    if profile is None or deps.llm_factory is None:
+        return Outcome(RunStatus.STOPPED, Reason.PROFILE_DELETED)
+    try:
+        url = deps.secrets.read(A1_URL)
+        client_id = deps.secrets.read(A1_CLIENT_ID)
+        client_secret = deps.secrets.read(A1_CLIENT_SECRET)
+    except NotConfiguredError:
+        return Outcome(RunStatus.FAILED, Reason.A1_NOT_CONFIGURED)
+    except SecretReadError:
+        return Outcome(RunStatus.FAILED, Reason.A1_UNREACHABLE)
+    owned = tuple(v for v in (profile.name, deps.settings.notification_email()) if v)
+    session = deps.session_factory(url, client_id, client_secret)
+    try:
+        browser = BrowserGateway(
+            session,
+            deps.counter,
+            sleep=deps.sleep,
+            uniform=deps.uniform,
+            clock=deps.clock,
+            redact_values=owned,
+        )
+        search = SearchDeps(
+            runs=deps.runs,
+            profiles=deps.profiles,
+            vacancies=deps.vacancies,
+            browser=browser,
+            llm=deps.llm_factory(),
+            clock=deps.clock,
+        )
+        result = asyncio.run(execute(search, run))
+    finally:
+        session.close()
+    return Outcome(result.status, result.reason)
 
 
 def _email_test(deps: Dependencies) -> Outcome:
