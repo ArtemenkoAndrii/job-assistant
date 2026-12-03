@@ -19,7 +19,8 @@ FROM python:3.14.6-slim
 RUN useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY --from=build --chown=app:app /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PORT=8080
+# PYDANTIC_AI_NO_BANNER keeps the library's start-up banner out of the Cloud Run logs.
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PORT=8080 PYDANTIC_AI_NO_BANNER=1
 USER app
 EXPOSE 8080
 CMD ["sh", "-c", "exec uvicorn jobfinder.web.app:app --host 0.0.0.0 --port ${PORT}"]

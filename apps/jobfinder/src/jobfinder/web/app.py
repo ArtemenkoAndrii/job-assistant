@@ -4,38 +4,39 @@ Every route except `/health` sits on the protected router: Origin check, then IA
 check (ADR-0008, ADR-0013). A new route is protected by default.
 """
 
-from pathlib import Path
-
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
-from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from jobfinder import __version__
 from jobfinder.config import Settings, check_startup, get_settings
+from jobfinder.llm.gateway import LlmGateway
+from jobfinder.storage.file_store import CloudStorageFileStore, FileStore, InMemoryFileStore
+from jobfinder.storage.ledger import FirestoreCostLedger, InMemoryCostLedger
+from jobfinder.storage.profiles_repo import (
+    FirestoreProfileRepository,
+    InMemoryProfileRepository,
+    ProfileRepository,
+)
 from jobfinder.storage.runs_repo import FirestoreRunRepository, InMemoryRunRepository, RunRepository
+from jobfinder.storage.secret_reader import InMemorySecretReader, SecretManagerReader
 from jobfinder.storage.settings_repo import (
     FirestoreSettingsRepository,
     InMemorySettingsRepository,
     SettingsRepository,
 )
 from jobfinder.web.auth import Identity, KeyProvider, ensure_owner_record, require_owner
-from jobfinder.web.checks import checks_context
 from jobfinder.web.checks import router as checks_router
 from jobfinder.web.csrf import check_origin
 from jobfinder.web.jobs import CloudRunJobStarter, JobStarter, NoopJobStarter
+from jobfinder.web.pages import TEMPLATES, WEB_DIR, page
+from jobfinder.web.profiles import router as profiles_router
+from jobfinder.web.settings_routes import router as settings_router
+from jobfinder.web.uploads import BodyLimitMiddleware, NoStoreMiddleware
 
-WEB_DIR = Path(__file__).parent
-TEMPLATES = Jinja2Templates(directory=WEB_DIR / "templates")
 STYLESHEET = WEB_DIR / "static" / "app.css"
 HTMX = WEB_DIR / "static" / "htmx.min.js"
-
-NAV = (
-    ("profiles", "Profiles", "/profiles"),
-    ("settings", "Settings", "/settings"),
-    ("runs", "Runs", "/runs"),
-)
 
 
 def authenticate(request: Request) -> Identity:
@@ -44,11 +45,18 @@ def authenticate(request: Request) -> Identity:
     return identity
 
 
-def _page(
-    request: Request, template: str, current: str, extra: dict[str, object] | None = None
-) -> HTMLResponse:
-    context = {"nav": NAV, "current": current, **(extra or {})}
-    return TEMPLATES.TemplateResponse(request, template, context)
+def _build_gateway(settings: Settings) -> LlmGateway:
+    """Production reads the key from Secret Manager and keeps the ledger in Firestore; `dev` has
+    no key, so a preview there ends in the "try again" error instead of calling the provider."""
+    if settings.is_dev:
+        return LlmGateway(
+            InMemoryCostLedger(), InMemorySecretReader(), settings.llm_monthly_cap_usd
+        )
+    return LlmGateway(
+        FirestoreCostLedger(),
+        SecretManagerReader(settings.project_number),
+        settings.llm_monthly_cap_usd,
+    )
 
 
 def create_app(
@@ -57,6 +65,9 @@ def create_app(
     settings_repo: SettingsRepository | None = None,
     runs_repo: RunRepository | None = None,
     job_starter: JobStarter | None = None,
+    profiles: ProfileRepository | None = None,
+    files: FileStore | None = None,
+    gateway: LlmGateway | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     check_startup(settings)
@@ -77,8 +88,17 @@ def create_app(
         if settings.is_dev
         else CloudRunJobStarter(settings.project_number, settings.region)
     )
+    app.state.profiles = profiles or (
+        InMemoryProfileRepository() if settings.is_dev else FirestoreProfileRepository()
+    )
+    app.state.files = files or (
+        InMemoryFileStore() if settings.is_dev else CloudStorageFileStore(settings.files_bucket)
+    )
+    app.state.gateway = gateway or _build_gateway(settings)
     app.state.templates = TEMPLATES
     app.state.owner_ready = False
+    app.add_middleware(NoStoreMiddleware)
+    app.add_middleware(BodyLimitMiddleware)
 
     @app.exception_handler(StarletteHTTPException)
     async def refusal_page(request: Request, exc: StarletteHTTPException) -> Response:
@@ -100,17 +120,9 @@ def create_app(
     def index() -> RedirectResponse:
         return RedirectResponse("/profiles", status_code=302)
 
-    @protected.get("/profiles", response_class=HTMLResponse)
-    def profiles(request: Request) -> HTMLResponse:
-        return _page(request, "profiles.html", "profiles")
-
-    @protected.get("/settings", response_class=HTMLResponse)
-    def settings_page(request: Request) -> HTMLResponse:
-        return _page(request, "settings.html", "settings", checks_context(request.app.state.runs))
-
     @protected.get("/runs", response_class=HTMLResponse)
     def runs(request: Request) -> HTMLResponse:
-        return _page(request, "runs.html", "runs")
+        return page(request, "runs.html", "runs")
 
     # The stylesheet is served by the app, so it is behind the same checks as the pages.
     @protected.get("/static/app.css", include_in_schema=False)
@@ -121,6 +133,8 @@ def create_app(
     def htmx_script() -> FileResponse:
         return FileResponse(HTMX, media_type="text/javascript")
 
+    protected.include_router(profiles_router)
+    protected.include_router(settings_router)
     protected.include_router(checks_router)
     app.include_router(protected)
     return app

@@ -42,6 +42,8 @@ Log in when asked (the login is stored in a Docker volume and survives rebuilds)
 
 The container has **uv** and **Python 3.14** (installed by uv at build time). In `apps/jobfinder`: `uv sync` creates `.venv`; `uv add <package>` adds a dependency and updates `uv.lock`; `uv run pytest` runs the tests. From the repo root, `scripts/build.sh`, `scripts/lint.sh` and `scripts/test.sh` run everything; `scripts/audit.sh` checks dependencies for known vulnerabilities (needs PyPI). The Python version is in `apps/jobfinder/.python-version`; the dev container, CI and the image use the same one. uv cannot download Python versions at run time (`UV_PYTHON_DOWNLOADS=never`, firewall); a new Python version comes with a container rebuild.
 
+The container also has **Playwright and Chromium** for the UI checks in `apps/jobfinder/tests/ui` (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`). They are installed at image build, before the firewall exists, so nothing is downloaded at run time. The Playwright version in `.devcontainer/Dockerfile` (`PLAYWRIGHT_VERSION`) must equal the one in `apps/jobfinder/uv.lock`; the UI tests fail with "rebuild the dev container" when they differ, so bump both together and rebuild.
+
 ## GitHub access for agents
 
 Claude Code in the container uses `gh` and `git push` with its **own** token, not your personal login: a fine-grained personal access token that cannot change repository settings, so the `main` ruleset (ADR-0003) cannot be switched off from the container.

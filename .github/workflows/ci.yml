@@ -53,6 +53,10 @@ jobs:
       - name: Lint
         run: scripts/lint.sh
 
+      - name: Install Chromium for the UI checks
+        working-directory: apps/jobfinder
+        run: uv run --locked playwright install --with-deps chromium
+
       - name: Test
         run: scripts/test.sh
 

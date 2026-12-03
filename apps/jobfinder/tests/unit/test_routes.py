@@ -45,7 +45,16 @@ def test_only_health_is_registered_outside_the_protected_router(client: TestClie
     direct, included = _paths(client.app)
     assert direct == {"/health"}
     expected = {"/", "/profiles", "/settings", "/runs", "/static/app.css", "/static/htmx.min.js"}
-    assert expected | {"/checks", "/checks/a1", "/checks/email"} <= included
+    new = {
+        "/profiles/new",
+        "/profiles/preview",
+        "/profiles/preview/clear",
+        "/profiles/{profile_id}/activate",
+        "/profiles/{profile_id}/deactivate",
+        "/profiles/{profile_id}/delete",
+        "/settings/email",
+    }
+    assert expected | new | {"/checks", "/checks/a1", "/checks/email"} <= included
 
 
 def test_every_route_but_health_requires_auth(client: TestClient) -> None:

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     service_name: str = "jobfinder-web"
     # Monthly LLM cap in USD (NFR-C2); the budget guard refuses a call that could pass it.
     llm_monthly_cap_usd: float = 10.0
+    # The private Cloud Storage bucket for the profile files (ADR-0007); unused in `dev`.
+    files_bucket: str = ""
 
     @property
     def is_dev(self) -> bool:

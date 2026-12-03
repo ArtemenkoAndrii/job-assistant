@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}New profile · Job Finder{% endblock %}
+{% block heading %}New profile{% endblock %}
+{% block content %}
+<form id="profile-form" class="form" method="post" action="/profiles" enctype="multipart/form-data" novalidate>
+  {% if errors.form %}<p class="error" role="alert">{{ errors.form }}</p>{% endif %}
+  <div class="field">
+    <label for="name">Profile name</label>
+    <input id="name" name="name" type="text" value="{{ name }}" maxlength="{{ max_name }}" required
+           autocomplete="off" {% if errors.name %}aria-invalid="true" aria-describedby="name-error"{% endif %}>
+    {% if errors.name %}<p class="error" id="name-error" role="alert">{{ errors.name }}</p>{% endif %}
+  </div>
+  {% for key, label, hint in [("resume", "Resume", "Your resume."), ("requirements", "Requirements", "What you are looking for.")] %}
+  <div class="field">
+    <label for="{{ key }}">{{ label }} file</label>
+    <p class="hint" id="{{ key }}-hint">{{ hint }} PDF, TXT or Markdown (.md), up to {{ max_mb }} MB.</p>
+    <input id="{{ key }}" name="{{ key }}" type="file" accept=".pdf,.txt,.md" required
+           hx-get="/profiles/preview/clear" hx-trigger="change" hx-target="#preview" hx-params="none"
+           aria-describedby="{{ key }}-hint{% if errors[key] %} {{ key }}-error{% endif %}"
+           {% if errors[key] %}aria-invalid="true"{% endif %}>
+    {% if errors[key] %}<p class="error" id="{{ key }}-error" role="alert">{{ errors[key] }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  <button class="button" type="submit" hx-post="/profiles/preview" hx-target="#preview"
+          hx-encoding="multipart/form-data" hx-disabled-elt="this" hx-indicator="#loading">Preview</button>
+  <p id="loading" class="htmx-indicator muted" role="status">Reading files…</p>
+  <div id="preview" class="preview" aria-live="polite"></div>
+</form>
+<p><a class="back" href="/profiles">Back to profiles</a></p>
+{% endblock %}

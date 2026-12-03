@@ -8,6 +8,11 @@ variable "project_number" {
   type        = string
 }
 
+variable "files_bucket" {
+  description = "Name of the private files bucket created by infra/platform (Environment variable FILES_BUCKET)."
+  type        = string
+}
+
 variable "region" {
   type    = string
   default = "us-central1"

@@ -32,6 +32,10 @@ resource "google_cloud_run_v2_service" "web" {
         value = var.project_number
       }
       env {
+        name  = "JOBFINDER_FILES_BUCKET"
+        value = var.files_bucket
+      }
+      env {
         name = "JOBFINDER_OWNER_EMAIL"
         value_source {
           secret_key_ref {

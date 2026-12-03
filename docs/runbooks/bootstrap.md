@@ -152,14 +152,15 @@ Variables of each Environment (same names, so the workflows read them the same w
 | `GCP_IMAGE_REPOSITORY` | `terraform output image_repository` | yes | yes |
 | `GCP_DEPLOYER_SA` | `terraform output deployer_service_account` | **yes** | no |
 | `GCP_APP_PLAN_SA` | `terraform output app_plan_service_account` | no | **yes** |
+| `FILES_BUCKET` | the `files_bucket` value of `infra/platform` (profile files, #26) | yes | yes |
 
-Each Environment holds exactly six variables; `plan` never gets the deployer account, `production` never the plan account.
+Each Environment holds the six variables above and `FILES_BUCKET`; `plan` never gets the deployer account, `production` never the plan account.
 
 ```bash
 gh variable set GCP_PROJECT_ID --env production --body "<value>"   # repeat for each row; then the same with --env plan
 ```
 
-Set all six of an Environment in one sitting: with some set and some empty, the workflows that use it fail on purpose and name the empty ones. With all empty they end green with "bootstrap not done".
+Set all seven of an Environment in one sitting: with some set and some empty, the workflows that use it fail on purpose and name the empty ones. With all empty they end green with "bootstrap not done".
 
 ### 7. Check the guardrails (optional but recommended)
 
