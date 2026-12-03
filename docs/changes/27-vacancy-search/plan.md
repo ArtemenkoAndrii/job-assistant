@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #27 |
 | **Spec** | [spec.md](spec.md) (Accepted) |
-| **Status** | Draft |
+| **Status** | Approved |
 | **Date** | 2026-12-03 |
 
 ## Context
