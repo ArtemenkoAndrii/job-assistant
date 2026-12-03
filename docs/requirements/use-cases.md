@@ -138,8 +138,9 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   - A2. A single vacancy or employer page fails (page did not load, unknown layout) → that vacancy is marked *failed* with the reason; the run continues.
   - A3. Session expired, CAPTCHA, Cloudflare challenge or restriction notice on a job board → that board is skipped for the rest of the run (UC-08); the run is **blocked** only if every board is blocked or A-1 is unreachable ([ADR-0011](../adr/0011-browser-automation-policy.md) §6).
   - A4. One source blocked or unavailable (e.g. Glassdoor challenge) → continue with the other sources; the dossier marks what is missing.
-  - A5. LLM cost cap reached → stop before the next LLM step; run status *stopped: budget*; the user is alerted.
+  - A5. LLM cost cap reached → stop before the next LLM step; run status *stopped: budget*; the user gets an email ([ADR-0014](../adr/0014-run-problem-notifications.md)).
   - A6. Kill switch turned on during the run → stop after the current step; status *stopped*.
+  - A7. Unexpected error that ends the run (a crash, a bug) → status *failed* with a reason code; what was stored stays; the user gets an email ([ADR-0014](../adr/0014-run-problem-notifications.md)). A single vacancy that fails is A2 and sends no email.
 - **Result:** packages for matching vacancies and a complete record of what was skipped, failed and why.
 
 ### UC-08 Handle a blocked run
@@ -147,7 +148,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 - **Actors:** Job Finder, User.
 - **Main flow:**
   1. The browser shows a login page, authwall, CAPTCHA, challenge or restriction notice — or A-1 is unreachable.
-  2. Job Finder stops browsing that board immediately (no retries) and keeps what it already processed. If every board is blocked or A-1 is unreachable, the run gets status *blocked: <reason>*; otherwise it completes and lists the skipped board. A login prompt or restriction notifies the user; a challenge is shown in the run and the summary ([ADR-0011](../adr/0011-browser-automation-policy.md) §6).
+  2. Job Finder stops browsing that board immediately (no retries) and keeps what it already processed. If every board is blocked or A-1 is unreachable, the run gets status *blocked: <reason>* and the user gets an email with a short description and what to do ([ADR-0014](../adr/0014-run-problem-notifications.md)); otherwise it completes and lists the skipped board in the run and the summary. A login prompt or a restriction notice on any board always notifies, even then; a challenge that skips one board is shown in the run only ([ADR-0011](../adr/0011-browser-automation-policy.md) §6, [ADR-0014](../adr/0014-run-problem-notifications.md)).
   3. The user fixes the cause (e.g. logs in again on A-1 manually) and clicks "Resume run" or waits for the next scheduled run.
 - **Alternative flows:**
   - A1. Restriction or "unusual activity" notice → also pause the schedule for that job board until the user re-enables it.
@@ -158,7 +159,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 - **Actor:** User.
 - **Main flow:** after each run with at least one package, the user gets an email: profile, run date, vacancies found / filtered / prepared, and per package the title, company, channel and a link to the package page.
 - **Alternative flows:**
-  - A1. Run with zero packages → no email (visible in history only). *A blocked run always emails (UC-08).*
+  - A1. Run with zero packages → no email (visible in history only). *A run with a problem (blocked, stopped by budget, failed) always emails (UC-08, UC-07 A5, A7).*
 - **Result:** the user knows there is something to review without opening the app.
 
 ### UC-10 View run history and run details

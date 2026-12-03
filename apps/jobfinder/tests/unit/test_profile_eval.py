@@ -223,3 +223,22 @@ def test_a_malformed_eval_folder_is_reported_without_values(tmp_path: Path) -> N
     with pytest.raises(EvalDataError) as info:
         load_cases(tmp_path)
     assert "case x" in str(info.value)
+
+
+# -- #27 AC1, AC3: AI-first development is a stack item ---------------------------------------
+
+
+async def test_27_ac1_a_requirements_case_asks_for_ai_first_and_is_scored() -> None:
+    case = next(c for c in load_cases() if "ai_first" in c.tags)
+    assert ["AI-first development"] in case.expected.model_dump()["stack"]
+    assert "AI-first" in case.text  # the file itself asks for it
+    results = await run_eval(gateway_for(answering_with_expected()), load_cases())
+    mine = next(r for r in results if r.case.id == case.id)
+    stack = next(f for f in mine.fields if f.field == "stack")
+    assert stack.verdict == "match"
+
+
+def test_27_ac3_labelling_rule_7_names_ai_first_development_and_ai_sdlc() -> None:
+    rules = (DEFAULT_ROOT.parent / "labeling-rules.md").read_text(encoding="utf-8")
+    rule_7 = next(line for line in rules.splitlines() if line.startswith("7. **Stack:**"))
+    assert "AI-first development" in rule_7 and "AI SDLC" in rule_7

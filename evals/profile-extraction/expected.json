@@ -101,7 +101,8 @@
       "kind": "requirements",
       "file": "requirements/02-prose.txt",
       "tags": [
-        "prose"
+        "prose",
+        "ai_first"
       ],
       "expected": {
         "positions": [
@@ -121,6 +122,9 @@
           ],
           [
             "Snowflake"
+          ],
+          [
+            "AI-first development"
           ]
         ],
         "seniority": [

@@ -129,3 +129,11 @@ async def test_ac18_logs_hold_neither_the_text_nor_the_values(
         await extract_resume(gateway_for(ScriptedModel(fail=RuntimeError(text))), text)
     for secret in ("Alex Example", PHONE, EMAIL):
         assert secret not in caplog.text
+
+
+# -- #27 AC1: AI-first development is a stack item ----------------------------------------------
+
+
+def test_27_ac1_requirements_instructions_name_ai_first_and_ai_sdlc() -> None:
+    assert "AI-first development" in REQUIREMENTS_INSTRUCTIONS
+    assert "AI SDLC" in REQUIREMENTS_INSTRUCTIONS

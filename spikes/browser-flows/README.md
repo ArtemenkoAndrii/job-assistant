@@ -97,6 +97,7 @@ This writes `recordings/01-linkedin-search/calls.jsonl` and `summary.md`.
 | 3 | Glassdoor search + employer research | `prompts/03-glassdoor.md` |
 | 4 | Application dry-run (3-5 flows) | `prompts/04-apply-dry-run.md` |
 | 5 | Channel census for #4 (read only, ~25 + 10 vacancies) | `prompts/05-channel-census.md` |
+| 6 | Search URL, page 2, card click and targeted snapshot for #27 (read only, one card click) | `prompts/06-validate-27.md` |
 
 ## 5. Write up findings
 
