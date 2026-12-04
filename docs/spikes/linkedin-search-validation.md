@@ -37,7 +37,24 @@ Check, on the real LinkedIn account of A-1 and with read-only steps, what the se
 - `/jobs/search-results/` is under the `/jobs/` path that ADR-0011 §3 allows; no ADR change.
 - Cards that open with a selected first card mean a click on it does not change the URL; the id is read from the URL as it stands.
 
+## Owner re-check (A-1, Playwright MCP 1.66 alpha)
+
+Numbers and yes/no only.
+
+| Question | Answer |
+|---|---|
+| `browser_click` parameters | `target` (string, required: a ref from the snapshot or a unique selector), `element` (optional), `button`, `doubleClick`, `modifiers`. There is no `ref` parameter; unknown parameters are rejected |
+| `browser_snapshot` parameters | `target`, `depth`, `boxes`, `filename`, all optional |
+| ` in <city>` in the keywords, city is not the account's default (Madrid) | Yes: LinkedIn sets "Location Madrid (40 km)"; 9 of the first 10 cards in or near Madrid |
+| The first check (Málaga) | Proved nothing: Málaga is the account's default |
+| Page URL line in the targeted snapshot (`target` "main") and in the click result | Yes; `currentJobId` changes on a click |
+| A ref from a snapshot taken 5 s earlier | Failed with "Ref <id> not found in the current page snapshot. Try capturing new snapshot." Refs go stale within seconds of a page load |
+
+What the code does with it:
+
+- The gateway clicks with `{"target": <ref>, "element": "job card"}`; the test fake follows this schema (target required, unknown parameters rejected).
+- A click error that says the ref was not found: one fresh snapshot, the card is resolved again, one more click. A second failure leaves the vacancy *found* with reason `stale_card` (taken again next run, not "seen"). Transport errors and any other tool error stay `a1_unreachable`.
+
 ## Open
 
-- A short A-1 re-check, before the first real run: with ` in <city>` in the keywords, are the results in that city?
-- Whether the targeted snapshot and the click result still carry the page URL line (the job id is read from it).
+Nothing for #27. The first real run confirms the Firestore indexes.

@@ -257,3 +257,28 @@ def test_ac60_a_missing_run_is_404_and_the_fragment_is_the_body_only(
     fragment = client.get(f"/runs/{run.id}", headers={**owner_headers, "hx-request": "true"})
     assert "<html" not in fragment.text and 'id="run"' in fragment.text
     assert fragment.headers["cache-control"] == "no-store"
+
+
+def test_every_found_reason_has_words_on_the_run_page() -> None:
+    from jobfinder.domain.vacancies import FoundReason
+    from jobfinder.web.run_view import VACANCY_REASON_TEXT
+
+    assert all(reason.value in VACANCY_REASON_TEXT for reason in FoundReason)
+
+
+def test_a_stale_card_is_shown_in_the_not_opened_group(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+) -> None:
+    profiles_repo.create(make_profile(0))
+    run, _ = runs_repo.create_search_run("id0", NOW)
+    runs_repo.finish(run.id, RunStatus.COMPLETED, NOW)
+    vacancies_repo.add(vacancy(1, run.id, VacancyStatus.FOUND, reason="stale_card"))
+    html = client.get(f"/runs/{run.id}", headers=owner_headers).text
+    assert (
+        "The browser lost the card; the next run tries again"
+        in html.partition("Not opened</h2>")[2]
+    )

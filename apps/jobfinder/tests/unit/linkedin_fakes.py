@@ -41,6 +41,7 @@ class FakeLinkedIn:
         self._start = 0
         self._selected: FakeCard | None = None
         self.closed = False
+        self.stale_clicks = 0  # the next N clicks fail as A-1 does with a ref that went stale
 
     def close(self) -> None:
         self.closed = True
@@ -85,7 +86,17 @@ class FakeLinkedIn:
             self._selected = None
             return ToolResult(self._page())
         if name == "browser_click":
-            match = re.fullmatch(r"c(\d+)", arguments["ref"])
+            allowed = {"target", "element", "button", "doubleClick", "modifiers"}
+            if "target" not in arguments or set(arguments) - allowed:
+                return ToolResult("Invalid arguments for browser_click", is_error=True)
+            if self.stale_clicks:
+                self.stale_clicks -= 1
+                return ToolResult(
+                    f"Ref {arguments['target']} not found in the current page snapshot. "
+                    "Try capturing new snapshot.",
+                    is_error=True,
+                )
+            match = re.fullmatch(r"c(\d+)", arguments["target"])
             cards = self._cards()
             if not match or int(match.group(1)) >= len(cards):
                 return ToolResult("no such element", is_error=True)

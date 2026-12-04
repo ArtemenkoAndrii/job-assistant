@@ -11,6 +11,7 @@ from jobfinder.browser.gateway import (
     CardNotFoundError,
     ClickRefusedError,
     NoPositionsError,
+    StaleCardError,
     profile_search_url,
 )
 from jobfinder.browser.mcp_session import ToolResult
@@ -84,7 +85,7 @@ def test_ac30_a_card_is_found_in_a_fresh_snapshot_and_only_it_is_clicked() -> No
     gw.open_search_page(["Dev"], None, 0)
     gw.snapshot()
     gw.open_card("Second", "Beta")
-    assert [c["ref"] for c in fake.clicks] == ["c1"]
+    assert [c["target"] for c in fake.clicks] == ["c1"]
     # the fresh snapshot was taken after the last navigation and before the click
     names = [n for n, _ in fake.calls]
     assert names[-2:] == ["browser_snapshot", "browser_click"]
@@ -309,4 +310,51 @@ def test_a_card_with_a_denied_word_in_its_title_is_opened_through_the_gateway() 
     gw.open_search_page(["Dev"], None, 0)
     gw.snapshot()
     gw.open_card("Message Queue Engineer", "Acme")
-    assert [c["ref"] for c in fake.clicks] == ["c0"]
+    assert [c["target"] for c in fake.clicks] == ["c0"]
+
+
+def test_the_click_follows_a_1s_schema_target_required_and_no_unknown_parameter() -> None:
+    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    gw.open_card("A", "Acme")
+    assert fake.clicks == [{"target": "c0", "element": "job card"}]
+    assert fake.call_tool("browser_click", {"ref": "c0"}).is_error  # the old shape is rejected
+    assert fake.call_tool("browser_click", {"target": "c0", "x": 1}).is_error
+
+
+def test_a_stale_ref_gets_one_fresh_snapshot_and_one_more_click() -> None:
+    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+    fake.stale_clicks = 1
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    gw.open_card("A", "Acme")
+    names = [n for n, _ in fake.calls]
+    assert names[-4:] == ["browser_snapshot", "browser_click", "browser_snapshot", "browser_click"]
+
+
+def test_a_second_stale_ref_is_a_stale_card_and_not_a_block() -> None:
+    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+    fake.stale_clicks = 2
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    with pytest.raises(StaleCardError):
+        gw.open_card("A", "Acme")
+    assert len(fake.clicks) == 2  # no third click
+
+
+def test_an_unknown_click_error_still_blocks_as_a1_unreachable() -> None:
+    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+    original = fake.call_tool
+
+    def call_tool(name: str, arguments: dict[str, object]) -> ToolResult:
+        if name == "browser_click":
+            return ToolResult("Something else broke", is_error=True)
+        return original(name, arguments)
+
+    fake.call_tool = call_tool  # type: ignore[method-assign]
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    with pytest.raises(BrowserBlockedError) as blocked:
+        gw.open_card("A", "Acme")
+    assert blocked.value.reason == Reason.A1_UNREACHABLE

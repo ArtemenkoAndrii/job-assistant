@@ -119,6 +119,7 @@ class FoundReason(StrEnum):
     BLOCKED = "blocked"
     STOPPED = "stopped"
     NOT_FOUND_ON_RESUME = "not_found_on_resume"
+    STALE_CARD = "stale_card"
 
 
 # A vacancy with one of these is "seen" for later runs (R5); `llm_error` is tried again.

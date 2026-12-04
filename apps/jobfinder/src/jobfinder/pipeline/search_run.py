@@ -23,6 +23,7 @@ from jobfinder.browser.gateway import (
     ClickRefusedError,
     DetailsNotFoundError,
     NoPositionsError,
+    StaleCardError,
 )
 from jobfinder.domain.filters import company_excluded, evaluate
 from jobfinder.domain.keys import title_key
@@ -227,6 +228,10 @@ class _Run:
         browser = self.deps.browser
         try:
             browser.open_card(vacancy.title, vacancy.company)
+        except StaleCardError:
+            # The browser lost the card twice: not "seen"; the next run takes it again.
+            self._set(vacancy, VacancyStatus.FOUND, FoundReason.STALE_CARD.value)
+            return
         except CardNotFoundError, ClickRefusedError:
             if vacancy.id in self.resumed:
                 # The list shifted since the block: not "seen"; the next run takes it again.

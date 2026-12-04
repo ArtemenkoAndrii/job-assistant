@@ -51,6 +51,7 @@ VACANCY_REASON_TEXT = {
     FoundReason.LIMIT.value: "Over the limit of 25 vacancies",
     FoundReason.BLOCKED.value: "The run was blocked before it",
     FoundReason.STOPPED.value: "The run was stopped before it",
+    FoundReason.STALE_CARD.value: "The browser lost the card; the next run tries again",
     FoundReason.NOT_FOUND_ON_RESUME.value: "Not on the list any more; the next run tries again",
 }
 
