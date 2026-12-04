@@ -76,7 +76,7 @@ class RunRepository(Protocol):
         """Mark runs left `running` by a crashed execution as failed. Returns how many."""
         ...
 
-    def set_start_error(self, run_id: str) -> None: ...
+    def set_start_error(self, run_id: str, value: bool = True) -> None: ...
 
 
 def _new_run(kind: RunKind, now: datetime, profile_id: str | None = None) -> Run:
@@ -205,9 +205,9 @@ class InMemoryRunRepository:
                 run.reason = Reason.WORKER_CRASHED
             return len(stale)
 
-    def set_start_error(self, run_id: str) -> None:
+    def set_start_error(self, run_id: str, value: bool = True) -> None:
         with self._lock:
-            self.runs[run_id].start_error = True
+            self.runs[run_id].start_error = value
 
 
 def _to_run(doc_id: str, data: dict[str, Any]) -> Run:
@@ -443,5 +443,5 @@ class FirestoreRunRepository:
             self.finish(doc.id, RunStatus.FAILED, now, reason=Reason.WORKER_CRASHED)
         return len(docs)
 
-    def set_start_error(self, run_id: str) -> None:
-        self._db().collection(COLLECTION).document(run_id).update({"start_error": True})
+    def set_start_error(self, run_id: str, value: bool = True) -> None:
+        self._db().collection(COLLECTION).document(run_id).update({"start_error": value})

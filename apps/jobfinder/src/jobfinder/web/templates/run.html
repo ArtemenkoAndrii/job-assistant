@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Run · Job Finder{% endblock %}
+{% block heading %}Run: {{ run.profile_name }}{% endblock %}
+{% block content %}
+<a class="back" href="/runs">All runs</a>
+{% include "_run_body.html" %}
+{% endblock %}

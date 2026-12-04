@@ -3,7 +3,7 @@
 {% block heading %}Delete profile{% endblock %}
 {% block content %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-<p>Delete the profile <strong>{{ profile.name }}</strong>? Its resume and requirements files are deleted with it. This cannot be undone.</p>
+<p>Delete the profile <strong>{{ profile.name }}</strong>? Its resume and requirements files, its runs and the vacancies they found are deleted with it, and a run that is waiting or going is stopped. This cannot be undone.</p>
 <form method="post" action="/profiles/{{ profile.id }}/delete" class="actions">
   <button class="button danger" type="submit">Delete profile</button>
   <a class="button button-link secondary" href="/profiles">Cancel</a>

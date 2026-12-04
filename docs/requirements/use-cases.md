@@ -107,6 +107,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   - A1. Another run is in progress → this run waits in the queue (one browser profile, runs are sequential).
   - A2. Kill switch is on → "Run now" is disabled.
 - **Result:** a run is executed. Needed from S2 on, before the scheduler exists, and later for testing.
+- **Built in #27:** "Run now" on each profile card, the run page `/runs/{id}` (status, counts, cost, vacancies, "Resume run" for a blocked run) and the list `/runs`. The kill switch (A2) is not built yet.
 
 ### UC-06 Run a profile on schedule
 

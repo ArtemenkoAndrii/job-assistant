@@ -18,7 +18,7 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 # Two files of at most MAX_BYTES plus the form fields and multipart framing.
 MAX_BODY = 2 * MAX_BYTES + 64 * 1024
 UPLOAD_PATHS = frozenset({"/profiles", "/profiles/preview"})
-NO_STORE_PREFIXES = ("/profiles", "/settings")
+NO_STORE_PREFIXES = ("/profiles", "/settings", "/runs", "/checks")
 
 
 class BodyTooLarge(Exception):
