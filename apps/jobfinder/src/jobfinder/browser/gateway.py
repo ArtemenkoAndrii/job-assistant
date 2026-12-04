@@ -77,6 +77,14 @@ class CardNotFoundError(Exception):
     """The card could not be found in a fresh snapshot. There is no blind retry (spec AC30)."""
 
 
+class StaleCardError(Exception):
+    """The click was refused twice because the ref was no longer in A-1's page (it goes stale
+    within seconds of a page load)."""
+
+
+STALE_REF = re.compile(r"ref .* not found in the current page snapshot", re.IGNORECASE)
+
+
 class ClickRefusedError(Exception):
     """A click the click policy does not allow was asked for (ADR-0011 §4)."""
 
@@ -188,12 +196,18 @@ class BrowserGateway:
 
     def open_card(self, title: str, company: str) -> None:
         """Click the card of this title and company, found in a fresh snapshot just before."""
-        fresh = self._call("browser_snapshot", {})
-        self._inspect(fresh, fallback_url=self._last_url or "")
-        ref = find_card_ref(fresh.text, title, company)
-        if ref is None:
-            raise CardNotFoundError
-        self._click_card(ref, fresh.text, title)
+        for attempt in range(2):  # a stale ref: one fresh snapshot and one more click
+            fresh = self._call("browser_snapshot", {})
+            self._inspect(fresh, fallback_url=self._last_url or "")
+            ref = find_card_ref(fresh.text, title, company)
+            if ref is None:
+                raise CardNotFoundError
+            try:
+                self._click_card(ref, fresh.text, title)
+                return
+            except StaleCardError:
+                if attempt == 1:
+                    raise
 
     def current_job_id(self) -> str | None:
         """The job id in the URL of the page the browser is on, if there is one."""
@@ -212,7 +226,7 @@ class BrowserGateway:
         if not own_name and DENIED_CLICK_WORDS.search(name):
             raise ClickRefusedError
         previous = self._last_url
-        result = self._call("browser_click", {"element": "job card", "ref": ref})
+        result = self._click(ref)
         url = self._inspect(result, fallback_url=previous or "")
         self._check_policy(url)
         self._sleep(self._uniform(*PAUSE_RANGE))
@@ -220,6 +234,22 @@ class BrowserGateway:
             if not self._counter.increment_if_below(BOARD, self._clock()):
                 raise BrowserBlockedError(Reason.DAILY_LIMIT)
             self._last_url = url
+
+    def _click(self, ref: str) -> ToolResult:
+        """`browser_click` takes the element as `target` (A-1's tool schema)."""
+        try:
+            result = self._session.call_tool(
+                "browser_click", {"target": ref, "element": "job card"}
+            )
+        except McpAuthError:
+            raise BrowserBlockedError(Reason.A1_AUTH) from None
+        except McpUnreachableError:
+            raise BrowserBlockedError(Reason.A1_UNREACHABLE) from None
+        if result.is_error:
+            if STALE_REF.search(result.text):
+                raise StaleCardError
+            raise BrowserBlockedError(Reason.A1_UNREACHABLE)  # an unknown tool error
+        return result
 
     def _load(self, url: str) -> None:
         if not self._counter.increment_if_below(BOARD, self._clock()):

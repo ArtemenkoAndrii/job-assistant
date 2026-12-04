@@ -171,7 +171,7 @@ def test_ac26a_llm_error_is_tried_again_and_card_not_found_is_not() -> None:
     stored(s, "Retry", VacancyStatus.FAILED, FailReason.LLM_ERROR.value)
     stored(s, "Gone", VacancyStatus.FAILED, FailReason.CARD_NOT_FOUND.value)
     s.go()
-    assert [c["ref"] for c in s.fake.clicks] == ["c0"]
+    assert [c["target"] for c in s.fake.clicks] == ["c0"]
     assert s.vacancies["Retry"].status == VacancyStatus.MATCHED
 
 
@@ -208,7 +208,7 @@ def test_ac29_an_excluded_company_is_stored_without_opening_its_page() -> None:
     s.go()
     assert s.vacancies["Role"].status == VacancyStatus.SKIPPED_BY_FILTER
     assert s.vacancies["Role"].reason == "excluded_company"
-    assert [c["ref"] for c in s.fake.clicks] == ["c1"]
+    assert [c["target"] for c in s.fake.clicks] == ["c1"]
 
 
 def test_ac31_ac32_the_job_id_comes_from_the_url_and_only_typed_fields_are_stored() -> None:
@@ -400,3 +400,13 @@ def test_a_profile_deleted_while_a_page_is_read_ends_the_run_without_a_write() -
     result = s.go()
     assert (result.status, result.reason) == (RunStatus.STOPPED, Reason.PROFILE_DELETED)
     assert s.vacancies == {} and s.fake.clicks == []
+
+
+def test_a_card_that_stays_stale_stays_found_with_stale_card_and_is_taken_again_next_run() -> None:
+    s = setup([cards("A", "B")])
+    s.fake.stale_clicks = 2  # both clicks on A fail
+    result = s.go()
+    assert result.status == RunStatus.COMPLETED
+    assert (s.vacancies["A"].status, s.vacancies["A"].reason) == (VacancyStatus.FOUND, "stale_card")
+    assert s.vacancies["B"].status == VacancyStatus.MATCHED
+    assert not s.vacancies["A"].seen  # a later run opens it again (R5)

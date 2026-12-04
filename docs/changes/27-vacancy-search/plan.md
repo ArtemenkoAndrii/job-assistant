@@ -316,3 +316,9 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 - **Not done in PR3b (as planned):** the run pages, "Run now" and "Resume run" buttons and the delete text (PR4); the web has no route that calls `resume` yet.
 - **Review of #105:** (1) a *found* vacancy whose card is not found again after a resume stays *found* with the new reason `not_found_on_resume` (not *failed*, not "seen"), so the next run takes it again; `card_not_found` is only for a card read in the same execution. (2) The re-send is made once: the run's `delivery` records `resent`, and a run with `resent` is not sent again (the spec's "once"). (3) `save()` checks the run still exists before writing progress (after a page is read and at the end); a deleted run ends the execution as *stopped* `profile_deleted` with no write and no Firestore `NotFound`.
 
+### A-1 click schema (after the owner's re-check, Refs #27)
+
+- `browser_click` is called with `target` (the ref) and `element`, as A-1's schema says; the fake rejects `ref` and unknown parameters.
+- A click error saying the ref was not found: one fresh snapshot, the card resolved again, one more click; a second failure leaves the vacancy *found* with the new reason `stale_card` (not "seen"). Other tool errors stay `a1_unreachable`. The run page text for `stale_card` is added in `web/run_view.py` on the PR4 branch.
+- `docs/spikes/linkedin-search-validation.md`: the open items are closed with the owner's numbers.
+
