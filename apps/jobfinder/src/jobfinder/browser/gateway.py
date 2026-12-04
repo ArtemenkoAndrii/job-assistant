@@ -19,6 +19,7 @@ from jobfinder.browser.cards import (
     crop_to_results,
     element_name,
     find_card_ref,
+    inner_texts,
     job_id_from_url,
     redact,
     same_text,
@@ -218,20 +219,22 @@ class BrowserGateway:
     ) -> None:
         """A click only on a card element that is in the latest snapshot (ADR-0011 §4).
 
-        The denied words apply to every element except the card's own name. That name is the job
-        title ("Message Queue Engineer"), or, on the AI-search layout, the texts of the whole
-        card: title, company, city and the names of its two inner buttons ("More options",
-        "Dismiss <title> job"). Those known parts are removed first; the rest is checked. The
-        inner buttons are not cards, so a click on them is refused by the ref check above.
+        The denied words apply to every element except what is a card's own. The card's name is
+        its title ("Message Queue Engineer"), or, on the AI-search layout, the texts of the whole
+        card: title, company, city, badges ("Easy Apply", "Promoted") and the names of its inner
+        buttons ("More options", "Dismiss <title> job"). Every text below the card element is
+        removed from the name first, and the rest is checked. The inner buttons are not cards, so
+        a click on them is refused by the ref check above.
         """
         if ref not in card_refs(latest_snapshot):
             raise ClickRefusedError
         name = element_name(latest_snapshot, ref)
         if not (title is not None and same_text(name, title)):
             rest = name
-            for known in (f"Dismiss {title} job" if title else "", "More options", title, company):
-                if known:
-                    rest = re.sub(re.escape(known), " ", rest, flags=re.IGNORECASE)
+            known = [*inner_texts(latest_snapshot, ref), title or "", company or ""]
+            for text in sorted(known, key=len, reverse=True):  # the longest first
+                if text.strip():
+                    rest = re.sub(re.escape(text.strip()), " ", rest, flags=re.IGNORECASE)
             if DENIED_CLICK_WORDS.search(rest):
                 raise ClickRefusedError
         previous = self._last_url

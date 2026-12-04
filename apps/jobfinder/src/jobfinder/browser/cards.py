@@ -54,6 +54,7 @@ class _Line:
         value = next((g for g in inline.groups() if g), None) if inline else None
         self.values = [_normal(n) for n in names] + ([_normal(value)] if value else [])
         self.text_value = _normal(value) if value else None  # the line's own text, not its name
+        self.raw_texts = names + ([value] if value else [])  # as the page shows them
 
 
 def _lines(snapshot: str) -> list[_Line]:
@@ -84,6 +85,12 @@ def _subtree(lines: list[_Line], index: int) -> list[_Line]:
     return block
 
 
+def _has_title_and_company(block: list[_Line]) -> bool:
+    """Two or more different text lines below the card's own line: a pagination button or a
+    filter pill holds at most one."""
+    return len({b.text_value for b in block[1:] if b.text_value}) >= 2
+
+
 def _button_cards(lines: list[_Line]) -> dict[str, tuple[str, ...]]:
     """The AI-search layout: a card is a clickable button, not a listitem. Its subtree holds the
     title and the company as two or more text lines (a filter pill holds at most one); the
@@ -95,7 +102,7 @@ def _button_cards(lines: list[_Line]) -> dict[str, tuple[str, ...]]:
         if index <= inside or line.role != "button" or not (line.clickable and line.ref):
             continue
         block = _subtree(lines, index)
-        if len({b.text_value for b in block[1:] if b.text_value}) < 2:
+        if not _has_title_and_company(block):
             continue
         found[line.ref] = tuple(v for b in block for v in b.values)
         inside = index + len(block) - 1
@@ -108,7 +115,7 @@ def card_refs(snapshot: str) -> dict[str, tuple[str, ...]]:
     found: dict[str, tuple[str, ...]] = {}
     for block in _blocks(lines):
         ref = _clickable_ref(block)
-        if ref:
+        if ref and _has_title_and_company(block):
             found[ref] = tuple(v for line in block for v in line.values)
     for ref, values in _button_cards(lines).items():
         found.setdefault(ref, values)
@@ -121,6 +128,16 @@ def _clickable_ref(block: list[_Line]) -> str | None:
     if not candidates:
         return None
     return min(candidates, key=lambda line: line.indent).ref
+
+
+def inner_texts(snapshot: str, ref: str) -> list[str]:
+    """Every text below the element `ref`: the lines inside it (title, company, city, badges) and
+    the names of its nested buttons, as the page shows them."""
+    lines = _lines(snapshot)
+    for index, line in enumerate(lines):
+        if line.ref == ref:
+            return [t for inner in _subtree(lines, index)[1:] for t in inner.raw_texts]
+    return []
 
 
 def find_card_ref(snapshot: str, title: str, company: str) -> str | None:

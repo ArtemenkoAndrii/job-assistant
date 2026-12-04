@@ -157,3 +157,14 @@ def test_the_buttons_inside_an_ai_search_card_are_never_cards() -> None:
 def test_a_filter_pill_is_not_a_card() -> None:
     page = '- main:\n  - button "Remote" [ref=p1] [cursor=pointer]:\n    - generic: Remote\n'
     assert card_refs(page) == {}
+
+
+def test_pagination_buttons_are_not_cards_in_a_list_either() -> None:
+    page = (
+        "- list [ref=l]:\n"
+        '  - listitem [ref=i1]:\n    - button "Page 1" [ref=p1] [cursor=pointer]:\n'
+        "      - generic: 1\n"
+        '  - listitem [ref=i2]:\n    - button "Page 2" [ref=p2] [cursor=pointer]:\n'
+        "      - generic: 2\n"
+    )
+    assert card_refs(page) == {}
