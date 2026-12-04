@@ -358,3 +358,33 @@ def test_an_unknown_click_error_still_blocks_as_a1_unreachable() -> None:
     with pytest.raises(BrowserBlockedError) as blocked:
         gw.open_card("A", "Acme")
     assert blocked.value.reason == Reason.A1_UNREACHABLE
+
+
+def _ai_page(shape: str, title: str = "Platform Engineer") -> str:
+    fake = FakeLinkedIn([[FakeCard(title, "Northwind Labs", shape=shape)]])
+    return fake.call_tool("browser_navigate", {"url": "https://x/?start=0"}).text
+
+
+def test_a_card_button_is_clicked_although_its_name_holds_its_inner_buttons_texts() -> None:
+    for shape in ("button_title_first", "button_company_first"):
+        fake = FakeLinkedIn([[FakeCard("Platform Engineer", "Northwind Labs", shape=shape)]])
+        gw = gateway(fake)
+        gw.open_search_page(["Dev"], None, 0)
+        gw.snapshot()
+        gw.open_card("Platform Engineer", "Northwind Labs")
+        assert [c["target"] for c in fake.clicks] == ["c0"], shape
+
+
+def test_the_inner_buttons_of_a_card_are_never_clicked() -> None:
+    page = _ai_page("button_title_first")
+    gw = gateway(FakeLinkedIn([[]]))
+    for inner in ("x0", "z0"):  # "More options", "Dismiss <title> job"
+        with pytest.raises(ClickRefusedError):
+            gw._click_card(inner, page, "Platform Engineer", "Northwind Labs")  # pyright: ignore
+
+
+def test_a_denied_word_outside_the_known_parts_of_a_card_name_still_refuses() -> None:
+    page = _ai_page("button_title_first").replace("Viewed", "Apply now")
+    gw = gateway(FakeLinkedIn([[]]))
+    with pytest.raises(ClickRefusedError):
+        gw._click_card("c0", page, "Platform Engineer", "Northwind Labs")  # pyright: ignore

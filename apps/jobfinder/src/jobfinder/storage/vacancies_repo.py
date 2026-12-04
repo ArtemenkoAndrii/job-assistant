@@ -23,7 +23,7 @@ class VacancyRepository(Protocol):
         ...
 
     def reopenable(self, profile_id: str) -> list[Vacancy]:
-        """*found* vacancies and those *failed* with `llm_error` or `details_not_found` (R5)."""
+        """*found* vacancies and those *failed* in a retried way (`_RETRIED`, R5)."""
         ...
 
     def by_run(self, run_id: str) -> list[Vacancy]: ...
@@ -33,7 +33,13 @@ class VacancyRepository(Protocol):
         ...
 
 
-_RETRIED = frozenset({FailReason.LLM_ERROR.value, FailReason.DETAILS_NOT_FOUND.value})
+_RETRIED = frozenset(
+    {
+        FailReason.LLM_ERROR.value,
+        FailReason.DETAILS_NOT_FOUND.value,
+        FailReason.CARD_NOT_FOUND.value,
+    }
+)
 
 
 def _is_reopenable(vacancy: Vacancy) -> bool:

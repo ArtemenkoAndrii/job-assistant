@@ -122,8 +122,9 @@ class FoundReason(StrEnum):
     STALE_CARD = "stale_card"
 
 
-# A vacancy with one of these is "seen" for later runs (R5); `llm_error` is tried again.
-SEEN_FAILURES = frozenset({FailReason.CARD_NOT_FOUND, FailReason.PAGE_UNREADABLE})
+# A vacancy with one of these is "seen" for later runs (R5). `card_not_found` loads no page, so it
+# is tried again, as `llm_error` is.
+SEEN_FAILURES = frozenset({FailReason.PAGE_UNREADABLE})
 
 
 SOURCE = "linkedin"

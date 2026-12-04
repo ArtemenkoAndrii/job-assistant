@@ -203,7 +203,7 @@ class BrowserGateway:
             if ref is None:
                 raise CardNotFoundError
             try:
-                self._click_card(ref, fresh.text, title)
+                self._click_card(ref, fresh.text, title, company)
                 return
             except StaleCardError:
                 if attempt == 1:
@@ -213,18 +213,27 @@ class BrowserGateway:
         """The job id in the URL of the page the browser is on, if there is one."""
         return job_id_from_url(self._last_url)
 
-    def _click_card(self, ref: str, latest_snapshot: str, title: str | None = None) -> None:
+    def _click_card(
+        self, ref: str, latest_snapshot: str, title: str | None = None, company: str | None = None
+    ) -> None:
         """A click only on a card element that is in the latest snapshot (ADR-0011 §4).
 
-        The denied words apply to every element except the card's own name, which is the job
-        title ("Message Queue Engineer").
+        The denied words apply to every element except the card's own name. That name is the job
+        title ("Message Queue Engineer"), or, on the AI-search layout, the texts of the whole
+        card: title, company, city and the names of its two inner buttons ("More options",
+        "Dismiss <title> job"). Those known parts are removed first; the rest is checked. The
+        inner buttons are not cards, so a click on them is refused by the ref check above.
         """
         if ref not in card_refs(latest_snapshot):
             raise ClickRefusedError
         name = element_name(latest_snapshot, ref)
-        own_name = title is not None and same_text(name, title)
-        if not own_name and DENIED_CLICK_WORDS.search(name):
-            raise ClickRefusedError
+        if not (title is not None and same_text(name, title)):
+            rest = name
+            for known in (f"Dismiss {title} job" if title else "", "More options", title, company):
+                if known:
+                    rest = re.sub(re.escape(known), " ", rest, flags=re.IGNORECASE)
+            if DENIED_CLICK_WORDS.search(rest):
+                raise ClickRefusedError
         previous = self._last_url
         result = self._click(ref)
         url = self._inspect(result, fallback_url=previous or "")

@@ -126,3 +126,34 @@ def test_the_spanish_details_heading_is_found_too() -> None:
 
     spanish = split_view().replace("About the job", "Acerca del empleo")
     assert "DETAILS TEXT" in (crop_to_details(spanish, 80_000) or "")
+
+
+def _button_page(shape: str) -> str:
+    from tests.unit.linkedin_fakes import FakeCard, FakeLinkedIn
+
+    cards = [
+        FakeCard("Platform Engineer", "Northwind Labs", shape=shape),
+        FakeCard("Data Engineer", "Fabrikam Works", shape=shape),
+    ]
+    fake = FakeLinkedIn([cards])
+    return fake.call_tool("browser_navigate", {"url": "https://x/?start=0"}).text
+
+
+def test_ai_search_cards_are_clickable_buttons_in_three_shapes() -> None:
+    for shape in ("button_title_first", "button_company_first", "button_unnamed"):
+        page = _button_page(shape)
+        assert set(card_refs(page)) == {"c0", "c1"}, shape
+        assert find_card_ref(page, "Platform Engineer", "Northwind Labs") == "c0"
+        assert find_card_ref(page, "data engineer", "FABRIKAM WORKS") == "c1"
+        assert find_card_ref(page, "Platform Engineer", "Fabrikam Works") is None
+
+
+def test_the_buttons_inside_an_ai_search_card_are_never_cards() -> None:
+    page = _button_page("button_title_first")
+    for inner in ("x0", "z0", "x1", "z1"):
+        assert inner not in card_refs(page)
+
+
+def test_a_filter_pill_is_not_a_card() -> None:
+    page = '- main:\n  - button "Remote" [ref=p1] [cursor=pointer]:\n    - generic: Remote\n'
+    assert card_refs(page) == {}

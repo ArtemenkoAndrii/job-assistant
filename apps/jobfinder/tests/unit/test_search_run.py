@@ -145,14 +145,13 @@ def test_ac24_exactly_two_search_pages_are_loaded() -> None:
 
 
 def test_ac25_seen_vacancies_are_not_opened_or_stored_again() -> None:
-    s = setup([cards("M", "S", "U", "P")])
+    s = setup([cards("M", "S", "P")])
     stored(s, "M", VacancyStatus.MATCHED)
     stored(s, "S", VacancyStatus.SKIPPED_BY_FILTER, "salary")
-    stored(s, "U", VacancyStatus.FAILED, FailReason.CARD_NOT_FOUND.value)
     stored(s, "P", VacancyStatus.FAILED, FailReason.PAGE_UNREADABLE.value)
     s.go()
     run = s.deps.runs.get(s.run.id)
-    assert run is not None and run.counters["already_seen"] == 4
+    assert run is not None and run.counters["already_seen"] == 3
     assert s.fake.clicks == [] and s.vacancies == {}
 
 
@@ -166,13 +165,13 @@ def test_ac26_vacancies_left_found_are_candidates_again() -> None:
     assert len(s.deps.vacancies.vacancies) == 2  # type: ignore[attr-defined]  # reused, not added
 
 
-def test_ac26a_llm_error_is_tried_again_and_card_not_found_is_not() -> None:
+def test_ac26a_llm_error_and_card_not_found_are_tried_again() -> None:
     s = setup([cards("Retry", "Gone")])
     stored(s, "Retry", VacancyStatus.FAILED, FailReason.LLM_ERROR.value)
     stored(s, "Gone", VacancyStatus.FAILED, FailReason.CARD_NOT_FOUND.value)
     s.go()
-    assert [c["target"] for c in s.fake.clicks] == ["c0"]
-    assert s.vacancies["Retry"].status == VacancyStatus.MATCHED
+    assert [c["target"] for c in s.fake.clicks] == ["c0", "c1"]
+    assert {v.status for v in s.vacancies.values()} == {VacancyStatus.MATCHED}
 
 
 def test_ac27_a_repeated_card_is_dropped_once_and_other_titles_stay() -> None:
@@ -410,3 +409,25 @@ def test_a_card_that_stays_stale_stays_found_with_stale_card_and_is_taken_again_
     assert (s.vacancies["A"].status, s.vacancies["A"].reason) == (VacancyStatus.FOUND, "stale_card")
     assert s.vacancies["B"].status == VacancyStatus.MATCHED
     assert not s.vacancies["A"].seen  # a later run opens it again (R5)
+
+
+@pytest.mark.parametrize("shape", ["button_title_first", "button_company_first", "button_unnamed"])
+def test_ai_search_cards_are_opened_and_read_in_every_shape(shape: str) -> None:
+    s = setup([cards("Alpha", "Beta", shape=shape)])
+    result = s.go()
+    assert result.status == RunStatus.COMPLETED
+    assert [c["target"] for c in s.fake.clicks] == ["c0", "c1"]  # the card button, never x/z
+    assert {v.status for v in s.vacancies.values()} == {VacancyStatus.MATCHED}
+
+
+def test_three_attempts_that_all_failed_end_the_run_failed() -> None:
+    s = setup([cards("A", "B", "C", clickable=False)])
+    result = s.go()
+    assert (result.status, result.reason) == (RunStatus.FAILED, Reason.ALL_VACANCIES_FAILED)
+    assert {v.reason for v in s.vacancies.values()} == {FailReason.CARD_NOT_FOUND.value}
+
+
+def test_two_failed_attempts_or_one_success_do_not_end_the_run_failed() -> None:
+    assert setup([cards("A", "B", clickable=False)]).go().status == RunStatus.COMPLETED
+    mixed = cards("A", "B", clickable=False) + cards("C")
+    assert setup([mixed]).go().status == RunStatus.COMPLETED

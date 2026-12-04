@@ -331,3 +331,10 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 - A click error saying the ref was not found: one fresh snapshot, the card resolved again, one more click; a second failure leaves the vacancy *found* with the new reason `stale_card` (not "seen"). Other tool errors stay `a1_unreachable`. The run page text for `stale_card` is in `web/run_view.py` (`VACANCY_REASON_TEXT`), with a test.
 - `docs/spikes/linkedin-search-validation.md`: the open items are closed with the owner's numbers.
 
+### AI-search cards (after the first real run, Refs #27)
+
+- **Cause:** on A-1, LinkedIn shows the AI-search layout. A result card is a clickable `button` (cursor pointer), not a `listitem`, so no card was found and all 18 vacancies failed with `card_not_found`; the run completed and sent no email.
+- `browser/cards.py`: a card is also a clickable button whose subtree holds two or more text lines (the title and the company); the outermost such button is the card. A filter pill is not one. Listitem cards still work. Fakes (`linkedin_fakes.py`) build the three shapes from invented text: name starting with the title, name starting with the company, no name.
+- Click policy (`gateway._click_card`): the card button may be clicked although its name holds "Dismiss <title> job" and "More options"; those, the title and the company are removed from the name and the denied words are checked on the rest. The inner buttons are not clickable (no pointer) and not cards, so a click on them is refused by the ref check.
+- `card_not_found` is no longer "seen": finding a card loads no page, so F4 does not apply (spec F4, R5, R11, AC25, AC26a, AC30 updated). Existing vacancies with that reason are candidates again with no migration. A card that stays unfindable takes one attempt of the 25 in each run.
+- New reason `all_vacancies_failed`: a run with at least three attempts, all failed, ends *failed* and emails the owner (R15, ADR-0014). Tests: gateway, cards, search run (three shapes, three and two failures), run notification.

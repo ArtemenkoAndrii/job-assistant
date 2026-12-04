@@ -53,6 +53,7 @@ class _Line:
         inline = _INLINE.search(self.text)
         value = next((g for g in inline.groups() if g), None) if inline else None
         self.values = [_normal(n) for n in names] + ([_normal(value)] if value else [])
+        self.text_value = _normal(value) if value else None  # the line's own text, not its name
 
 
 def _lines(snapshot: str) -> list[_Line]:
@@ -74,13 +75,43 @@ def _blocks(lines: list[_Line]) -> list[list[_Line]]:
     return blocks
 
 
+def _subtree(lines: list[_Line], index: int) -> list[_Line]:
+    block = [lines[index]]
+    for follower in lines[index + 1 :]:
+        if follower.indent <= lines[index].indent:
+            break
+        block.append(follower)
+    return block
+
+
+def _button_cards(lines: list[_Line]) -> dict[str, tuple[str, ...]]:
+    """The AI-search layout: a card is a clickable button, not a listitem. Its subtree holds the
+    title and the company as two or more text lines (a filter pill holds at most one); the
+    nested buttons ("More options", "Dismiss ... job") are not clickable and never a card. When
+    clickable buttons nest, the outermost is the card."""
+    found: dict[str, tuple[str, ...]] = {}
+    inside = -1  # index of the last line of the card taken last
+    for index, line in enumerate(lines):
+        if index <= inside or line.role != "button" or not (line.clickable and line.ref):
+            continue
+        block = _subtree(lines, index)
+        if len({b.text_value for b in block[1:] if b.text_value}) < 2:
+            continue
+        found[line.ref] = tuple(v for b in block for v in b.values)
+        inside = index + len(block) - 1
+    return found
+
+
 def card_refs(snapshot: str) -> dict[str, tuple[str, ...]]:
     """Every card in the snapshot: its clickable ref and the texts inside it."""
+    lines = _lines(snapshot)
     found: dict[str, tuple[str, ...]] = {}
-    for block in _blocks(_lines(snapshot)):
+    for block in _blocks(lines):
         ref = _clickable_ref(block)
         if ref:
             found[ref] = tuple(v for line in block for v in line.values)
+    for ref, values in _button_cards(lines).items():
+        found.setdefault(ref, values)
     return found
 
 

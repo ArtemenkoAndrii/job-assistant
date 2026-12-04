@@ -22,6 +22,7 @@ class FakeCard:
     body: str = ""  # the detail pane text (what the model reads)
     answer: dict[str, Any] = field(default_factory=dict)  # what the fake model returns for it
     clickable: bool = True
+    shape: str = "listitem"  # listitem, button_title_first, button_company_first, button_unnamed
     heading: str = "About the job"  # the details pane's heading; another text hides the pane
 
 
@@ -31,6 +32,46 @@ def _detail(card: FakeCard) -> str:
         f'  - paragraph [ref=d3]: {card.company}\n  - heading "{card.heading}" [level=2] [ref=d4]\n'
         f"  - paragraph [ref=d5]: {card.body or 'Details.'}\n"
     )
+
+
+def _card_lines(i: int, card: FakeCard) -> list[str]:
+    """One result card in one of the layouts A-1's LinkedIn shows (all names invented)."""
+    pointer = " [cursor=pointer]" if card.clickable else ""
+    if card.shape == "listitem":
+        return [
+            f"    - listitem [ref=i{i}]:",
+            f"      - generic [ref=c{i}]{pointer}:",
+            f"        - generic [ref=t{i}]: {card.title}",
+            f"        - generic [ref=n{i}]: {card.company}",
+            f"        - generic [ref=o{i}]: {card.location}",
+        ]
+    city = card.location.split(",")[0]
+    if card.shape == "button_title_first":
+        name = (
+            f'"{card.title} (Verified job) {card.company} {city} More options '
+            f'Dismiss {card.title} job Viewed · Promoted"'
+        )
+    elif card.shape == "button_company_first":
+        name = f'"{card.company} {city} Dismiss {card.title} job Posted 2 days ago"'
+    else:
+        name = ""
+    head = f"    - button {name} [ref=c{i}]{pointer}:".replace("button  [", "button [")
+    if card.shape == "button_company_first":
+        texts = [f"paragraph [ref=t{i}]: {card.title}", f"paragraph [ref=n{i}]: {card.company}"]
+    else:
+        texts = [
+            f"generic [ref=a{i}]: {card.title} (Verified job)",
+            f"generic [aria-hidden] [ref=t{i}]: {card.title}",
+            f"paragraph [ref=n{i}]: {card.company}",
+        ]
+    lines = [head, "      - generic [ref=w1]:"]
+    lines += [f"        - {t}" for t in texts]
+    lines += [f"        - paragraph [ref=o{i}]: {city}"]
+    lines += [
+        f'        - button "More options" [ref=x{i}]',
+        f'        - button "Dismiss {card.title} job" [ref=z{i}]',
+    ]
+    return [f"    - generic [ref=g{i}]:"] + ["  " + line for line in lines]
 
 
 class FakeLinkedIn:
@@ -65,13 +106,7 @@ class FakeLinkedIn:
     def _page(self) -> str:
         lines = ["- main [ref=m1]:", "  - list [ref=l1]:"]
         for i, card in enumerate(self._cards()):
-            lines += [
-                f"    - listitem [ref=i{i}]:",
-                f"      - generic [ref=c{i}]{' [cursor=pointer]' if card.clickable else ''}:",
-                f"        - generic [ref=t{i}]: {card.title}",
-                f"        - generic [ref=n{i}]: {card.company}",
-                f"        - generic [ref=o{i}]: {card.location}",
-            ]
+            lines += _card_lines(i, card)
         detail = _detail(self._selected) if self._selected else ""
         return (
             f"### Page\n- Page URL: {self._url()}\n- Page Title: Jobs | LinkedIn\n"
