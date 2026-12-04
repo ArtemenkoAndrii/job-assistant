@@ -49,6 +49,7 @@ class Reason(StrEnum):
     BUDGET = "budget"
     PROFILE_DELETED = "profile_deleted"
     NO_POSITIONS = "no_positions"
+    ALL_VACANCIES_FAILED = "all_vacancies_failed"
 
 
 REASON_TEXT: dict[Reason, str] = {
@@ -70,6 +71,7 @@ REASON_TEXT: dict[Reason, str] = {
     Reason.BUDGET: "The monthly language-model budget is reached.",
     Reason.PROFILE_DELETED: "The profile was deleted while the run was going.",
     Reason.NO_POSITIONS: "The profile has no position to search for.",
+    Reason.ALL_VACANCIES_FAILED: "Every vacancy tried failed; the layout may have changed.",
 }
 
 
@@ -83,6 +85,7 @@ ACTION_TEXT: dict[Reason, str] = {
     Reason.A1_NOT_CONFIGURED: "Add the A-1 address and token in Settings, then start a new run.",
     Reason.A1_UNREACHABLE: "Check that A-1 is running, then resume the run.",
     Reason.A1_AUTH: "Check the A-1 service token, then resume the run.",
+    Reason.ALL_VACANCIES_FAILED: "Open the run page for the reasons, then start a new run.",
     Reason.BUDGET: "The budget starts again next month; the run keeps what it found.",
 }
 DEFAULT_ACTION = "Open the run page for details, then start a new run."

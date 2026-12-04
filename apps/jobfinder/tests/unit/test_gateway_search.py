@@ -292,7 +292,7 @@ def test_the_denied_words_do_not_apply_to_a_job_cards_own_name() -> None:
         "### Page\n- Page URL: https://www.linkedin.com/jobs/search/\n- Page Title: Jobs\n"
         "### Snapshot\n```yaml\n- list [ref=l]:\n  - listitem [ref=i]:\n"
         f'    - button "{title}" [ref=b1] [cursor=pointer]:\n'
-        "      - generic [ref=t]: Acme\n```"
+        "      - generic [ref=t]: Acme\n      - generic [ref=o]: Madrid\n```"
     )
     gw = gateway(FakeLinkedIn([[]]))
     with pytest.raises(BrowserBlockedError):  # allowed: it reaches the click, which this fake fails
@@ -358,3 +358,72 @@ def test_an_unknown_click_error_still_blocks_as_a1_unreachable() -> None:
     with pytest.raises(BrowserBlockedError) as blocked:
         gw.open_card("A", "Acme")
     assert blocked.value.reason == Reason.A1_UNREACHABLE
+
+
+def _ai_page(shape: str, title: str = "Platform Engineer") -> str:
+    fake = FakeLinkedIn([[FakeCard(title, "Northwind Labs", shape=shape)]])
+    return fake.call_tool("browser_navigate", {"url": "https://x/?start=0"}).text
+
+
+def test_a_card_button_is_clicked_although_its_name_holds_its_inner_buttons_texts() -> None:
+    for shape in ("button_title_first", "button_company_first"):
+        fake = FakeLinkedIn([[FakeCard("Platform Engineer", "Northwind Labs", shape=shape)]])
+        gw = gateway(fake)
+        gw.open_search_page(["Dev"], None, 0)
+        gw.snapshot()
+        gw.open_card("Platform Engineer", "Northwind Labs")
+        assert [c["target"] for c in fake.clicks] == ["c0"], shape
+
+
+def test_the_inner_buttons_of_a_card_are_never_clicked() -> None:
+    page = _ai_page("button_title_first")
+    gw = gateway(FakeLinkedIn([[]]))
+    for inner in ("x0", "z0"):  # "More options", "Dismiss <title> job"
+        with pytest.raises(ClickRefusedError):
+            gw._click_card(inner, page, "Platform Engineer", "Northwind Labs")  # pyright: ignore
+
+
+def test_a_denied_word_outside_the_known_parts_of_a_card_name_still_refuses() -> None:
+    page = _ai_page("button_title_first").replace("Viewed", "Apply now")
+    gw = gateway(FakeLinkedIn([[]]))
+    with pytest.raises(ClickRefusedError):
+        gw._click_card("c0", page, "Platform Engineer", "Northwind Labs")  # pyright: ignore
+
+
+EASY_APPLY_PAGE = (
+    "### Page\n- Page URL: https://www.linkedin.com/jobs/search/\n- Page Title: Jobs\n"
+    "### Snapshot\n```yaml\n- main [ref=m]:\n"
+    '  - button "Platform Engineer (Verified job) Northwind Labs Madrid Easy Apply '
+    "Actively reviewing applicants Be an early applicant Dismiss Platform Engineer job "
+    'Posted 2 days ago" [ref=c0] [cursor=pointer]:\n'
+    "    - generic [ref=g1]:\n"
+    "      - generic [ref=t0]: Platform Engineer (Verified job)\n"
+    "      - paragraph [ref=n0]: Northwind Labs\n"
+    "      - paragraph [ref=o0]: Madrid\n"
+    "      - paragraph [ref=b1]: Easy Apply\n"
+    "      - paragraph [ref=b2]: Actively reviewing applicants\n"
+    "      - paragraph [ref=b3]: Be an early applicant\n"
+    "      - paragraph [ref=b4]: Posted 2 days ago\n"
+    '      - button "Easy Apply" [ref=a1]\n'
+    '      - button "Dismiss Platform Engineer job" [ref=z0]\n```'
+)
+
+
+def test_a_card_with_badges_such_as_easy_apply_is_clicked() -> None:
+    gw = gateway(FakeLinkedIn([[]]))
+    with pytest.raises(BrowserBlockedError):  # allowed: it reaches the click, which this fake fails
+        gw._click_card("c0", EASY_APPLY_PAGE, "Platform Engineer", "Northwind Labs")  # pyright: ignore
+    assert [n for n, _ in gw._session.calls][-1:] == ["browser_click"]  # type: ignore[attr-defined]  # pyright: ignore
+
+
+def test_a_nested_easy_apply_button_is_never_clicked() -> None:
+    gw = gateway(FakeLinkedIn([[]]))
+    with pytest.raises(ClickRefusedError):
+        gw._click_card("a1", EASY_APPLY_PAGE, "Platform Engineer", "Northwind Labs")  # pyright: ignore
+
+
+def test_a_stray_denied_word_in_a_card_name_outside_its_texts_still_refuses() -> None:
+    page = EASY_APPLY_PAGE.replace('Posted 2 days ago" [ref=c0]', 'Submit now" [ref=c0]')
+    gw = gateway(FakeLinkedIn([[]]))
+    with pytest.raises(ClickRefusedError):
+        gw._click_card("c0", page, "Platform Engineer", "Northwind Labs")  # pyright: ignore

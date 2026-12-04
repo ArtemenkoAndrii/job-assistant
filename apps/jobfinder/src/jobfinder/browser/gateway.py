@@ -19,6 +19,7 @@ from jobfinder.browser.cards import (
     crop_to_results,
     element_name,
     find_card_ref,
+    inner_texts,
     job_id_from_url,
     redact,
     same_text,
@@ -203,7 +204,7 @@ class BrowserGateway:
             if ref is None:
                 raise CardNotFoundError
             try:
-                self._click_card(ref, fresh.text, title)
+                self._click_card(ref, fresh.text, title, company)
                 return
             except StaleCardError:
                 if attempt == 1:
@@ -213,18 +214,29 @@ class BrowserGateway:
         """The job id in the URL of the page the browser is on, if there is one."""
         return job_id_from_url(self._last_url)
 
-    def _click_card(self, ref: str, latest_snapshot: str, title: str | None = None) -> None:
+    def _click_card(
+        self, ref: str, latest_snapshot: str, title: str | None = None, company: str | None = None
+    ) -> None:
         """A click only on a card element that is in the latest snapshot (ADR-0011 §4).
 
-        The denied words apply to every element except the card's own name, which is the job
-        title ("Message Queue Engineer").
+        The denied words apply to every element except what is a card's own. The card's name is
+        its title ("Message Queue Engineer"), or, on the AI-search layout, the texts of the whole
+        card: title, company, city, badges ("Easy Apply", "Promoted") and the names of its inner
+        buttons ("More options", "Dismiss <title> job"). Every text below the card element is
+        removed from the name first, and the rest is checked. The inner buttons are not cards, so
+        a click on them is refused by the ref check above.
         """
         if ref not in card_refs(latest_snapshot):
             raise ClickRefusedError
         name = element_name(latest_snapshot, ref)
-        own_name = title is not None and same_text(name, title)
-        if not own_name and DENIED_CLICK_WORDS.search(name):
-            raise ClickRefusedError
+        if not (title is not None and same_text(name, title)):
+            rest = name
+            known = [*inner_texts(latest_snapshot, ref), title or "", company or ""]
+            for text in sorted(known, key=len, reverse=True):  # the longest first
+                if text.strip():
+                    rest = re.sub(re.escape(text.strip()), " ", rest, flags=re.IGNORECASE)
+            if DENIED_CLICK_WORDS.search(rest):
+                raise ClickRefusedError
         previous = self._last_url
         result = self._click(ref)
         url = self._inspect(result, fallback_url=previous or "")

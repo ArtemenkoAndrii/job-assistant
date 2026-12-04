@@ -42,12 +42,18 @@ def test_ac25_matched_skipped_and_unreadable_vacancies_are_seen() -> None:
         [
             (VacancyStatus.MATCHED, None),
             (VacancyStatus.SKIPPED_BY_FILTER, "salary"),
-            (VacancyStatus.FAILED, FailReason.CARD_NOT_FOUND.value),
             (VacancyStatus.FAILED, FailReason.PAGE_UNREADABLE.value),
         ]
     ):
         repo.add(vacancy(n, status, reason))
-    assert len(repo.seen("p1")) == 4 and repo.reopenable("p1") == []
+    assert len(repo.seen("p1")) == 3 and repo.reopenable("p1") == []
+
+
+def test_a_vacancy_whose_card_was_not_found_is_a_candidate_again_not_seen() -> None:
+    repo = InMemoryVacancyRepository()
+    repo.add(vacancy(1, VacancyStatus.FAILED, FailReason.CARD_NOT_FOUND.value))
+    assert [v.id for v in repo.reopenable("p1")] == ["v1"]
+    assert repo.seen("p1") == []
 
 
 def test_ac26_ac26a_found_and_llm_error_vacancies_are_candidates_again() -> None:

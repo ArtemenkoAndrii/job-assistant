@@ -51,6 +51,7 @@ log = logging.getLogger(__name__)
 
 SEARCH_PAGES = 2  # NFR-B2
 MAX_OPENED = 25  # NFR-B2
+MIN_ATTEMPTS_FOR_ALL_FAILED = 3
 COUNTERS = (
     "attempts",
     "pages_read",
@@ -284,6 +285,12 @@ class _Run:
             if vacancy.status == VacancyStatus.FOUND and vacancy.reason is None:
                 self._set(vacancy, VacancyStatus.FOUND, reason.value)
 
+    def all_failed(self) -> bool:
+        """At least three vacancies were tried and every one failed: the layout or the model has
+        changed, which is a run-level problem (ADR-0014), not three unlucky vacancies."""
+        attempts = self.counters["attempts"]
+        return attempts >= MIN_ATTEMPTS_FOR_ALL_FAILED and self.counters["failed"] >= attempts
+
     def count_not_opened(self) -> None:
         found = self.deps.vacancies.by_run(self.run.id)
         self.counters["not_opened"] = sum(v.status == VacancyStatus.FOUND for v in found)
@@ -328,6 +335,8 @@ async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
             pending += batch
             await state.open_all(batch)
         outcome = SearchOutcome(RunStatus.COMPLETED)
+        if state.all_failed():
+            outcome = SearchOutcome(RunStatus.FAILED, Reason.ALL_VACANCIES_FAILED)
     except _Abandoned:
         log.info("run %s: the run or its profile is gone; stopped without writing", run.id)
         return SearchOutcome(RunStatus.STOPPED, Reason.PROFILE_DELETED)

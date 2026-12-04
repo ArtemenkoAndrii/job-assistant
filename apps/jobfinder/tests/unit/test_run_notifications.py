@@ -217,3 +217,12 @@ def test_a_second_failed_delivery_is_not_sent_a_third_time() -> None:
     assert (
         channel.sent == []
     )  # the failing channel was called once at the end and once for the re-send
+
+
+def test_a_run_where_every_vacancy_failed_emails_the_owner() -> None:
+    page = [FakeCard(f"Title {n}", COMPANY, clickable=False) for n in "ABC"]
+    h = Harness([page])
+    h.go()
+    assert (h.stored.status, h.stored.reason) == (RunStatus.FAILED, Reason.ALL_VACANCIES_FAILED)
+    assert len(h.channel.sent) == 1
+    assert h.stored.delivery and h.stored.delivery["ok"] is True
