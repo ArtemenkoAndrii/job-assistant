@@ -21,6 +21,16 @@
     <h2>{{ profile.name }}</h2>
     <p><span class="badge{% if profile.active %} active{% endif %}">{{ "Active" if profile.active else "Inactive" }}</span>
        Created {{ profile.created_at.strftime("%-d %b %Y") }}</p>
+    {% if profile.id in active %}
+    <a class="button button-link" href="/runs/{{ active[profile.id] }}">View run<span class="visually-hidden"> of {{ profile.name }}</span></a>
+    {% elif not profile.requirements.positions %}
+    <button class="button" type="button" disabled aria-describedby="nopos-{{ profile.id }}">Run now<span class="visually-hidden"> {{ profile.name }}</span></button>
+    <p class="hint" id="nopos-{{ profile.id }}">This profile has no position to search for.</p>
+    {% else %}
+    <form method="post" action="/profiles/{{ profile.id }}/runs">
+      <button class="button" type="submit">Run now<span class="visually-hidden"> {{ profile.name }}</span></button>
+    </form>
+    {% endif %}
     <form method="post" action="/profiles/{{ profile.id }}/{{ 'deactivate' if profile.active else 'activate' }}">
       <button class="button secondary" type="submit">{{ "Deactivate" if profile.active else "Activate" }}<span class="visually-hidden"> {{ profile.name }}</span></button>
     </form>

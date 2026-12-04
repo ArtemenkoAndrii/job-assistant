@@ -2,5 +2,17 @@
 {% block title %}Runs · Job Finder{% endblock %}
 {% block heading %}Runs{% endblock %}
 {% block content %}
+{% if not runs %}
 <p class="empty">No runs yet. Your search runs will appear here.</p>
+{% else %}
+<ul class="cards">
+  {% for run in runs %}
+  <li class="card">
+    <h2><a href="/runs/{{ run.id }}">{{ run.profile }}</a></h2>
+    <p>{{ run.when }}</p>
+    <p><span class="badge">{{ run.status }}</span></p>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
 {% endblock %}

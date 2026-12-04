@@ -111,8 +111,9 @@ Reused as is: the `BrowserGateway` skeleton (`check_search_page`, `_call`, `_ins
 | `src/jobfinder/web/app.py` | the stub `/runs` route moves to `web/runs.py`; `NAV` unchanged |
 | `src/jobfinder/web/templates/` | `runs.html` (list), `run.html`, `_run_body.html`, `profiles.html` ("Run now" or "View run"), `profile_delete.html` (text) |
 | `src/jobfinder/web/static/app.css` | run header, counts list, stacked vacancy cards at 360 px, table at ≥ 48 rem, status badges with text |
-| `tests/unit/test_web_runs.py`, `test_web_security.py` (extended), `test_routes.py`, `test_pages.py` | new and updated |
-| `tests/ui/test_run_pages.py` | new: AC61, AC62 |
+| `tests/unit/test_web_runs.py`, `test_web_security.py` (extended), `test_routes.py`, `test_web_profiles.py` (delete text) | new and updated (`test_pages.py` needed no change: it already lists `/runs`) |
+| `tests/ui/test_run_pages.py`, `tests/ui/conftest.py` | new: AC61, AC62; the live server exposes its run and vacancy repositories |
+| `src/jobfinder/storage/runs_repo.py`, `web/uploads.py`, `web/profiles.py` | `set_start_error(value)`; no-store for `/runs` and `/checks`; the profiles page gets each profile's active run |
 | `docs/architecture.md`, `docs/requirements/use-cases.md`, `README.md` | "planned" turned into "built" where they mention runs |
 
 ## Steps
@@ -316,9 +317,17 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 - **Not done in PR3b (as planned):** the run pages, "Run now" and "Resume run" buttons and the delete text (PR4); the web has no route that calls `resume` yet.
 - **Review of #105:** (1) a *found* vacancy whose card is not found again after a resume stays *found* with the new reason `not_found_on_resume` (not *failed*, not "seen"), so the next run takes it again; `card_not_found` is only for a card read in the same execution. (2) The re-send is made once: the run's `delivery` records `resent`, and a run with `resent` is not sent again (the spec's "once"). (3) `save()` checks the run still exists before writing progress (after a page is read and at the end); a deleted run ends the execution as *stopped* `profile_deleted` with no write and no Firestore `NotFound`.
 
+### PR4
+
+- **Branch** `27-run-pages`, from `main` after PR3b (#105).
+- **Built as planned:** `web/runs.py` (`POST /profiles/{id}/runs`, `POST /runs/{id}/resume`, `GET /runs`, `GET /runs/{id}` with a body-only fragment for `hx-request`), `web/run_view.py`, templates `run.html`, `_run_body.html`, `runs.html`, the "Run now" / "View run" button on each card, the delete text, CSS (counts grid, stacked vacancy cards; the cards stay stacked at every width, one column).
+- **Divergences:** (1) the vacancy list is cards at every width, not a table at 48 rem; AC62 asks for cards at 360 px and one layout is less to keep. (2) `set_start_error(run_id, value=True)` can now clear the flag, so a successful second start removes "The worker could not be started". (3) A profile's active run is found through `list_recent(50)` (no new Firestore index). (4) `NoStoreMiddleware` now covers `/runs` and `/checks` too. (5) Run now for a profile with no position is a disabled button with a reason on the card, and the route answers 400. (6) The use case UC-05 got a "Built in #27" line; the kill switch (A2) stays unbuilt.
+- **Wording:** the text for a login wall is the one built in PR3b ("Sign in to A-1's browser again, then resume the run."), not the example wording of AC56; the page and the email use the same sentence.
+- **Not touched:** the UI checks of PR3 pages stay as they were; `architecture.md` and `README.md` had no "planned" text about runs to change.
+
 ### A-1 click schema (after the owner's re-check, Refs #27)
 
 - `browser_click` is called with `target` (the ref) and `element`, as A-1's schema says; the fake rejects `ref` and unknown parameters.
-- A click error saying the ref was not found: one fresh snapshot, the card resolved again, one more click; a second failure leaves the vacancy *found* with the new reason `stale_card` (not "seen"). Other tool errors stay `a1_unreachable`. The run page text for `stale_card` is added in `web/run_view.py` on the PR4 branch.
+- A click error saying the ref was not found: one fresh snapshot, the card resolved again, one more click; a second failure leaves the vacancy *found* with the new reason `stale_card` (not "seen"). Other tool errors stay `a1_unreachable`. The run page text for `stale_card` is in `web/run_view.py` (`VACANCY_REASON_TEXT`), with a test.
 - `docs/spikes/linkedin-search-validation.md`: the open items are closed with the owner's numbers.
 

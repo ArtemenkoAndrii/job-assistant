@@ -6,7 +6,7 @@ check (ADR-0008, ADR-0013). A new route is protected by default.
 
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from jobfinder import __version__
@@ -35,8 +35,9 @@ from jobfinder.web.auth import Identity, KeyProvider, ensure_owner_record, requi
 from jobfinder.web.checks import router as checks_router
 from jobfinder.web.csrf import check_origin
 from jobfinder.web.jobs import CloudRunJobStarter, JobStarter, NoopJobStarter
-from jobfinder.web.pages import TEMPLATES, WEB_DIR, page
+from jobfinder.web.pages import TEMPLATES, WEB_DIR
 from jobfinder.web.profiles import router as profiles_router
+from jobfinder.web.runs import router as runs_router
 from jobfinder.web.settings_routes import router as settings_router
 from jobfinder.web.uploads import BodyLimitMiddleware, NoStoreMiddleware
 
@@ -129,10 +130,6 @@ def create_app(
     def index() -> RedirectResponse:
         return RedirectResponse("/profiles", status_code=302)
 
-    @protected.get("/runs", response_class=HTMLResponse)
-    def runs(request: Request) -> HTMLResponse:
-        return page(request, "runs.html", "runs")
-
     # The stylesheet is served by the app, so it is behind the same checks as the pages.
     @protected.get("/static/app.css", include_in_schema=False)
     def stylesheet() -> FileResponse:
@@ -143,6 +140,7 @@ def create_app(
         return FileResponse(HTMX, media_type="text/javascript")
 
     protected.include_router(profiles_router)
+    protected.include_router(runs_router)
     protected.include_router(settings_router)
     protected.include_router(checks_router)
     app.include_router(protected)
