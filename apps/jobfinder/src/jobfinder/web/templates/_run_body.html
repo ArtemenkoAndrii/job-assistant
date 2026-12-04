@@ -1,0 +1,45 @@
+{% macro vacancies(rows) %}
+<ul class="cards vacancies">
+  {% for v in rows %}
+  <li class="card">
+    <h3>{{ v.title }}</h3>
+    <p>{{ v.company }}{% if v.location %} · {{ v.location }}{% endif %}</p>
+    <p><span class="badge">{{ v.status }}</span>{% if v.reason %} {{ v.reason }}{% endif %}</p>
+    {% if v.link %}<a class="button button-link secondary" href="{{ v.link }}" rel="noopener noreferrer" target="_blank">Open on LinkedIn<span class="visually-hidden">: {{ v.title }}</span></a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+<section id="run" aria-label="Run"
+  {%- if run.active %} hx-get="/runs/{{ run.id }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <p class="status" role="status" aria-live="polite"><span class="badge">{{ run.status_text }}</span>
+    Started {{ run.when }}</p>
+  {% if run.start_error %}
+  <p class="error" role="alert">The worker could not be started.</p>
+  <form method="post" action="/profiles/{{ profile_id }}/runs">
+    <button class="button" type="submit">Run now</button>
+  </form>
+  {% endif %}
+  {% if run.reason_text %}<p>{{ run.reason_text }}</p>{% endif %}
+  {% if run.action_text %}<p class="notice">{{ run.action_text }}</p>{% endif %}
+  {% if run.can_resume %}
+  <form method="post" action="/runs/{{ run.id }}/resume">
+    <button class="button" type="submit">Resume run</button>
+  </form>
+  {% endif %}
+  <h2>Counts</h2>
+  <dl class="counts">
+    {% for label, value in run.counts %}
+    <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+    {% endfor %}
+    <div><dt>Cost</dt><dd>{{ run.cost }}</dd></div>
+  </dl>
+  <h2>Vacancies</h2>
+  {% if run.opened %}
+  {{ vacancies(run.opened) }}
+  {% else %}<p class="empty">No vacancy was opened.</p>{% endif %}
+  {% if run.not_opened %}
+  <h2>Not opened</h2>
+  {{ vacancies(run.not_opened) }}
+  {% endif %}
+</section>

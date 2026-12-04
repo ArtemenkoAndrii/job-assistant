@@ -207,7 +207,11 @@ def test_ac43_delete_confirms_then_removes_document_and_files_only_for_that_prof
         file_store.put(f"profiles/id{n}/resume.txt", b"r")
         file_store.put(f"profiles/id{n}/requirements.md", b"q")
     page = client.get("/profiles/id0/delete", headers=owner_headers).text
-    assert "Profile 0" in page and "files are deleted" in page and 'href="/profiles"' in page
+    assert (
+        "Profile 0" in page
+        and "its runs and the vacancies they found are deleted" in page
+        and 'href="/profiles"' in page
+    )
     assert len(profiles_repo.list()) == 2  # cancel is a link: nothing changed
     response = client.post("/profiles/id0/delete", headers=post_headers(owner_headers))
     assert response.status_code == 303

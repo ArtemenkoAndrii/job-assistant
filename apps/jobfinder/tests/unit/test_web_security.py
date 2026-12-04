@@ -29,8 +29,18 @@ POSTS = [
     "/profiles/x/deactivate",
     "/profiles/x/delete",
     "/settings/email",
+    "/profiles/x/runs",
+    "/runs/x/resume",
 ]
-GETS = ["/profiles", "/profiles/new", "/profiles/preview/clear", "/profiles/x/delete", "/settings"]
+GETS = [
+    "/profiles",
+    "/profiles/new",
+    "/profiles/preview/clear",
+    "/profiles/x/delete",
+    "/settings",
+    "/runs",
+    "/runs/x",
+]
 
 
 @pytest.fixture
@@ -59,7 +69,7 @@ def test_ac48_a_signed_in_stranger_gets_403_on_every_page(
     assert client.get(path).status_code == 401
 
 
-@pytest.mark.parametrize("path", ["/profiles", "/profiles/new", "/settings"])
+@pytest.mark.parametrize("path", ["/profiles", "/profiles/new", "/settings", "/runs", "/runs/x"])
 def test_ac49_pages_and_fragments_are_no_store(
     client: TestClient, owner_headers: dict[str, str], path: str
 ) -> None:

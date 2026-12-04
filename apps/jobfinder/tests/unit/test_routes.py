@@ -53,6 +53,9 @@ def test_only_health_is_registered_outside_the_protected_router(client: TestClie
         "/profiles/{profile_id}/deactivate",
         "/profiles/{profile_id}/delete",
         "/settings/email",
+        "/profiles/{profile_id}/runs",
+        "/runs/{run_id}",
+        "/runs/{run_id}/resume",
     }
     assert expected | new | {"/checks", "/checks/a1", "/checks/email"} <= included
 

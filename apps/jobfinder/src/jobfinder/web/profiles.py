@@ -38,6 +38,7 @@ from jobfinder.llm.extraction import ExtractionError, extract_both
 from jobfinder.storage.profiles_repo import ProfileLimitReached
 from jobfinder.web.pages import page
 from jobfinder.web.preview_view import NOT_FOUND, NOT_MENTIONED, requirement_rows, resume_rows
+from jobfinder.web.runs import active_runs
 
 log = logging.getLogger(__name__)
 
@@ -157,6 +158,7 @@ async def profiles_page(request: Request) -> HTMLResponse:
         "profiles": found,
         "full": len(found) >= MAX_PROFILES,
         "max_profiles": MAX_PROFILES,
+        "active": {pid: r.id for pid, r in active_runs(request).items()},
     }
     return page(request, "profiles.html", "profiles", context)
 

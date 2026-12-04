@@ -18,6 +18,8 @@ from jobfinder.config import Settings
 from jobfinder.domain.profiles import Profile, RequirementsFields, ResumeFields
 from jobfinder.storage.file_store import InMemoryFileStore
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
+from jobfinder.storage.runs_repo import InMemoryRunRepository
+from jobfinder.storage.vacancies_repo import InMemoryVacancyRepository
 from jobfinder.web.app import create_app
 from tests.unit.web_helpers import gateway_for, scripted
 
@@ -29,6 +31,8 @@ class Live:
     base: str
     profiles: InMemoryProfileRepository
     files: InMemoryFileStore
+    runs: InMemoryRunRepository
+    vacancies: InMemoryVacancyRepository
 
 
 def add_profile(live: Live, n: int, *, active: bool = False) -> str:
@@ -49,11 +53,14 @@ def add_profile(live: Live, n: int, *, active: bool = False) -> str:
 @pytest.fixture(scope="session")
 def live() -> Iterator[Live]:
     profiles, files = InMemoryProfileRepository(), InMemoryFileStore()
+    runs, vacancies = InMemoryRunRepository(), InMemoryVacancyRepository()
     app = create_app(
         Settings(environment="dev"),
         profiles=profiles,
         files=files,
         gateway=gateway_for(scripted()),
+        runs_repo=runs,
+        vacancies_repo=vacancies,
     )
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -63,7 +70,7 @@ def live() -> Iterator[Live]:
         time.sleep(0.05)
     assert server.started, "the UI test server did not start"
     port = server.servers[0].sockets[0].getsockname()[1]
-    yield Live(f"http://127.0.0.1:{port}", profiles, files)
+    yield Live(f"http://127.0.0.1:{port}", profiles, files, runs, vacancies)
     server.should_exit = True
     thread.join(timeout=5)
 
@@ -73,6 +80,8 @@ def clean(live: Live) -> None:
     for profile in live.profiles.list():
         live.profiles.delete(profile.id)
     live.files.files.clear()
+    live.runs.runs.clear()
+    live.vacancies.vacancies.clear()
 
 
 # Module scope on purpose: sync Playwright keeps an event loop running in this thread until it is
