@@ -34,6 +34,19 @@ class RunRepository(Protocol):
 
     def get(self, run_id: str) -> Run | None: ...
 
+    def resume(self, run_id: str, now: datetime) -> bool:
+        """Put a *blocked* run back to *queued* (R14). Refused (False) when the run is gone, is
+        not blocked, or its profile has another queued or running run."""
+        ...
+
+    def record_delivery(self, run_id: str, delivery: dict[str, Any]) -> None:
+        """Keep the result of the run-level email on the run (ADR-0010); a gone run is ignored."""
+        ...
+
+    def delete_for_profile(self, profile_id: str) -> int:
+        """Remove every run of the profile, active ones included (R17); a repeat is not an error."""
+        ...
+
     def list_recent(self, limit: int) -> list[Run]:
         """Search runs, newest first."""
         ...
@@ -106,6 +119,32 @@ class InMemoryRunRepository:
     def get(self, run_id: str) -> Run | None:
         with self._lock:
             return self.runs.get(run_id)
+
+    def resume(self, run_id: str, now: datetime) -> bool:
+        with self._lock:
+            run = self.runs.get(run_id)
+            if run is None or run.status != RunStatus.BLOCKED:
+                return False
+            if any(o.profile_id == run.profile_id and o.active for o in self.runs.values()):
+                return False
+            run.status = RunStatus.QUEUED
+            run.reason = None
+            run.finished_at = None
+            run.delivery = None
+            return True
+
+    def record_delivery(self, run_id: str, delivery: dict[str, Any]) -> None:
+        with self._lock:
+            run = self.runs.get(run_id)
+            if run is not None:
+                run.delivery = dict(delivery)
+
+    def delete_for_profile(self, profile_id: str) -> int:
+        with self._lock:
+            ids = [r.id for r in self.runs.values() if r.profile_id == profile_id]
+            for run_id in ids:
+                del self.runs[run_id]
+            return len(ids)
 
     def list_recent(self, limit: int) -> list[Run]:
         with self._lock:
@@ -283,6 +322,54 @@ class FirestoreRunRepository:
     def get(self, run_id: str) -> Run | None:
         doc = self._db().collection(COLLECTION).document(run_id).get()
         return _to_run(doc.id, doc.to_dict()) if doc.exists else None
+
+    def resume(self, run_id: str, now: datetime) -> bool:
+        from google.cloud import firestore
+
+        db = self._db()
+        doc = db.collection(COLLECTION).document(run_id).get()
+        if not doc.exists:
+            return False
+        run = _to_run(doc.id, doc.to_dict())
+        if run.status != RunStatus.BLOCKED or run.profile_id is None:
+            return False
+        active = [RunStatus.QUEUED.value, RunStatus.RUNNING.value]
+        other = (
+            db.collection(COLLECTION)
+            .where("profile_id", "==", run.profile_id)
+            .where("status", "in", active)
+            .limit(1)
+            .get()
+        )
+        if list(other):
+            return False
+        db.collection(COLLECTION).document(run_id).update(
+            {
+                "status": RunStatus.QUEUED.value,
+                "result": firestore.DELETE_FIELD,
+                "finished_at": firestore.DELETE_FIELD,
+                "delivery": firestore.DELETE_FIELD,
+            }
+        )
+        return True
+
+    def record_delivery(self, run_id: str, delivery: dict[str, Any]) -> None:
+        from google.api_core.exceptions import NotFound
+
+        try:
+            self._db().collection(COLLECTION).document(run_id).update({"delivery": delivery})
+        except NotFound:
+            return
+
+    def delete_for_profile(self, profile_id: str) -> int:
+        db = self._db()
+        docs = list(db.collection(COLLECTION).where("profile_id", "==", profile_id).get())
+        for start in range(0, len(docs), 400):
+            batch = db.batch()
+            for doc in docs[start : start + 400]:
+                batch.delete(doc.reference)
+            batch.commit()
+        return len(docs)
 
     def list_recent(self, limit: int) -> list[Run]:
         from google.cloud import firestore

@@ -26,6 +26,11 @@ from jobfinder.storage.settings_repo import (
     InMemorySettingsRepository,
     SettingsRepository,
 )
+from jobfinder.storage.vacancies_repo import (
+    FirestoreVacancyRepository,
+    InMemoryVacancyRepository,
+    VacancyRepository,
+)
 from jobfinder.web.auth import Identity, KeyProvider, ensure_owner_record, require_owner
 from jobfinder.web.checks import router as checks_router
 from jobfinder.web.csrf import check_origin
@@ -68,6 +73,7 @@ def create_app(
     profiles: ProfileRepository | None = None,
     files: FileStore | None = None,
     gateway: LlmGateway | None = None,
+    vacancies_repo: VacancyRepository | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     check_startup(settings)
@@ -82,6 +88,9 @@ def create_app(
     )
     app.state.runs = runs_repo or (
         InMemoryRunRepository() if settings.is_dev else FirestoreRunRepository()
+    )
+    app.state.vacancies = vacancies_repo or (
+        InMemoryVacancyRepository() if settings.is_dev else FirestoreVacancyRepository()
     )
     app.state.job_starter = job_starter or (
         NoopJobStarter()

@@ -118,6 +118,7 @@ class FoundReason(StrEnum):
     LIMIT = "limit"
     BLOCKED = "blocked"
     STOPPED = "stopped"
+    NOT_FOUND_ON_RESUME = "not_found_on_resume"
 
 
 # A vacancy with one of these is "seen" for later runs (R5); `llm_error` is tried again.
@@ -155,6 +156,7 @@ class Vacancy:
     job_id: str | None = None
     link: str | None = None
     fields: VacancyFields | None = None
+    page: int | None = None  # the search page (0 or 1) its card was read on, to find it again
 
     @property
     def match_key(self) -> str | None:

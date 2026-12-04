@@ -11,14 +11,23 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from jobfinder.browser.gateway import BrowserBlockedError, BrowserGateway
 from jobfinder.browser.mcp_session import McpSession
-from jobfinder.domain.runs import Reason, Run, RunKind, RunStatus
+from jobfinder.domain.runs import Reason, Run, RunKind, RunStatus, is_run_problem
 from jobfinder.llm.gateway import LlmGateway
 from jobfinder.notify.email_channel import EmailCredentials, parse_credentials
-from jobfinder.notify.notifier import Channel, ChannelError, Notifier, TestMessage
+from jobfinder.notify.notifier import (
+    Channel,
+    ChannelError,
+    Event,
+    Notifier,
+    RunBlocked,
+    RunFailed,
+    RunStopped,
+    TestMessage,
+)
 from jobfinder.pipeline.search_run import SearchDeps, execute
 from jobfinder.storage.lease import RENEW_EVERY, Lease
 from jobfinder.storage.page_loads import PageLoadCounter
@@ -56,6 +65,7 @@ class Dependencies:
     profiles: ProfileRepository = field(default_factory=InMemoryProfileRepository)
     vacancies: VacancyRepository = field(default_factory=InMemoryVacancyRepository)
     llm_factory: Callable[[], LlmGateway] | None = None
+    public_url: str = ""
     clock: Callable[[], datetime] = _utcnow
     renew_every_seconds: float = RENEW_EVERY.total_seconds()
     sleep: Callable[[float], None] = time.sleep
@@ -83,6 +93,7 @@ def run_once(deps: Dependencies) -> int:
         stale = deps.runs.fail_stale_running(deps.clock())
         if stale:
             log.warning("marked %d crashed run(s) as failed", stale)
+        _resend_problems(deps)
         run = deps.runs.oldest_queued()
         if run is None:
             log.info("no queued run")
@@ -91,6 +102,9 @@ def run_once(deps: Dependencies) -> int:
         outcome = _execute(deps, run)
         if lost.is_set():
             outcome = Outcome(RunStatus.STOPPED, Reason.LEASE_LOST)
+        if deps.runs.get(run.id) is None:  # its profile was deleted while it ran (R17)
+            log.info("run %s: removed while running; nothing recorded", run.id)
+            return 0
         deps.runs.finish(
             run.id,
             outcome.status,
@@ -99,6 +113,8 @@ def run_once(deps: Dependencies) -> int:
             snapshot_chars=outcome.snapshot_chars,
             sent=outcome.sent,
         )
+        if run.kind == RunKind.SEARCH and is_run_problem(outcome.status, outcome.reason):
+            _deliver(deps, run.id)
         log.info(
             "run %s (%s): %s %s", run.id, run.kind.value, outcome.status.value, outcome.reason or ""
         )
@@ -107,6 +123,61 @@ def run_once(deps: Dependencies) -> int:
         stop.set()
         renewer.join(timeout=5)
         deps.lease.release(deps.holder)
+
+
+RESEND_WINDOW = timedelta(days=1)
+
+
+def _deliver(deps: Dependencies, run_id: str, *, resend: bool = False) -> None:
+    """Email the run-level problem and record the result on the run (ADR-0010, ADR-0014)."""
+    run = deps.runs.get(run_id)
+    profile = deps.profiles.get(run.profile_id) if run and run.profile_id else None
+    if run is None or profile is None:
+        return
+    fields = {
+        "profile_name": profile.name,
+        "run_id": run.id,
+        "reason": run.reason,
+        "public_url": deps.public_url,
+    }
+    event: Event
+    if run.status == RunStatus.BLOCKED:
+        event = RunBlocked(**fields)
+    elif run.status == RunStatus.STOPPED:
+        event = RunStopped(**fields)
+    else:
+        event = RunFailed(**fields)
+    error: Reason | None = None
+    try:
+        credentials = parse_credentials(deps.secrets.read(EMAIL_SENDER))
+        recipient = deps.settings.notification_email()
+        if not recipient:
+            error = Reason.NO_NOTIFICATION_EMAIL
+        else:
+            error = Notifier([deps.channel_factory(credentials)]).notify(event, recipient)[0].reason
+    except NotConfiguredError:
+        error = Reason.EMAIL_NOT_CONFIGURED
+    except SecretReadError:
+        error = Reason.EMAIL_SEND_FAILED
+    except ChannelError as exc:
+        error = exc.reason
+    delivery: dict[str, object] = {"channel": "email", "ok": error is None, "at": deps.clock()}
+    if resend:
+        delivery["resent"] = True  # one re-send only (ADR-0014)
+    if error is not None:
+        delivery["error"] = error.value
+    deps.runs.record_delivery(run_id, delivery)
+    log.info("run %s: problem email %s", run_id, "sent" if error is None else error.value)
+
+
+def _resend_problems(deps: Dependencies) -> None:
+    """A problem that ended less than a day ago with no successful delivery is sent again."""
+    now = deps.clock()
+    for run in deps.runs.list_recent(50):
+        delivered = bool(run.delivery and (run.delivery.get("ok") or run.delivery.get("resent")))
+        recent = run.finished_at is not None and now - run.finished_at < RESEND_WINDOW
+        if recent and not delivered and is_run_problem(run.status, run.reason):
+            _deliver(deps, run.id, resend=True)
 
 
 def _renew(deps: Dependencies, lost: threading.Event, stop: threading.Event) -> None:
@@ -166,7 +237,7 @@ def _search(deps: Dependencies, run: Run) -> Outcome:
     except NotConfiguredError:
         return Outcome(RunStatus.FAILED, Reason.A1_NOT_CONFIGURED)
     except SecretReadError:
-        return Outcome(RunStatus.FAILED, Reason.A1_UNREACHABLE)
+        return Outcome(RunStatus.BLOCKED, Reason.A1_UNREACHABLE)
     owned = tuple(v for v in (profile.name, deps.settings.notification_email()) if v)
     session = deps.session_factory(url, client_id, client_secret)
     try:

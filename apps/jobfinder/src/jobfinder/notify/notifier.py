@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass
 from typing import Protocol
 
-from jobfinder.domain.runs import Reason
+from jobfinder.domain.runs import ACTION_TEXT, DEFAULT_ACTION, REASON_TEXT, Reason
 
 log = logging.getLogger(__name__)
 
@@ -20,7 +20,55 @@ class TestMessage:
     body: str = "This is a test message from Job Finder.\nThe email sender works.\n"
 
 
-Event = TestMessage
+@dataclass(frozen=True)
+class RunProblem:
+    """A run-level problem (ADR-0014 point 3): the profile, what happened, what to do, the link.
+
+    No vacancy title, company, page text, resume content, token or host is carried (NFR-P6).
+    """
+
+    profile_name: str
+    run_id: str
+    reason: Reason | None
+    public_url: str = ""
+    what: str = "A run did not finish"
+
+    @property
+    def subject(self) -> str:
+        return f"[Job Finder] {self.what}: {self.profile_name}"
+
+    @property
+    def link(self) -> str:
+        base = self.public_url.rstrip("/")
+        return f"{base}/runs/{self.run_id}" if base else ""
+
+    @property
+    def body(self) -> str:
+        happened = REASON_TEXT.get(self.reason, "Something went wrong.") if self.reason else ""
+        todo = ACTION_TEXT.get(self.reason, DEFAULT_ACTION) if self.reason else DEFAULT_ACTION
+        link = self.link or "Open the Runs page in Job Finder."
+        return (
+            f'{self.what} for the profile "{self.profile_name}".\n\n'
+            f"What happened: {happened}\nWhat to do: {todo}\n\nRun: {link}\n"
+        )
+
+
+@dataclass(frozen=True)
+class RunBlocked(RunProblem):
+    what: str = "Run blocked"
+
+
+@dataclass(frozen=True)
+class RunStopped(RunProblem):
+    what: str = "Run stopped"
+
+
+@dataclass(frozen=True)
+class RunFailed(RunProblem):
+    what: str = "Run failed"
+
+
+Event = TestMessage | RunBlocked | RunStopped | RunFailed
 
 
 class ChannelError(Exception):

@@ -43,6 +43,11 @@ def parse_credentials(raw: str) -> EmailCredentials:
     return creds
 
 
+def _header(value: str) -> str:
+    """A header value on one line: CR, LF and other white space become single spaces (ADR-0010)."""
+    return " ".join(value.split())
+
+
 class EmailChannel:
     name = "email"
 
@@ -55,8 +60,8 @@ class EmailChannel:
     def send(self, event: Event, recipient: str) -> None:
         message = EmailMessage()
         message["From"] = self._creds.sender
-        message["To"] = recipient
-        message["Subject"] = event.subject
+        message["To"] = _header(recipient)
+        message["Subject"] = _header(event.subject)
         message.set_content(event.body)
         raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
         try:
