@@ -203,3 +203,17 @@ def test_ac46_cr_and_lf_in_the_profile_name_do_not_reach_a_header() -> None:
     assert "attacker" not in "".join(f"{k}{v}" for k, v in message.items() if k != "Subject")
     assert "\n" not in str(message["Subject"]) and "\r" not in str(message["Subject"])
     assert message.get("Bcc") is None
+
+
+def test_a_second_failed_delivery_is_not_sent_a_third_time() -> None:
+    pages = [[FakeCard(TITLE, COMPANY, job_id="9000000001")]]
+    channel = FakeChannel(error=ChannelError(Reason.EMAIL_SEND_FAILED))
+    h = Harness(pages, fake=BlockingLinkedIn(pages, block_on_click=1), channel=channel)
+    h.go()
+    for hours in (1, 2, 3):
+        h.now = NOW + timedelta(hours=hours)
+        h.go()
+    assert h.stored.delivery["resent"] is True and h.stored.delivery["ok"] is False
+    assert (
+        channel.sent == []
+    )  # the failing channel was called once at the end and once for the re-send

@@ -96,3 +96,22 @@ def test_a_blocked_run_is_not_resumed_while_its_profile_has_another_active_run()
     other, created = s.deps.runs.create_search_run("p1", NOW + timedelta(minutes=1))
     assert created and other.id != s.run.id
     assert not s.deps.runs.resume(s.run.id, NOW)
+
+
+def test_a_card_that_moved_away_since_the_block_stays_found_for_the_next_run() -> None:
+    pages = [cards("A", "B", "C", "D")]
+    s = setup(pages, fake=BlockingLinkedIn(pages, block_on_click=3))
+    first = s.go()
+    assert first.status == RunStatus.BLOCKED
+    s.deps.runs.finish(s.run.id, first.status, NOW, reason=first.reason)
+    assert s.deps.runs.resume(s.run.id, NOW)
+    s.deps.runs.mark_running(s.run.id, NOW)
+    reopened(s, FakeLinkedIn([cards("A", "B", "D")]))  # C is gone from the list
+    assert s.go_resumed().status == RunStatus.COMPLETED
+    assert (s.vacancies["C"].status, s.vacancies["C"].reason) == (
+        VacancyStatus.FOUND,
+        "not_found_on_resume",
+    )
+    assert s.vacancies["D"].status == VacancyStatus.MATCHED
+    final = s.deps.runs.get(s.run.id)
+    assert final is not None and final.counters["failed"] == 0 and final.counters["not_opened"] == 1

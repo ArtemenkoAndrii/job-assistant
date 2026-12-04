@@ -128,7 +128,7 @@ def run_once(deps: Dependencies) -> int:
 RESEND_WINDOW = timedelta(days=1)
 
 
-def _deliver(deps: Dependencies, run_id: str) -> None:
+def _deliver(deps: Dependencies, run_id: str, *, resend: bool = False) -> None:
     """Email the run-level problem and record the result on the run (ADR-0010, ADR-0014)."""
     run = deps.runs.get(run_id)
     profile = deps.profiles.get(run.profile_id) if run and run.profile_id else None
@@ -162,6 +162,8 @@ def _deliver(deps: Dependencies, run_id: str) -> None:
     except ChannelError as exc:
         error = exc.reason
     delivery: dict[str, object] = {"channel": "email", "ok": error is None, "at": deps.clock()}
+    if resend:
+        delivery["resent"] = True  # one re-send only (ADR-0014)
     if error is not None:
         delivery["error"] = error.value
     deps.runs.record_delivery(run_id, delivery)
@@ -172,10 +174,10 @@ def _resend_problems(deps: Dependencies) -> None:
     """A problem that ended less than a day ago with no successful delivery is sent again."""
     now = deps.clock()
     for run in deps.runs.list_recent(50):
-        delivered = bool(run.delivery and run.delivery.get("ok"))
+        delivered = bool(run.delivery and (run.delivery.get("ok") or run.delivery.get("resent")))
         recent = run.finished_at is not None and now - run.finished_at < RESEND_WINDOW
         if recent and not delivered and is_run_problem(run.status, run.reason):
-            _deliver(deps, run.id)
+            _deliver(deps, run.id, resend=True)
 
 
 def _renew(deps: Dependencies, lost: threading.Event, stop: threading.Event) -> None:

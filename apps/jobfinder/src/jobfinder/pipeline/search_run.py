@@ -94,6 +94,7 @@ class _Run:
         self.run = run
         self.counters: dict[str, int] = {**dict.fromkeys(COUNTERS, 0), **run.counters}
         self.known_titles: set[str] = set()
+        self.resumed: set[str] = set()  # vacancies read in an earlier execution of this run
         self.known_ids: set[str] = set()
         self.again_by_title: dict[str, Vacancy] = {}
         self.again_by_id: dict[str, Vacancy] = {}
@@ -108,6 +109,8 @@ class _Run:
         return profile
 
     def save(self) -> None:
+        if self.deps.runs.get(self.run.id) is None:  # deleted with its profile (R17)
+            raise _Abandoned
         self.deps.runs.save_progress(self.run.id, self.counters, dict(self.deps.llm.cost_by_step))
 
     def new_vacancy(self, card: SearchCard, profile: Profile) -> Vacancy:
@@ -225,7 +228,11 @@ class _Run:
         try:
             browser.open_card(vacancy.title, vacancy.company)
         except CardNotFoundError, ClickRefusedError:
-            self._fail(vacancy, FailReason.CARD_NOT_FOUND)
+            if vacancy.id in self.resumed:
+                # The list shifted since the block: not "seen"; the next run takes it again.
+                self._set(vacancy, VacancyStatus.FOUND, FoundReason.NOT_FOUND_ON_RESUME.value)
+            else:
+                self._fail(vacancy, FailReason.CARD_NOT_FOUND)
             return
         self.counters["opened"] += 1
         try:
@@ -281,6 +288,7 @@ class _Run:
         left = [
             v for v in self.deps.vacancies.by_run(self.run.id) if v.status == VacancyStatus.FOUND
         ]
+        self.resumed = {v.id for v in left}
         requirements = profile.requirements
         location = requirements.locations[0] if requirements.locations else None
         for page in sorted({v.page or 0 for v in left}):
@@ -329,6 +337,9 @@ async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
     except _SearchFailed:
         outcome = SearchOutcome(RunStatus.FAILED, Reason.INTERNAL_ERROR)
     state.count_not_opened()
-    state.save()
+    try:
+        state.save()
+    except _Abandoned:
+        return SearchOutcome(RunStatus.STOPPED, Reason.PROFILE_DELETED)
     log.info("run %s counters %s", run.id, state.counters)
     return outcome

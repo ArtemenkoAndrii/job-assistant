@@ -384,3 +384,19 @@ def test_a_vacancy_whose_details_pane_is_not_found_fails_and_is_tried_again_next
     again.deps.vacancies.add(vacancy)
     again.go()
     assert again.deps.vacancies.vacancies[vacancy.id].status == VacancyStatus.MATCHED  # type: ignore[attr-defined]
+
+
+def test_a_profile_deleted_while_a_page_is_read_ends_the_run_without_a_write() -> None:
+    s = setup([cards("A", "B")])
+    original = s.fake.call_tool
+
+    def call_tool(name: str, arguments: dict[str, Any]) -> Any:
+        result = original(name, arguments)
+        if name == "browser_snapshot":
+            s.deps.runs.delete_for_profile("p1")
+        return result
+
+    s.fake.call_tool = call_tool  # type: ignore[method-assign]
+    result = s.go()
+    assert (result.status, result.reason) == (RunStatus.STOPPED, Reason.PROFILE_DELETED)
+    assert s.vacancies == {} and s.fake.clicks == []
