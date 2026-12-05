@@ -1,4 +1,4 @@
-# ADR-0016: Employer research limit raised to 20 per run, interview tab added
+# ADR-0016: Employer research limit, and the dossier's web-search shape
 
 | | |
 |---|---|
@@ -6,24 +6,32 @@
 | **Date** | 2026-12-05 |
 | **Issue** | #28 |
 | **Deciders** | ArtemenkoAndrii (owner); drafted with Claude |
-| **Supersedes** | ADR-0011, in part only: §5 (Limits and pace), the "employers researched per run" row; §4 (Click policy), two bullets added (company-page tabs gain Interviews; a company's own result in a LinkedIn or Glassdoor company-name search becomes clickable). [NFR-B4](../requirements/nfr.md) |
+| **Supersedes** | ADR-0011, in part only: §5 (Limits and pace), the "employers researched per run" row; §2, the `web_search(company, topic)` row (query shape). [NFR-B4](../requirements/nfr.md) |
 
 ## Context
 
-[ADR-0011](0011-browser-automation-policy.md) §5 caps "employers researched per run" at **8**, each at most 3 pages on job boards and 3 on the company site; [NFR-B4](../requirements/nfr.md) states the same number. Both were set before #27 shipped a working search run and before any real run showed how many vacancies pass the hard filters.
+[ADR-0011](0011-browser-automation-policy.md) §5 caps "employers researched per run" at **8**; [NFR-B4](../requirements/nfr.md) states the same number. Both were set before #27 shipped a working search run and before any real run showed how many vacancies pass the hard filters. Writing the spec of #28 (employer dossier and re-filter), the owner decided every vacancy that passes the hard filters should get a dossier, up to **20** per run, not 8 (intent #28, decision 5).
 
-Writing the spec of #28 (employer dossier and re-filter), the owner decided every vacancy that passes the hard filters should get a dossier, up to **20** per run, not 8 (intent #28, decision 5). A run's matched vacancies are expected to be well under the current 25-vacancy-per-run ceiling (NFR-B3) most weeks, but a strong week could pass more than 8 companies' worth of hard filters, and a dossier the owner never sees defeats the point of UC-07 step 4.
+Separately, and decided later in the same review: **dossier research does no A-1 browsing at all for the MVP** (intent #28, decision 6). An earlier draft of #28's spec had the dossier browse LinkedIn, Glassdoor and a company's own website through `BrowserGateway`, which would have needed new ADR-0011 §4 click-allowlist entries (a company-page search result, the Glassdoor Interviews tab) and relied on the still-unverified Glassdoor validation of ADR-0011 §10 item 3. The owner chose instead a **web-search-only** agent: it uses the LLM provider's own hosted web search (ADR-0004 point 5) to find LinkedIn, Glassdoor, company-site and salary pages, with every fact keeping the URL of the result it came from. This removes the need for any click-policy change or A-1 validation; ADR-0011's browsing sections (§3–§7) are untouched by #28.
 
-Separately, the dossier wants "interview difficulty and questions" (vision §7 step 4), which on Glassdoor lives on a company page tab the spike never checked (intent #28 constraints: "interview questions were not checked"). ADR-0011 §4's company-page tab allowlist does not include it (About, Jobs, Reviews, Salaries only), so #28's spec needs it added. §4 also has no allowed click to get **onto** a company page in the first place: #28's spec reaches one by having the gateway build a LinkedIn or Glassdoor company-name search URL (already allowed by §3's "company paths" bullet) and clicking the matching result, which needs its own allowed click class.
+ADR-0011 §2 already named a `web_search(company, topic)` tool with "a fixed topic (reviews, salaries, news)", built for a design where web search only supplemented A-1 browsing. Now that web search is the *only* dossier mechanism, its query needs to carry more of the work and more care about personal data and company identity (intent #28, decisions 8–9):
 
-Raising the limit also raises cost: the dossier's web search (ADR-0004 point 5, ADR-0011 §2) is the most expensive part per employer. #28's spec recalculates the expected cost under this new limit (cost-guard skill) and caps web search at one call per employer, used only when needed for the re-filter, to keep the total near the owner's $0.25-per-run target (intent #28, decision 6).
+- the query is built only from the company name, the vacancy's job title and the vacancy's country — never profile or resume data (NFR-P5);
+- it prefers "company + job title + country" for a role-specific salary; when that gives nothing usable, "company + country" for a company-level approximation;
+- a result that cannot be tied unambiguously to the vacancy's company is treated as missing, not guessed.
+
+This has no fixed "topic" any more: one search's results are read for whatever they contain (business, rating, reviews, salary, interview), and a second, salary-focused fallback search runs only when the first gave no usable salary figure.
+
+**Verifying a provider-side cap.** Pydantic AI's `WebSearchTool.max_uses` ("maximum number of web searches per run") is documented as supported only by Anthropic and OpenRouter; its own code marks it as a restricting setting the OpenAI Responses adapter does not take (`unsupported_native_tool_settings`), so on Job Finder's provider it is ignored, not enforced. Pydantic AI's own `UsageLimits.tool_calls_limit` counts only tool calls pydantic-ai itself dispatches (`function_indices`, i.e. our own gateway-style function tools); a hosted web-search call is executed by the provider inside one model turn and is not counted there either. **There is no provider-side or framework-side way to cap how many times one call can search.**
+
+#28's spec therefore makes exactly **one** `employer-search` call per company through the existing `LlmGateway` (so the pipeline's own call count is simply "one per company", easy to test), and puts the "at most 2 searches" cap into that call's own instructions — try the role-specific query first, and only fall back to the company-level one if the first gave no usable salary — backed by a generous but finite `request_limit`/token ceiling as a backstop. This is a code-level discipline, not a guarantee: nothing stops a single call from having the model invoke the hosted tool more than twice if it chooses to ignore the instruction. The monthly budget guard (NFR-C4) is the actual hard backstop regardless of how many searches one call makes, and the step's worst-case bound (used by that guard) is set generously to account for it (#28's spec, Design).
 
 ## Decision drivers
 
 - UC-07 step 4: the dossier should cover every vacancy that reaches it, not an arbitrary subset.
-- NFR-B4, NFR-B5: still a polite guest — more employers means more page loads, within the daily 150/board limit.
-- NFR-C2, C4, C5: the monthly cap and the per-run cost estimate must still hold.
-- Owner's decision (#28 intent): 20 per run; cost fitted to ~$0.25/run or flagged if it cannot be.
+- NFR-C2, C4, C5: the monthly cap and the per-run cost estimate must still hold, or the gap is at least visible.
+- NFR-P5: no personal data in a web-search query.
+- Owner's decisions (#28 intent): 20 per run; web search only; ≤ 2 searches per company; the query shape above; cost shown and flagged, not necessarily fitted.
 
 ## Options considered
 
@@ -32,32 +40,25 @@ Raising the limit also raises cost: the dossier's web search (ADR-0004 point 5, 
 - Good: no change, smallest cost.
 - Bad: on a week with more than 8 matches, most matched vacancies reach the user with no dossier, which defeats UC-07 step 4; the owner explicitly asked for every match to be researched, up to 20.
 
-### Option 2: raise the limit to 20, uncapped web search per employer
+### Option 2: raise the limit to 20
 
-- Good: matches the owner's ask directly.
-- Bad: worst case 20 × 3 web-search topics × ~$0.01 ≈ $0.60/run just for web search (intent #28, decision 6) — more than double the $0.25/run target, and more than half the $10/month LLM cap on a few runs.
-
-### Option 3: raise the limit to 20, web search capped at one call per employer, used only when needed
-
-As Option 2, but `web_search` (ADR-0011 §2) is called **at most once per employer**, for the `salaries` topic only, and only when every one of that company's matched vacancies in the run states no salary of its own (the vacancy's own salary always wins over the dossier's, #28 spec decision). The `reviews` and `news` topics stay available on the tool but are not used by #28; `reviews`/`news` content comes from LinkedIn, Glassdoor and the company website only.
-
-- Good: fits the cost target in the common case (most vacancies state a salary); the worst case (every one of 20 employers needs it) is $0.20 for web search, ~$0.05 for the LLM calls, ~$0.30/run total including #27's ~$0.05/run — over the $0.25 target by $0.05, but a small fraction of the $10/month cap and the budget guard still refuses any call that would pass it.
-- Bad: a dossier's reviews and salary signal that would have come from web search for employers whose salary is already known is not gathered this way; #28's spec flags this narrowing of vision §7 step 4 for the owner.
+- Good: matches the owner's ask directly; every matched vacancy gets a dossier attempt.
+- Bad: at up to 2 searches × 20 employers, the dossier's web-search cost alone can reach several times the owner's own $0.25/run target (#28's spec, Security, privacy and cost). The owner chose to see this number and decide later rather than have the limit shaped by cost (intent #28, decision 10).
 
 ## Decision
 
-**Option 3.** Employer research is not capped by this ADR at a fixed worst-case budget below $0.25/run; it is capped by call count (one `web_search` per employer, used only when needed) and by the existing monthly budget guard (NFR-C4), which refuses any call that would pass the $10 cap regardless of this limit.
+**Option 2.** The employer limit (ADR-0011 §5, NFR-B4) becomes **20**, pending acceptance of this ADR; **8** stays in force until then.
 
-1. "Employers researched per run" (ADR-0011 §5, NFR-B4) becomes **20**, each still at most 3 pages on job boards and 3 on the company site.
-2. `web_search` (ADR-0011 §2) is used at most once per employer, topic `salaries`, only when no matched vacancy of that company states its own salary (#28 spec).
-3. ADR-0011 §4's click allowlist gains two entries: **company-page tabs now include Interviews**, alongside About, Jobs, Reviews and Salaries; and **a company's own result in a LinkedIn or Glassdoor company-name search** becomes a clickable target (the same kind of check as a job card: the ref must be in the latest snapshot, and the denied-words check still applies). If a company's Glassdoor page has no Interviews tab, or it is walled, the dossier's interview content for that company is missing (intent #28, decision 3), not an error; if no company-search result matches the name closely enough, that source is missing too.
-4. Everything else in ADR-0011 §4, §5 and NFR-B4 stands: the other tabs, the page-load sub-limits, the daily 150/board limit, pace, and the rest of ADR-0011.
-5. #28's spec recalculates NFR-C5 under this limit and records the figures; a run whose actual cost departs from the estimate by more than 2× is investigated, as NFR-C5 already says.
+1. `web_search(company, topic)` (ADR-0011 §2) is replaced for the dossier by a query built only from the company name, the vacancy's job title and the vacancy's country (never profile or resume data, NFR-P5): first "company + job title + country" (role-specific salary and whatever else surfaces); if that gives no usable salary, a second "company + country" search for a company-level approximation. There is no `topic` parameter any more.
+2. At most **2 searches per company**, a constant in code, inside **one** `employer-search` call per company (not two separate calls): the instructions state the two-tier order and tell the model to search at most twice; `request_limit` and the token ceiling are set generously as a backstop. The provider gives no way to enforce the count server-side (Context, above).
+3. A search result not clearly about the vacancy's own company (a same-named but different firm) is treated as missing, not used (intent #28, decision 9).
+4. Nothing in ADR-0011 §3–§7 (URL provenance, click policy, stop triggers, reader/writer separation) applies to the dossier: it does no browsing. ADR-0011 §10's Glassdoor validation item is not a precondition of #28.
+5. #28's spec shows the resulting cost, worst case and typical case, against the owner's $0.25/run figure, and flags the difference rather than resolving it (intent #28, decision 10); NFR-C5 is updated to the new range.
 
 ## Consequences
 
-- Positive: every vacancy that passes the hard filters gets a dossier attempt, which is what UC-07 step 4 and the dossier's purpose require.
-- Positive: the one-call, salary-only use of `web_search` keeps the common-case cost close to the owner's $0.25/run target without a second LLM call per employer.
-- Negative: the worst case (~$0.30/run) is above the $0.25/run target by $0.05; accepted, since it is still a small fraction of the $10/month cap and the budget guard is the hard backstop.
-- Negative: reviews and news from web search are not used for employers whose salary is already known from the vacancy itself, which is narrower than vision §7 step 4's "web search (news, salary and review sites)" for every employer; a follow-up can widen this once real-run costs are known (#38 territory).
-- Follow-ups: #28 implements the limit, the `web_search` rule and the updated NFR-C5 estimate.
+- Positive: every vacancy that passes the hard filters gets a dossier attempt, which is what UC-07 step 4 requires.
+- Positive: no new click-policy surface, no A-1 validation dependency, no browsing-side prompt-injection exposure for the dossier (ADR-0011's defences already cover #27; #28 adds none of its own browsing risk).
+- Negative: the search-count cap (at most 2, inside one call) is a code-level instruction, not a guarantee the provider enforces; the budget guard's per-step worst case is set generously to compensate (NFR-C4 remains the hard backstop regardless).
+- Negative: cost at 20 employers is expected to be well above the owner's $0.25/run target (#28's spec shows the figures); accepted for now as a flagged, not a resolved, concern.
+- Follow-ups: #28 implements the limit, the query rule, the search-count cap and the updated NFR-C5 estimate. A-1 browsing for the dossier (the earlier draft's design) is not pursued now; #38 can revisit it if web search proves insufficient.
