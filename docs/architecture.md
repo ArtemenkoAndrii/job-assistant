@@ -251,7 +251,6 @@ The steps, in order, are in [docs/runbooks/bootstrap.md](runbooks/bootstrap.md).
 | Item | Where |
 |---|---|
 | A-1 validation: one long session without blank pages, LinkedIn filters with allowed clicks only, Glassdoor dialog, stop patterns | ADR-0011 §10, before #27 |
-| The Personal-mode refresh token still works 7+ days after issue (press "Send test email" after 2026-12-05) | ADR-0010 |
 | Worker CPU and memory sizing (a job execution takes about 30 s to start) | first real runs (ADR-0006) |
 | Log the HTTP status of Gmail and Secret Manager failures; give a secret read failure its own reason | #71 follow-up |
 | Evals with injected vacancy text, runner and CI gate | #25 |
@@ -270,6 +269,7 @@ The skeleton (#69, #70, #71) put every container and external link on the deploy
 | IAM roles | Account IDs need 6–30 characters (`web` became `web-app`); `roles/datastore.indexViewer` does not exist (custom role); a new custom role can take a minute to be usable | Fixed in `infra/platform`; the runbook says to re-apply on propagation errors |
 | OAuth / IAP | Publishing the IAP OAuth app needs a homepage and privacy policy on a verified domain | The app stays in *Testing* with the owner as test user; IAP's browser session is not affected |
 | Gmail sender | Personal mode has its own onboarding page (the usual wizard offers only Internal and External) and creates a new project each time; the Gmail API must be enabled in the project that holds the client; the OAuth Playground needs the app's own credentials | Runbook section for the `email-sender` value |
+| Gmail token lifetime | "Send test email" on 2026-12-05, more than 7 days after the token was issued, was delivered: in Personal mode the refresh token does not expire after 7 days as it does in *Testing* | ADR-0010 confirmed (#68) |
 | Terraform bootstrap | Cloud Shell has no Terraform; `init -backend=false` does not allow plan or apply; Firestore TTL fields take minutes each; outputs recorded at apply time made drift fail | Pinned installer and a local-backend override in the runbook; no volatile outputs |
 | Public CI logs | Plan and `gcloud` output print identifiers | The bootstrap guard masks the project ID, number and state bucket; secrets never pass through Terraform |
 | Measurements | Web cold start 4.0 s, image 58 MB; the queue, lease and Firestore transactions worked on the first real run | NFR-A1 met |
