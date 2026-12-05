@@ -37,7 +37,6 @@ For the developer: an eval of dossier extraction and re-filtering, in the same s
 - NFR-C2, C3 (LLM cost cap, per-step cost recorded); NFR-C5's ~$0.08/run web-search estimate is being recalculated for this change (owner's decision on cost, below).
 - NFR-S6 (page and search-result content is data, never instructions); NFR-P1 (no full page copies beyond what a package shows; reviewer and interviewer names appearing in reviews are never stored); NFR-P3 (dossiers of vacancies not applied to are kept 90 days); NFR-P6 (no personal data in logs or traces).
 - NFR-U1 (360 px) for the dossier on the vacancy page.
-- "One dossier per company per run" is UC-07 step 4, not the vision.
 - Accepted ADRs: ADR-0004 (agent loop in the worker), ADR-0011 (gateway tool/URL/click allowlists, the `web_search` dossier tool, browsing limits — §5 to be amended, stop triggers), [ADR-0014](../../adr/0014-run-problem-notifications.md) (a run-level problem notifies the owner; a second dossier failure in a run is a run-level problem, see Decisions below), ADR-0015 (code-driven navigation is decided for search runs only; whether employer research uses an agent with gateway tools or code-driven navigation is left to this change's spec).
 - Tests never touch real job boards: recorded pages and a fake MCP (NFR-M5).
 - The repo is public: no personal data in fixtures, evals or docs (NFR-P7).
@@ -48,7 +47,7 @@ For the developer: an eval of dossier extraction and re-filtering, in the same s
 2. Re-filter: salary only, and only when the vacancy's own listing states no salary — the vacancy's own salary wins. Rating and reviews are shown in the dossier for the owner to judge; they never drop a vacancy.
 3. Little or no data from a dossier source is not a failure: the vacancy passes with a partial dossier that marks which sources had nothing (UC-07 A4).
 4. A dossier failure (every source errored, or the dossier step itself failed — not a source that answered with no data) is a defect to fix. First failure in a run: keep the vacancy without a dossier, marked as such, and the run continues. A second failure in the same run stops the run and emails the owner (ADR-0014). Whether a vacancy without a dossier is retried in the next run follows #27's retry rules; the spec decides.
-5. Limit: research every employer that passes the hard filters, up to **20 per run**. This supersedes NFR-B4 and ADR-0011 §5 (currently 8); a new ADR amending ADR-0011 §5 is proposed together with the spec.
+5. Limit: research every employer that passes the hard filters, up to **20 per run**. This needs a new ADR amending ADR-0011 §5 and NFR-B4, proposed together with the spec; until it is accepted, the limit stays 8.
 6. Cost: the owner accepts about **$0.25 per run**. With up to 20 employers and the three web-search topics of ADR-0011 §2, web search alone could reach ~$0.60/run; the spec recalculates NFR-C5 with the cost-guard skill and, if it exceeds $0.25, proposes how to fit (e.g. fewer searches per company).
 
 ## Out of scope
