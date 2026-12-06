@@ -27,6 +27,7 @@ flowchart LR
     jf -- "read-only tool calls<br/>(MCP over HTTPS, service token)" --> a1
     a1 -- "pages, as the user" --> boards
     jf -- "prompts, extracted data, resume" --> llm
+    llm -. "web search: dossier facts, never A-1" .-> boards
     jf -- "summary and alerts" --> gmail
     gmail --> user
     user -. "applies manually;<br/>logs in to A-1 manually" .-> boards
@@ -35,9 +36,10 @@ flowchart LR
 | External system | Job Finder uses it for | Trust | ADR |
 |---|---|---|---|
 | Google sign-in via Identity-Aware Proxy | Owner-only access to the web app | Identity verified twice: by IAP, and by the app checking IAP's signed JWT | [0008](adr/0008-user-authentication.md) |
-| A-1 Browser MCP | Reading job boards and company sites with the owner's sessions | Its output is **untrusted** (prompt injection). The token allows code execution in A-1's browser, so only `worker` holds it | [0011](adr/0011-browser-automation-policy.md) |
-| LinkedIn, Glassdoor, company sites | Vacancies and employer signals, read only, only through A-1 | Never contacted directly | [0011](adr/0011-browser-automation-policy.md) |
-| OpenAI | Models for browsing tasks and text steps; web search for the dossier | Receives the resume only in steps that need it; `store=false` | [0004](adr/0004-agent-runtime.md) |
+| A-1 Browser MCP | Reading job boards with the owner's sessions | Its output is **untrusted** (prompt injection). The token allows code execution in A-1's browser, so only `worker` holds it | [0011](adr/0011-browser-automation-policy.md) |
+| LinkedIn, Glassdoor | Vacancies, read only, through A-1 | Never contacted directly | [0011](adr/0011-browser-automation-policy.md) |
+| LinkedIn, Glassdoor, company sites, news, salary and review sites | Employer signals for the dossier, read only, through OpenAI's hosted web search — never through A-1 | Never contacted directly | [0016](adr/0016-employer-research-web-search.md) |
+| OpenAI | Models for browsing tasks and text steps; web search for the dossier | Receives the resume only in steps that need it; `store=false` | [0004](adr/0004-agent-runtime.md), [0016](adr/0016-employer-research-web-search.md) |
 | Gmail API (dedicated sender account) | Summary and alert emails | A token that can only send; no resume content in messages | [0010](adr/0010-email-delivery.md) |
 
 Out of scope:

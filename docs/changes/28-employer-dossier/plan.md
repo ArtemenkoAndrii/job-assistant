@@ -206,4 +206,7 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 
 ## Divergence log
 
-<Filled during implementation: what changed compared to this plan, and why.>
+### PR1
+
+- **Wider than the PR1 table's literal bullets, both correctness fixes, not scope creep:** (1) `docs/adr/README.md`'s ADR-0014 and ADR-0015 rows said "Proposed" even though both ADR files themselves already say Accepted — fixed while already editing that table for ADR-0016's row, rather than leaving a known-wrong row next to a correct new one. (2) `docs/requirements/use-cases.md`'s UC-07 A2 and A4, and the "Other dossier sources" actor row, also described the dossier as reached through A-1/company-page-browsing — the plan's bullet named only "step 4", but A2/A4 are step 4's own alternative flows and the actor row is step 4's own apparatus, so leaving them stale beside a corrected step 4 would have been an immediate internal contradiction.
+- **`docs/architecture.md` §1 (C4 level 1, the external-systems table and diagram) also needed a fix the plan's bullet did not name** (verifier review, before this PR's merge): it still said "A-1 Browser MCP | Reading job boards **and company sites**" and "LinkedIn, Glassdoor, company sites | Vacancies **and employer signals**, read only, **only through A-1**" — a direct contradiction of ADR-0016. Split into two external-system rows (job boards through A-1; dossier sources through OpenAI's hosted web search, never A-1) and added a dashed diagram edge from `llm` to `boards` for the web-search path.
