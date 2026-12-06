@@ -49,13 +49,13 @@ This is close to, but short of, a hard guarantee: the owner's own review of Open
 
 ## Decision
 
-**Option 2.** The employer limit (ADR-0011 §5, NFR-B4) becomes **20**, pending acceptance of this ADR; **8** stays in force until then.
+**Option 2.** The employer limit (ADR-0011 §5, NFR-B4) becomes **20**.
 
 1. `web_search(company, topic)` (ADR-0011 §2) is replaced for the dossier by a query built only from the company name, the vacancy's job title and the vacancy's country (never profile or resume data, NFR-P5): first "company + job title + country" (role-specific salary and whatever else surfaces); if that gives no usable salary, a second "company + country" search for a company-level approximation. There is no `topic` parameter any more.
 2. At most **2 web searches per company, in code and in the provider's own request**: two separate `employer-search` calls at most (the second only if the first gave no usable salary), each with `ModelSettings(extra_body={"max_tool_calls": 1})` — a real Responses API cap on that one request, not an instruction. `openai_include_web_search_sources=True` is set on both, so the pipeline can read back the actual search count and the actual returned URLs regardless of whether the provider honoured the cap (Context, above).
 3. The cost ledger charges `employer-search`'s hosted-tool fee **per actual `web_search` tool-call part found in the response**, counted in code, not assumed to be 1 or 2: this keeps the ledger and the budget guard (NFR-C4) correct even on the known occasions the provider exceeds `max_tool_calls`.
 4. A fact is kept only if its `url` is one of the URLs the triggering search actually returned (`web_search_call.action.sources`, read via `openai_include_web_search_sources`); a URL the model wrote itself but the search never returned is dropped, not trusted.
-5. A search result not clearly about the vacancy's own company (a same-named but different firm) is treated as missing, not used (intent #28, decision 9) — a first, coarse filter in code (the company name must appear in the result), backed by `dossier-synthesis`'s own instruction as the main defence.
+5. A search result not clearly about the vacancy's own company (a same-named but different firm) is treated as missing, not used (intent #28, decision 9) — a first, coarse filter in code (the normalised company key — `company_key`, legal suffixes stripped — must appear in the result's title or snippet, not the raw company name), backed by `dossier-synthesis`'s own instruction as the main defence.
 6. Nothing in ADR-0011 §3–§7 (URL provenance for browsing, click policy, stop triggers, reader/writer separation) applies to the dossier: it does no browsing. ADR-0011 §10's Glassdoor validation item is not a precondition of #28.
 7. #28's spec computes the resulting cost, worst case and typical case; the owner reviewed and accepted the range (intent #28, decision 11). NFR-C5 is updated to it.
 
