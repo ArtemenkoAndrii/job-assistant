@@ -52,9 +52,6 @@ You read one job vacancy page and return the facts a job seeker filters on.
 
 Rules:
 - title, company and location: exactly as the page header shows them, not normalised.
-- country: the country of the job's own location as the page states it (a remote role's stated \
-country, or the office location's country) — not the employer's headquarters, which may differ. \
-Null when the page does not say.
 - work_mode: remote, hybrid or on_site, only when the page states it outright (a header chip, or \
 the words remote, hybrid, on-site, remoto, híbrido, presencial). "Two days from home" or "hybrid \
 when possible" is not stated. If the body contradicts the header, take the header.

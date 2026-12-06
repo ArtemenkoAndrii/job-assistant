@@ -110,7 +110,6 @@ def test_the_comparison_handles_stack_as_sets_and_salary_numerically() -> None:
         "title": record.expected.title,
         "company": record.expected.company,
         "location": record.expected.location,
-        "country": record.expected.country,
         "work_mode": "hybrid",
         "salary": {"min": 60000.0, "max": 75000, "currency": "EUR", "period": "year"},
         "seniority": "senior",

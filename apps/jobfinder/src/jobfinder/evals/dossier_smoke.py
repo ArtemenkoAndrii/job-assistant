@@ -7,16 +7,17 @@ the real cost and timing all work as this plan assumes, before the registry's ge
 low-spend OpenAI project key, against 2-3 real, well-known public companies (no personal data):
 
     OPENAI_API_KEY=... uv run python -m jobfinder.evals.dossier_smoke \\
-        [--title TITLE] [--country COUNTRY] "<Company A>" ["<Company B>" ...]
+        [--title TITLE] [--location LOCATION] "<Company A>" ["<Company B>" ...]
 
-`--title` and `--country` default to "Software Engineer" and "Spain"; a real run uses a matched
-vacancy's own values instead. Prints, per company and per request: how many `web_search` calls
-were actually made, how many source urls the search returned, how many results it reported versus
-how many `verify_sources`/`company_name_guard` dropped and kept, how many facts synthesis produced
-versus how many `verify_dossier` kept, whether a `salary_estimate` survived, plus the elapsed time
-and the real cost. `research_company`'s own optional `trace` parameter supplies all of this: this
-command never re-derives it by calling `employer_search`/`dossier_synthesis` itself. Paste the
-output into the pull request description. The key is never printed.
+`--title` and `--location` default to "Software Engineer" and "Spain"; a real run uses a matched
+vacancy's own title and location text instead. Prints, per company and per request: how many
+`web_search` calls were actually made, how many source urls the search returned, how many results
+it reported versus how many `verify_sources`/`company_name_guard` dropped and kept, how many facts
+synthesis produced versus how many `verify_dossier` kept, whether a `salary_estimate` survived,
+plus the elapsed time and the real cost. `research_company`'s own optional `trace` parameter
+supplies all of this: this command never re-derives it by calling
+`employer_search`/`dossier_synthesis` itself. Paste the output into the pull request description.
+The key is never printed.
 """
 
 import asyncio
@@ -32,23 +33,23 @@ from jobfinder.storage.ledger import InMemoryCostLedger
 
 KEY_VARIABLE = "OPENAI_API_KEY"
 DEFAULT_TITLE = "Software Engineer"
-DEFAULT_COUNTRY = "Spain"
+DEFAULT_LOCATION = "Spain"
 FACETS = ("business", "rating", "pros", "cons", "salary_notes", "interview")
 
 
 def _parse_args(args: list[str]) -> tuple[str, str, list[str]]:
-    title, country = DEFAULT_TITLE, DEFAULT_COUNTRY
+    title, location = DEFAULT_TITLE, DEFAULT_LOCATION
     companies: list[str] = []
     i = 0
     while i < len(args):
         if args[i] == "--title" and i + 1 < len(args):
             title, i = args[i + 1], i + 2
-        elif args[i] == "--country" and i + 1 < len(args):
-            country, i = args[i + 1], i + 2
+        elif args[i] == "--location" and i + 1 < len(args):
+            location, i = args[i + 1], i + 2
         else:
             companies.append(args[i])
             i += 1
-    return title, country, companies
+    return title, location, companies
 
 
 def _spent(before: dict[str, float], after: dict[str, float]) -> float:
@@ -72,14 +73,14 @@ def _request_lines(r: RequestTrace) -> list[str]:
     return lines
 
 
-async def smoke_one(gateway: LlmGateway, company: str, title: str, country: str) -> list[str]:
+async def smoke_one(gateway: LlmGateway, company: str, title: str, location: str) -> list[str]:
     lines = [f"== {company}"]
     started = time.monotonic()
     before = dict(gateway.cost_by_step)
     trace = ResearchTrace()
     try:
         dossier = await research_company(
-            gateway, company, title, country, salary_known=False, trace=trace
+            gateway, company, title, location, salary_known=False, trace=trace
         )
     except (LlmError, BudgetExceeded) as exc:
         for r in trace.requests:
@@ -105,10 +106,10 @@ def _timing_line(started: float, before: dict[str, float], gateway: LlmGateway) 
 
 def main(argv: list[str] | None = None, *, gateway: LlmGateway | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
-    title, country, companies = _parse_args(args)
+    title, location, companies = _parse_args(args)
     if not companies:
         print(
-            "usage: python -m jobfinder.evals.dossier_smoke [--title TITLE] [--country COUNTRY] "
+            "usage: python -m jobfinder.evals.dossier_smoke [--title TITLE] [--location LOCATION] "
             "'<Company A>' ['<Company B>' ...]"
         )
         return 2
@@ -123,7 +124,7 @@ def main(argv: list[str] | None = None, *, gateway: LlmGateway | None = None) ->
     async def everything() -> list[str]:
         lines: list[str] = []
         for company in companies:
-            lines += await smoke_one(gateway, company, title, country)
+            lines += await smoke_one(gateway, company, title, location)
         return lines
 
     for line in asyncio.run(everything()):

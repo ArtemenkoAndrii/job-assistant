@@ -56,17 +56,17 @@ def ok_search(url: str = "https://example.com/a") -> ToolCallResult[EmployerSear
 # -- AC4: employer_search's code-built input -----------------------------------------------
 
 
-def test_ac4_request_1_prompt_has_company_job_title_and_country() -> None:
+def test_ac4_request_1_prompt_has_company_job_title_and_location() -> None:
     prompt = employer_search_prompt("Acme", "Engineer", "Spain", request=1)
-    assert json.loads(prompt) == {"company": "Acme", "job_title": "Engineer", "country": "Spain"}
+    assert json.loads(prompt) == {"company": "Acme", "job_title": "Engineer", "location": "Spain"}
 
 
 def test_ac4_request_2_omits_job_title_even_when_one_is_given() -> None:
     prompt = employer_search_prompt("Acme", "Engineer", "Spain", request=2)
-    assert json.loads(prompt) == {"company": "Acme", "country": "Spain"}
+    assert json.loads(prompt) == {"company": "Acme", "location": "Spain"}
 
 
-def test_ac4_country_is_omitted_when_not_given() -> None:
+def test_ac4_location_is_omitted_when_not_given() -> None:
     prompt = employer_search_prompt("Acme", None, None, request=1)
     assert json.loads(prompt) == {"company": "Acme"}
 
@@ -82,7 +82,7 @@ async def test_ac4_employer_search_gives_the_agent_only_the_web_search_tool() ->
     assert json.loads(scripted.prompts[-1]) == {
         "company": "Acme",
         "job_title": "Engineer",
-        "country": "Spain",
+        "location": "Spain",
     }
 
 
@@ -92,7 +92,7 @@ async def test_ac4_employer_search_request_2_uses_its_own_instructions() -> None
     info = scripted.calls[-1]
     assert info.instructions == EMPLOYER_SEARCH_INSTRUCTIONS[2]
     assert info.instructions != EMPLOYER_SEARCH_INSTRUCTIONS[1]
-    assert json.loads(scripted.prompts[-1]) == {"company": "Acme", "country": "Spain"}
+    assert json.loads(scripted.prompts[-1]) == {"company": "Acme", "location": "Spain"}
 
 
 # -- AC8: dossier_synthesis has no tools and delimits each result --------------------------
@@ -160,7 +160,7 @@ class _Fakes:
         _gateway: LlmGateway,
         _company: str,
         _title: str | None,
-        _country: str | None,
+        _location: str | None,
         *,
         request: int,
     ) -> ToolCallResult[EmployerSearch]:

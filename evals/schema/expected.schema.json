@@ -42,7 +42,7 @@
     "vacancy": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["board", "job_id", "link", "title", "company", "location", "country", "company_page_url", "work_mode", "salary", "stack_required", "stack_nice", "experience_years_min", "seniority", "visa_sponsorship", "required_languages", "channel", "apply_url", "ats_vendor", "description", "company_description", "company_profile"],
+      "required": ["board", "job_id", "link", "title", "company", "location", "company_page_url", "work_mode", "salary", "stack_required", "stack_nice", "experience_years_min", "seniority", "visa_sponsorship", "required_languages", "channel", "apply_url", "ats_vendor", "description", "company_description", "company_profile"],
       "properties": {
         "board": {"enum": ["linkedin", "glassdoor"]},
         "job_id": {"type": "string", "minLength": 1},
@@ -50,7 +50,6 @@
         "title": {"type": "string"},
         "company": {"type": "string"},
         "location": {"$ref": "#/$defs/nullableString"},
-        "country": {"$ref": "#/$defs/nullableString"},
         "company_page_url": {"$ref": "#/$defs/nullableString"},
         "work_mode": {"enum": ["remote", "hybrid", "on_site", null]},
         "salary": {"$ref": "#/$defs/salary"},

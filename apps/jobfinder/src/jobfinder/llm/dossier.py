@@ -33,19 +33,21 @@ from jobfinder.llm.gateway import (
 EMPLOYER_SEARCH_INSTRUCTIONS = {
     1: """\
 You research one employer using only the web search tool. The user message holds JSON with \
-`company`, `job_title` and, when present, `country`. Search for the company, the job title and \
-the country together, for a role-specific view (business, reviews, rating, salary, interview \
-experience). Return every distinct, relevant result the search tool itself returned: for each, \
-its title, its exact url as the search gave it (never a url you typed yourself) and a short \
-snippet. Also return the query you used. Never invent a result, a url or a fact: report only what \
-the search tool actually returned.""",
+`company`, `job_title` and, when present, `location` (the vacancy's own location text, as its \
+page states it, e.g. "Málaga (Remote)" — not a normalised country). Search for the company, the \
+job title and the location together, for a role-specific view (business, reviews, rating, salary, \
+interview experience). Return every distinct, relevant result the search tool itself returned: \
+for each, its title, its exact url as the search gave it (never a url you typed yourself) and a \
+short snippet. Also return the query you used. Never invent a result, a url or a fact: report \
+only what the search tool actually returned.""",
     2: """\
 You research one employer using only the web search tool. The user message holds JSON with \
-`company` and, when present, `country`. Search for the company and the country together (no job \
-title this time), for a company-level view, especially of typical pay. Return every distinct, \
-relevant result the search tool itself returned: for each, its title, its exact url as the search \
-gave it (never a url you typed yourself) and a short snippet. Also return the query you used. \
-Never invent a result, a url or a fact: report only what the search tool actually returned.""",
+`company` and, when present, `location` (the vacancy's own location text, as its page states it). \
+Search for the company and the location together (no job title this time), for a company-level \
+view, especially of typical pay. Return every distinct, relevant result the search tool itself \
+returned: for each, its title, its exact url as the search gave it (never a url you typed \
+yourself) and a short snippet. Also return the query you used. Never invent a result, a url or a \
+fact: report only what the search tool actually returned.""",
 }
 
 DOSSIER_SYNTHESIS_INSTRUCTIONS = """\
@@ -104,14 +106,14 @@ class ResearchTrace:
 
 
 def employer_search_prompt(
-    company: str, title: str | None, country: str | None, *, request: int
+    company: str, title: str | None, location: str | None, *, request: int
 ) -> str:
-    """Code-built, from only the company, job title and country (NFR-P5); request 2 omits title."""
+    """Code-built, from only the company, job title and location (NFR-P5); request 2 omits title."""
     data: dict[str, str] = {"company": company}
     if request == 1 and title:
         data["job_title"] = title
-    if country:
-        data["country"] = country
+    if location:
+        data["location"] = location
     return json.dumps(data, ensure_ascii=False)
 
 
@@ -123,9 +125,9 @@ def wrap_result(result: SearchResult) -> str:
 
 
 async def employer_search(
-    gateway: LlmGateway, company: str, title: str | None, country: str | None, *, request: int
+    gateway: LlmGateway, company: str, title: str | None, location: str | None, *, request: int
 ) -> ToolCallResult[EmployerSearch]:
-    prompt = employer_search_prompt(company, title, country, request=request)
+    prompt = employer_search_prompt(company, title, location, request=request)
     return await gateway.run_with_tools(
         EMPLOYER_SEARCH,
         EmployerSearch,
@@ -193,7 +195,7 @@ async def research_company(
     gateway: LlmGateway,
     company: str,
     title: str,
-    country: str | None,
+    location: str | None,
     *,
     salary_known: bool,
     trace: ResearchTrace | None = None,
@@ -204,7 +206,7 @@ async def research_company(
     `trace`, when given, records one `RequestTrace` per request actually made (owner smoke only;
     the pipeline never passes one).
     """
-    search1 = await employer_search(gateway, company, title, country, request=1)
+    search1 = await employer_search(gateway, company, title, location, request=1)
     results1, dropped1, guarded1 = _filtered(search1.output.results, search1.search_urls, company)
     raw1 = await _synthesize(gateway, results1)
     dossier = verify_dossier(raw1, search1.search_urls)
@@ -217,7 +219,7 @@ async def research_company(
         return dossier
 
     try:
-        search2 = await employer_search(gateway, company, None, country, request=2)
+        search2 = await employer_search(gateway, company, None, location, request=2)
         results2, dropped2, guarded2 = _filtered(
             search2.output.results, search2.search_urls, company
         )

@@ -56,7 +56,6 @@ VACANCY_FIELDS = (
     "title",
     "company",
     "location",
-    "country",
     "work_mode",
     "salary",
     "seniority",

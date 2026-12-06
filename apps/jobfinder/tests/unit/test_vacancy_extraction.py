@@ -51,18 +51,6 @@ async def test_the_vacancy_step_returns_the_typed_fields() -> None:
     assert isinstance(fields, VacancyFields) and fields.seniority is not None
 
 
-async def test_ac2_the_vacancy_step_reads_country_the_same_way_as_location() -> None:
-    scripted = ScriptedModel({"title": "Dev", "company": "Acme", "country": "Spain"})
-    fields = await extract_vacancy(gateway_for(scripted), PAGE)
-    assert fields.country == "Spain"
-
-
-async def test_ac2_country_is_none_when_the_page_names_none() -> None:
-    scripted = ScriptedModel({"title": "Dev", "company": "Acme"})
-    fields = await extract_vacancy(gateway_for(scripted), PAGE)
-    assert fields.country is None
-
-
 async def test_the_fit_step_returns_the_typed_verdict() -> None:
     scripted = ScriptedModel({"stack": "fit", "location": "no_fit"})
     verdict = await judge_fit(
