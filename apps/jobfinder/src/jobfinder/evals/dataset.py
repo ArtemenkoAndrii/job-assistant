@@ -83,6 +83,7 @@ class VacancyExpected(_Model):
     title: str
     company: str
     location: str | None
+    country: str | None  # #28 R1: the job's own location's country, not the employer's HQ
     company_page_url: str | None
     work_mode: Literal["remote", "hybrid", "on_site"] | None
     salary: Salary

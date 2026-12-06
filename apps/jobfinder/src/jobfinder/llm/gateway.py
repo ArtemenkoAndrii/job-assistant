@@ -1,20 +1,27 @@
 """LLM gateway: model registry, cost ledger, budget guard, provider settings (ADR-0004 point 3).
 
-Every LLM call goes through `LlmGateway.run`. It refuses a call that could pass the monthly cap,
-bounds the call (requests, tokens, time), records its cost and logs counts only: never the prompt
-or the answer (NFR-P6). Agents get no tools.
+Every LLM call goes through `LlmGateway.run` or `.run_with_tools`. Both refuse a call that could
+pass the monthly cap, bound the call (requests, tokens, time), record its cost and log counts
+only: never the prompt or the answer (NFR-P6). `run` gives the agent no tools; `run_with_tools`
+gives it only the native tools passed in (#28 R3: the provider's own hosted `WebSearch`, never a
+function tool), and also reports how many of the provider's own tool calls were actually made and
+which source URLs they returned (#28 R4, R7, ADR-0016).
 """
 
 import asyncio
 import logging
 import time
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any, cast
 
-from pydantic_ai import Agent, UsageLimits
+from pydantic_ai import Agent, AgentRunResult, UsageLimits, WebSearchTool
+from pydantic_ai.capabilities import NativeTool
+from pydantic_ai.messages import NativeToolReturnPart
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
+from pydantic_ai.native_tools import AbstractNativeTool
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.usage import RunUsage
 
@@ -27,6 +34,8 @@ EXTRACT_PREVIEW = "extract-preview"
 EXTRACT_SEARCH = "extract-search"
 EXTRACT_VACANCY = "extract-vacancy"
 JUDGE_FIT = "judge-fit"
+EMPLOYER_SEARCH = "employer-search"
+DOSSIER_SYNTHESIS = "dossier-synthesis"
 
 
 def utc_now() -> datetime:
@@ -43,20 +52,25 @@ class StepConfig:
     timeout_seconds: float
     input_price: float  # USD per 1M tokens
     output_price: float  # USD per 1M tokens
+    tool_fee_usd: float = 0.0  # a hosted tool's own flat fee, charged per actual call (#28 R7)
+    extra_settings: dict[str, Any] = field(default_factory=dict[str, Any])  # merged into settings
 
     def worst_case(self) -> float:
         """The most one call can cost: every allowed token billed as output."""
         return self.total_tokens_limit * self.output_price / 1_000_000
 
-    def cost(self, input_tokens: int, output_tokens: int) -> float:
-        return (input_tokens * self.input_price + output_tokens * self.output_price) / 1_000_000
+    def cost(self, input_tokens: int, output_tokens: int, tool_calls: int = 0) -> float:
+        tokens = (input_tokens * self.input_price + output_tokens * self.output_price) / 1_000_000
+        return tokens + tool_calls * self.tool_fee_usd
 
     def model_settings(self) -> OpenAIResponsesModelSettings:
         # Responses are not stored by the provider (NFR-P5); reasoning tokens are billed as output.
-        return OpenAIResponsesModelSettings(
-            openai_store=False,
-            openai_reasoning_effort=self.effort,  # pyright: ignore[reportArgumentType]
-        )
+        settings: dict[str, Any] = {
+            "openai_store": False,
+            "openai_reasoning_effort": self.effort,
+            **self.extra_settings,
+        }
+        return cast(OpenAIResponsesModelSettings, settings)
 
 
 # Prices and ceilings: spike #3 (docs/spikes/llm-cost.md) and ADR-0004 point 4.
@@ -97,6 +111,31 @@ REGISTRY: dict[str, StepConfig] = {
         input_price=0.10,
         output_price=0.50,
     ),
+    # Generous on purpose (ADR-0016): search sources count as input tokens and a search often
+    # takes 10-20s; a limit hit is an `LlmError` counting toward #28 R10's two-failure rule.
+    EMPLOYER_SEARCH: StepConfig(
+        model="gpt-6-luna",
+        effort="low",
+        request_limit=3,
+        total_tokens_limit=40_000,
+        timeout_seconds=60.0,
+        input_price=0.10,
+        output_price=0.50,
+        tool_fee_usd=0.01,
+        extra_settings={
+            "extra_body": {"max_tool_calls": 1},
+            "openai_include_web_search_sources": True,
+        },
+    ),
+    DOSSIER_SYNTHESIS: StepConfig(
+        model="gpt-6-luna",
+        effort="low",
+        request_limit=3,
+        total_tokens_limit=6_000,
+        timeout_seconds=25.0,
+        input_price=0.10,
+        output_price=0.50,
+    ),
 }
 
 
@@ -117,6 +156,43 @@ ModelFactory = Callable[[StepConfig], Model]
 
 def build_openai_model(step: StepConfig, api_key: str) -> Model:
     return OpenAIResponsesModel(step.model, provider=OpenAIProvider(api_key=api_key))
+
+
+@dataclass(frozen=True)
+class ToolCallResult[T]:
+    """`run_with_tools`'s answer: the output, plus what the provider's own tool calls did."""
+
+    output: T
+    search_urls: frozenset[str]  # every URL a `web_search` call actually returned (#28 R4)
+    search_calls: int  # how many `web_search` calls were actually made (#28 R7), not assumed
+
+
+def _web_search_returns(result: AgentRunResult[Any]) -> list[NativeToolReturnPart]:
+    """Every `web_search`-kind return part in a run's new messages, independent of the cap asked."""
+    return [
+        part
+        for message in result.new_messages()
+        for part in message.parts
+        if isinstance(part, NativeToolReturnPart) and part.tool_name == WebSearchTool.kind
+    ]
+
+
+def _source_urls(part: NativeToolReturnPart) -> list[str]:
+    """The URLs a `web_search` return part's own `sources` list actually names (#28 R4)."""
+    content: Any = part.content
+    if not isinstance(content, dict):
+        return []
+    sources: Any = cast("dict[str, Any]", content).get("sources")
+    if not isinstance(sources, list):
+        return []
+    urls: list[str] = []
+    for source in cast("list[Any]", sources):
+        if not isinstance(source, dict):
+            continue
+        url: Any = cast("dict[str, Any]", source).get("url")
+        if isinstance(url, str):
+            urls.append(url)
+    return urls
 
 
 class LlmGateway:
@@ -146,24 +222,60 @@ class LlmGateway:
 
     async def run[T](self, step: str, output_type: type[T], instructions: str, prompt: str) -> T:
         config = self._registry[step]
+        result, _ = await self._call_agent(config, step, output_type, instructions, prompt)
+        return result.output
+
+    async def run_with_tools[T](
+        self,
+        step: str,
+        output_type: type[T],
+        instructions: str,
+        prompt: str,
+        tools: Sequence[AbstractNativeTool],
+    ) -> ToolCallResult[T]:
+        config = self._registry[step]
+        result, tool_calls = await self._call_agent(
+            config, step, output_type, instructions, prompt, native_tools=tools
+        )
+        search_urls = {url for part in _web_search_returns(result) for url in _source_urls(part)}
+        return ToolCallResult(result.output, frozenset(search_urls), tool_calls)
+
+    async def _call_agent[T](
+        self,
+        config: StepConfig,
+        step: str,
+        output_type: type[T],
+        instructions: str,
+        prompt: str,
+        *,
+        native_tools: Sequence[AbstractNativeTool] = (),
+    ) -> tuple[AgentRunResult[T], int]:
+        """Budget guard, the agent call, timeout/exception mapping and cost recording, shared by
+        `run` and `run_with_tools`; returns the raw result plus the actual `web_search` call count.
+        """
         month = f"{self._clock():%Y-%m}"
         spent = await asyncio.to_thread(self._ledger.month_total, month)
         if spent + config.worst_case() > self._cap:
             logger.warning("llm budget guard refused step=%s", step)
             raise BudgetExceeded(step)
 
-        # No tools; tracing is off by default and nothing enables it (NFR-P5).
+        agent_kwargs: dict[str, Any] = {}
+        if native_tools:
+            agent_kwargs["capabilities"] = [NativeTool(tool) for tool in native_tools]
+        # No function tools, no tracing (tracing is off by default and nothing enables it, NFR-P5).
         agent = Agent(
             self._model_factory(config),
             output_type=output_type,
             instructions=instructions,
             model_settings=config.model_settings(),
+            **agent_kwargs,
         )
         usage = RunUsage()
         limits = UsageLimits(
             request_limit=config.request_limit, total_tokens_limit=config.total_tokens_limit
         )
         started = time.monotonic()
+        tool_calls = 0
         try:
             async with asyncio.timeout(config.timeout_seconds):
                 result = await agent.run(prompt, usage_limits=limits, usage=usage)
@@ -177,25 +289,35 @@ class LlmGateway:
             )
             logger.warning("llm call failed step=%s error=%s", step, type(exc).__name__)
             raise LlmError(reason) from None
+        else:
+            tool_calls = len(_web_search_returns(result))
         finally:
-            await self._record(config, step, month, usage, time.monotonic() - started)
-        return result.output
+            await self._record(config, step, month, usage, time.monotonic() - started, tool_calls)
+        return result, tool_calls
 
     async def _record(
-        self, config: StepConfig, step: str, month: str, usage: RunUsage, seconds: float
+        self,
+        config: StepConfig,
+        step: str,
+        month: str,
+        usage: RunUsage,
+        seconds: float,
+        tool_calls: int = 0,
     ) -> None:
-        if not (usage.input_tokens or usage.output_tokens):
+        if not (usage.input_tokens or usage.output_tokens or tool_calls):
             return
-        cost = config.cost(usage.input_tokens, usage.output_tokens)
+        cost = config.cost(usage.input_tokens, usage.output_tokens, tool_calls)
         self.cost_by_step[step] = self.cost_by_step.get(step, 0.0) + cost
         await asyncio.to_thread(
             self._ledger.add, month, step, usage.input_tokens, usage.output_tokens, cost
         )
         logger.info(
-            "llm call step=%s input_tokens=%d output_tokens=%d cost_usd=%.6f seconds=%.1f",
+            "llm call step=%s input_tokens=%d output_tokens=%d tool_calls=%d cost_usd=%.6f "
+            "seconds=%.1f",
             step,
             usage.input_tokens,
             usage.output_tokens,
+            tool_calls,
             cost,
             seconds,
         )

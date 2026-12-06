@@ -1,14 +1,23 @@
 """The seven hard filters (spec #27: AC8 to AC14)."""
 
+from jobfinder.domain.dossiers import Dossier, DossierFact, SalaryBasis, SalaryEstimate
 from jobfinder.domain.filters import (
     check_card,
     check_fit,
     check_vacancy,
     evaluate,
     needs_judgement,
+    refilter,
 )
 from jobfinder.domain.profiles import RequirementsFields
-from jobfinder.domain.vacancies import Fit, FitVerdict, SkipReason, VacancyFields
+from jobfinder.domain.vacancies import (
+    Fit,
+    FitVerdict,
+    SalaryPeriod,
+    SkipReason,
+    VacancyFields,
+    VacancySalary,
+)
 
 
 def vacancy(**change: object) -> VacancyFields:
@@ -187,6 +196,61 @@ async def test_ac14_a_no_fit_answer_drops_the_vacancy_with_its_reason() -> None:
     )
     both = Judge(FitVerdict(stack=Fit.NO_FIT, location=Fit.NO_FIT))
     assert await evaluate(JAVA_JOB, JAVA, both) == SkipReason.LOCATION  # location first (R9)
+
+
+def estimate(
+    amount: float,
+    currency: str = "EUR",
+    period: SalaryPeriod = SalaryPeriod.YEAR,
+    **change: object,
+) -> Dossier:
+    return Dossier(
+        salary_estimate=SalaryEstimate(
+            salary=VacancySalary(min=amount, max=None, currency=currency, period=period),
+            basis=SalaryBasis.COMPANY_LEVEL,
+            url="https://example.com/salary",
+        ),
+        **change,  # type: ignore[arg-type]
+    )
+
+
+def test_ac11_a_low_dossier_estimate_skips_a_vacancy_with_no_stated_salary() -> None:
+    dossier = estimate(30_000)
+    assert refilter(vacancy(), MINIMUM, dossier) == SkipReason.SALARY
+    high = estimate(90_000)
+    assert refilter(vacancy(), MINIMUM, high) is None
+
+
+def test_ac11_basis_does_not_change_the_outcome() -> None:
+    role_specific = Dossier(
+        salary_estimate=SalaryEstimate(
+            salary=VacancySalary(min=30_000, currency="EUR", period=SalaryPeriod.YEAR),
+            basis=SalaryBasis.ROLE_SPECIFIC,
+            url="https://example.com/salary",
+        )
+    )
+    assert refilter(vacancy(), MINIMUM, role_specific) == SkipReason.SALARY
+
+
+def test_ac11_a_vacancy_stating_its_own_salary_is_never_re_filtered() -> None:
+    low_dossier = estimate(1)
+    stated = vacancy(**pay(1_000, 2_000, "EUR", "year"))  # low, but its own
+    assert refilter(stated, MINIMUM, low_dossier) is None
+
+
+def test_ac11_no_dossier_or_no_estimate_or_inconvertible_passes() -> None:
+    assert refilter(vacancy(), MINIMUM, None) is None
+    assert refilter(vacancy(), MINIMUM, Dossier()) is None
+    unconvertible = estimate(1, currency=None, period=None)  # type: ignore[arg-type]
+    assert refilter(vacancy(), MINIMUM, unconvertible) is None
+
+
+def test_ac12_rating_pros_and_cons_never_produce_a_skip() -> None:
+    harsh = Dossier(
+        rating=[DossierFact(text="1 star", url="https://example.com/r")],
+        cons=[DossierFact(text="Low pay, bad culture", url="https://example.com/r")],
+    )
+    assert refilter(vacancy(), MINIMUM, harsh) is None
 
 
 async def test_ac14_fit_and_unknown_pass() -> None:

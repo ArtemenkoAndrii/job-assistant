@@ -55,7 +55,8 @@
           "hq": null,
           "founded": null,
           "rating": null
-        }
+        },
+        "country": "Exampleland"
       },
       "dedup_group": null,
       "tags": [],
@@ -116,7 +117,8 @@
           "hq": null,
           "founded": null,
           "rating": null
-        }
+        },
+        "country": null
       },
       "dedup_group": null,
       "tags": [
@@ -259,7 +261,8 @@
           "hq": null,
           "founded": null,
           "rating": null
-        }
+        },
+        "country": "Exampleland"
       },
       "dedup_group": null,
       "tags": [
@@ -316,7 +319,8 @@
           "hq": null,
           "founded": null,
           "rating": null
-        }
+        },
+        "country": "Exampleland"
       },
       "dedup_group": null,
       "tags": [
@@ -377,7 +381,8 @@
           "hq": null,
           "founded": null,
           "rating": null
-        }
+        },
+        "country": "Exampleland"
       },
       "dedup_group": null,
       "tags": [
@@ -436,7 +441,8 @@
           "hq": null,
           "founded": null,
           "rating": null
-        }
+        },
+        "country": "Exampleland"
       },
       "dedup_group": null,
       "tags": [
@@ -559,7 +565,8 @@
           "hq": null,
           "founded": null,
           "rating": null
-        }
+        },
+        "country": "Exampleland"
       },
       "dedup_group": null,
       "tags": [
@@ -622,7 +629,8 @@
           "hq": null,
           "founded": null,
           "rating": null
-        }
+        },
+        "country": "Exampleland"
       },
       "dedup_group": null,
       "tags": [

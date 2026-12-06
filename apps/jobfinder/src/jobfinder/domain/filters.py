@@ -1,18 +1,20 @@
-"""The seven hard filters of a search run (spec #27, R6, R9, R10).
+"""The seven hard filters of a search run (spec #27, R6, R9, R10), plus the re-filter (#28 R8).
 
-Five are plain rules in code, two (stack and location) need the model's judgement. They run in the
-fixed order of `SkipReason`; the first that fails is the reason, and the model is asked only when
-every code filter has passed. A value the vacancy does not state passes its filter, except visa:
-when the profile needs sponsorship, a vacancy that does not say it offers it is dropped (intent
-decisions 3 and 6).
+Five of the seven are plain rules in code, two (stack and location) need the model's judgement.
+They run in the fixed order of `SkipReason`; the first that fails is the reason, and the model is
+asked only when every code filter has passed. A value the vacancy does not state passes its
+filter, except visa: when the profile needs sponsorship, a vacancy that does not say it offers it
+is dropped (intent decisions 3 and 6). `refilter` runs later, once a company's dossier exists: a
+vacancy with no stated salary of its own is skipped if the dossier's own estimate is too low.
 """
 
 from collections.abc import Awaitable, Callable
 
+from jobfinder.domain.dossiers import Dossier
 from jobfinder.domain.keys import company_key
 from jobfinder.domain.profiles import RequirementsFields, YesNo
 from jobfinder.domain.salary import to_eur_per_year, top_eur_per_year
-from jobfinder.domain.vacancies import Fit, FitVerdict, SkipReason, VacancyFields
+from jobfinder.domain.vacancies import Fit, FitVerdict, SkipReason, VacancyFields, VacancySalary
 
 Judge = Callable[[], Awaitable[FitVerdict]]
 
@@ -30,7 +32,7 @@ def check_card(company: str, requirements: RequirementsFields) -> SkipReason | N
     return None
 
 
-def _salary_below_minimum(fields: VacancyFields, requirements: RequirementsFields) -> bool:
+def _below_minimum(salary: VacancySalary, requirements: RequirementsFields) -> bool:
     wanted = requirements.salary
     if wanted.min is None:
         return False
@@ -38,10 +40,14 @@ def _salary_below_minimum(fields: VacancyFields, requirements: RequirementsField
     minimum = to_eur_per_year(
         wanted.min, wanted.currency, wanted.period.value if wanted.period else "year"
     )
-    offered = top_eur_per_year(fields.salary)
+    offered = top_eur_per_year(salary)
     if minimum is None or offered is None:
         return False  # not stated, or not convertible: the vacancy passes
     return offered < minimum
+
+
+def _salary_below_minimum(fields: VacancyFields, requirements: RequirementsFields) -> bool:
+    return _below_minimum(fields.salary, requirements)
 
 
 def check_vacancy(fields: VacancyFields, requirements: RequirementsFields) -> SkipReason | None:
@@ -90,3 +96,20 @@ async def evaluate(
     if reason is not None or not needs_judgement(fields, requirements):
         return reason
     return check_fit(await judge())
+
+
+def refilter(
+    fields: VacancyFields, requirements: RequirementsFields, dossier: Dossier | None
+) -> SkipReason | None:
+    """#28 R8: a vacancy's own stated salary always wins; otherwise the dossier's estimate decides.
+
+    No LLM call: pure code, run once a company's dossier exists. Rating, pros and cons never
+    produce a skip; only `salary_estimate` is read here.
+    """
+    if fields.salary.min is not None or fields.salary.max is not None:
+        return None
+    if dossier is None or dossier.salary_estimate is None:
+        return None
+    if _below_minimum(dossier.salary_estimate.salary, requirements):
+        return SkipReason.SALARY
+    return None

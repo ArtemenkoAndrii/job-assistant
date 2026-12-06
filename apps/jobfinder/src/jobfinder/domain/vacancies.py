@@ -1,4 +1,4 @@
-"""Vacancy data of a search run (spec #27, R4, R8, R11).
+"""Vacancy data of a search run (spec #27, R4, R8, R11; #28 R1 adds `country`).
 
 The value sets are those of `evals/labeling-rules.md` (v4), the same words that `domain/profiles.py`
 uses for work mode and seniority, so a filter compares like with like. A value the page does not
@@ -53,6 +53,7 @@ class VacancyFields(_Model):
     title: Text
     company: Text
     location: Text | None = None
+    country: Text | None = None  # the job's own location, not the employer's headquarters (#28 R1)
     work_mode: WorkMode | None = None
     salary: VacancySalary = Field(default_factory=VacancySalary)
     seniority: Seniority | None = None
