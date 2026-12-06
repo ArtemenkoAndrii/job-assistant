@@ -1,17 +1,22 @@
 """Owner-run smoke check of the dossier against the real provider (plan #28, point 3).
 
-Not a scored eval: proves that `max_tool_calls` (via `extra_body`), the returned source list,
-`normalize_url` matching and the real cost and timing all work as this plan assumes, before the
-registry's generous limits (ADR-0016) are tightened with evidence. Run it by hand, in a terminal
-of your own, with a separate low-spend OpenAI project key, against 2-3 real, well-known public
-companies (no personal data):
+Not a scored eval: calls the real `research_company` (never a re-implementation of it) to prove
+that `max_tool_calls` (via `extra_body`), the returned source list, `normalize_url` matching and
+the real cost and timing all work as this plan assumes, before the registry's generous limits
+(ADR-0016) are tightened with evidence. Run it by hand, in a terminal of your own, with a separate
+low-spend OpenAI project key, against 2-3 real, well-known public companies (no personal data):
 
-    OPENAI_API_KEY=... uv run python -m jobfinder.evals.dossier_smoke "<Company A>" "<Company B>"
+    OPENAI_API_KEY=... uv run python -m jobfinder.evals.dossier_smoke \\
+        [--title TITLE] [--country COUNTRY] "<Company A>" ["<Company B>" ...]
 
-Prints, per company: how many `web_search` calls were actually made, how many results the search
-returned versus how many `verify_sources`/`company_name_guard` kept, which facets ended up
-filled, the elapsed time and the real cost. Paste this output into the PR2a pull request
-description. The key is never printed.
+`--title` and `--country` default to "Software Engineer" and "Spain"; a real run uses a matched
+vacancy's own values instead. Prints, per company and per request: how many `web_search` calls
+were actually made, how many source urls the search returned, how many results it reported versus
+how many `verify_sources`/`company_name_guard` dropped and kept, how many facts synthesis produced
+versus how many `verify_dossier` kept, whether a `salary_estimate` survived, plus the elapsed time
+and the real cost. `research_company`'s own optional `trace` parameter supplies all of this: this
+command never re-derives it by calling `employer_search`/`dossier_synthesis` itself. Paste the
+output into the pull request description. The key is never printed.
 """
 
 import asyncio
@@ -20,74 +25,92 @@ import sys
 import time
 
 from jobfinder.config import Settings
-from jobfinder.domain.dossiers import company_name_guard, verify_sources
 from jobfinder.evals.profile_extraction import EnvSecretReader
-from jobfinder.llm.dossier import dossier_synthesis, employer_search
+from jobfinder.llm.dossier import RequestTrace, ResearchTrace, research_company
 from jobfinder.llm.gateway import BudgetExceeded, LlmError, LlmGateway
 from jobfinder.storage.ledger import InMemoryCostLedger
 
 KEY_VARIABLE = "OPENAI_API_KEY"
-TITLE = "Software Engineer"  # a representative title; a real run uses a matched vacancy's own
+DEFAULT_TITLE = "Software Engineer"
+DEFAULT_COUNTRY = "Spain"
 FACETS = ("business", "rating", "pros", "cons", "salary_notes", "interview")
+
+
+def _parse_args(args: list[str]) -> tuple[str, str, list[str]]:
+    title, country = DEFAULT_TITLE, DEFAULT_COUNTRY
+    companies: list[str] = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--title" and i + 1 < len(args):
+            title, i = args[i + 1], i + 2
+        elif args[i] == "--country" and i + 1 < len(args):
+            country, i = args[i + 1], i + 2
+        else:
+            companies.append(args[i])
+            i += 1
+    return title, country, companies
 
 
 def _spent(before: dict[str, float], after: dict[str, float]) -> float:
     return sum(after.get(step, 0.0) - before.get(step, 0.0) for step in after)
 
 
-async def smoke_one(gateway: LlmGateway, company: str) -> list[str]:
+def _request_lines(r: RequestTrace) -> list[str]:
+    lines = [
+        f"   request {r.request}: {r.search_calls} web_search call(s), {r.source_urls} source "
+        f"url(s), {r.results_reported} result(s) reported, {r.dropped_unverified} dropped "
+        f"(unverified url), {r.dropped_name_guard} dropped (name guard), {r.results_kept} kept"
+    ]
+    if r.synthesis_skipped:
+        lines.append("      synthesis skipped: nothing left to synthesize from")
+    else:
+        lines.append(
+            f"      facts: {r.facts_before_verify} produced, {r.facts_after_verify} kept after "
+            f"verify_dossier; salary_estimate: {r.salary_before_verify} before, "
+            f"{r.salary_after_verify} after"
+        )
+    return lines
+
+
+async def smoke_one(gateway: LlmGateway, company: str, title: str, country: str) -> list[str]:
     lines = [f"== {company}"]
     started = time.monotonic()
     before = dict(gateway.cost_by_step)
+    trace = ResearchTrace()
     try:
-        search1 = await employer_search(gateway, company, TITLE, None, request=1)
+        dossier = await research_company(
+            gateway, company, title, country, salary_known=False, trace=trace
+        )
     except (LlmError, BudgetExceeded) as exc:
-        lines.append(f"   request 1 failed: {exc}")
+        for r in trace.requests:
+            lines += _request_lines(r)
+        lines.append(f"   failed: {exc}")
+        lines.append(_timing_line(started, before, gateway))
         return lines
-    kept1 = company_name_guard(verify_sources(search1.output.results, search1.search_urls), company)
-    lines.append(
-        f"   request 1: {search1.search_calls} web_search call(s), "
-        f"{len(search1.output.results)} result(s) returned, {len(kept1)} kept"
-    )
-    try:
-        dossier = await dossier_synthesis(gateway, kept1)
-    except LlmError as exc:
-        lines.append(f"   synthesis 1 failed: {exc.reason}")
-        return lines
+    for r in trace.requests:
+        lines += _request_lines(r)
     filled = [facet for facet in FACETS if getattr(dossier, facet)]
-    has_salary = dossier.salary_estimate is not None
-    lines.append(f"   facets filled: {filled or 'none'}; salary_estimate: {has_salary}")
-
-    if dossier.salary_estimate is None:
-        try:
-            search2 = await employer_search(gateway, company, None, None, request=2)
-            kept2 = company_name_guard(
-                verify_sources(search2.output.results, search2.search_urls), company
-            )
-            lines.append(
-                f"   request 2: {search2.search_calls} web_search call(s), "
-                f"{len(search2.output.results)} result(s) returned, {len(kept2)} kept"
-            )
-            dossier2 = await dossier_synthesis(gateway, kept1 + kept2)
-            filled2 = [facet for facet in FACETS if getattr(dossier2, facet)]
-            lines.append(
-                f"   after request 2, facets filled: {filled2 or 'none'}; "
-                f"salary_estimate: {dossier2.salary_estimate is not None}"
-            )
-        except (LlmError, BudgetExceeded) as exc:
-            lines.append(f"   request 2 / synthesis 2 failed: {exc}")
-
     lines.append(
-        f"   elapsed: {time.monotonic() - started:.1f}s; "
-        f"cost: ${_spent(before, gateway.cost_by_step):.4f}"
+        f"   final facets filled: {filled or 'none'}; "
+        f"salary_estimate: {dossier.salary_estimate is not None}"
     )
+    lines.append(_timing_line(started, before, gateway))
     return lines
+
+
+def _timing_line(started: float, before: dict[str, float], gateway: LlmGateway) -> str:
+    elapsed = time.monotonic() - started
+    return f"   elapsed: {elapsed:.1f}s; cost: ${_spent(before, gateway.cost_by_step):.4f}"
 
 
 def main(argv: list[str] | None = None, *, gateway: LlmGateway | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
-    if not args:
-        print("usage: python -m jobfinder.evals.dossier_smoke '<Company A>' ['<Company B>' ...]")
+    title, country, companies = _parse_args(args)
+    if not companies:
+        print(
+            "usage: python -m jobfinder.evals.dossier_smoke [--title TITLE] [--country COUNTRY] "
+            "'<Company A>' ['<Company B>' ...]"
+        )
         return 2
     if gateway is None:
         if not os.environ.get(KEY_VARIABLE):
@@ -99,8 +122,8 @@ def main(argv: list[str] | None = None, *, gateway: LlmGateway | None = None) ->
 
     async def everything() -> list[str]:
         lines: list[str] = []
-        for company in args:
-            lines += await smoke_one(gateway, company)
+        for company in companies:
+            lines += await smoke_one(gateway, company, title, country)
         return lines
 
     for line in asyncio.run(everything()):

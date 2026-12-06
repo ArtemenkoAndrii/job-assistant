@@ -18,6 +18,7 @@ from jobfinder.domain.vacancies import VacancySalary
 from jobfinder.llm.dossier import (
     DOSSIER_SYNTHESIS_INSTRUCTIONS,
     EMPLOYER_SEARCH_INSTRUCTIONS,
+    ResearchTrace,
     dossier_synthesis,
     employer_search,
     employer_search_prompt,
@@ -46,7 +47,10 @@ def search_result(url: str = "https://example.com/a") -> SearchResult:
 
 
 def ok_search(url: str = "https://example.com/a") -> ToolCallResult[EmployerSearch]:
-    return ToolCallResult(EmployerSearch(query="q", results=[]), frozenset({url}), 1)
+    """A search whose one result passes the real `verify_sources`/`company_name_guard`, so
+    `research_company`'s own empty-results skip never fires in these monkeypatched tests."""
+    found = SearchResult(title="Acme reviews", url=url, snippet="s")
+    return ToolCallResult(EmployerSearch(query="q", results=[found]), frozenset({url}), 1)
 
 
 # -- AC4: employer_search's code-built input -----------------------------------------------
@@ -261,3 +265,50 @@ async def test_r10_a_budget_exceeded_during_request_2_is_not_swallowed(fakes: _F
     fakes.search_fails[2] = BudgetExceeded("employer-search")
     with pytest.raises(BudgetExceeded):
         await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=False)
+
+
+# -- dossier_synthesis is skipped (no model call) when R4/R5 keep nothing -------------------
+
+
+async def test_research_company_skips_dossier_synthesis_when_nothing_is_kept() -> None:
+    """The search's one result fails R4 (its url is not among the reported source urls, since
+    this fake model reports none); with nothing to synthesize from, `dossier_synthesis` must
+    never be called — asserted here by the model only ever being asked once, for the search."""
+    unrelated = SearchResult(title="Unrelated", url="https://example.com/a", snippet="n/a")
+    scripted = ScriptedModel(EmployerSearch(query="q", results=[unrelated]))
+    gateway = LlmGateway(
+        InMemoryCostLedger(), InMemorySecretReader(), 10.0, model_factory=lambda _c: scripted.model
+    )
+    result = await research_company(gateway, "Acme", "Engineer", None, salary_known=True)
+    assert result == Dossier()
+    assert len(scripted.calls) == 1
+
+
+# -- the owner-smoke trace, only ever read by evals.dossier_smoke ---------------------------
+
+
+async def test_research_company_records_one_trace_entry_per_request(fakes: _Fakes) -> None:
+    dossier1 = Dossier(business=[fact()])
+    dossier2 = Dossier(business=[fact(text="y"), fact(text="z")])
+    fakes.synth_answers = [dossier1, dossier2]
+    trace = ResearchTrace()
+    await research_company(
+        dummy_gateway(), "Acme", "Engineer", None, salary_known=False, trace=trace
+    )
+    assert [r.request for r in trace.requests] == [1, 2]
+    first, second = trace.requests
+    assert (first.search_calls, first.results_kept, first.synthesis_skipped) == (1, 1, False)
+    assert (first.facts_before_verify, first.facts_after_verify) == (1, 1)
+    assert second.facts_before_verify == 2
+
+
+async def test_research_company_trace_marks_synthesis_skipped_when_nothing_is_kept() -> None:
+    unrelated = SearchResult(title="Unrelated", url="https://example.com/a", snippet="n/a")
+    scripted = ScriptedModel(EmployerSearch(query="q", results=[unrelated]))
+    gateway = LlmGateway(
+        InMemoryCostLedger(), InMemorySecretReader(), 10.0, model_factory=lambda _c: scripted.model
+    )
+    trace = ResearchTrace()
+    await research_company(gateway, "Acme", "Engineer", None, salary_known=True, trace=trace)
+    assert trace.requests[0].synthesis_skipped is True
+    assert trace.requests[0].results_kept == 0

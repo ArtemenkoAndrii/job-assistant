@@ -96,10 +96,11 @@ Add `--show-values` to see the values of wrong and missing fields. The command e
 
 ### Owner's smoke check (not an eval)
 
-`jobfinder.evals.dossier_smoke` is a separate, owner-run diagnostic against the real provider, not a scored eval: it proves `max_tool_calls`, the returned source list, `normalize_url` matching and the real cost and timing all work before the registry's limits are relied on. Run it against 2-3 real, well-known public companies (no personal data) and paste its output into the pull request:
+`jobfinder.evals.dossier_smoke` is a separate, owner-run diagnostic against the real provider, not a scored eval: it calls the real `research_company` and prints its trace, proving `max_tool_calls`, the returned source list, `normalize_url` matching and the real cost and timing all work before the registry's limits are relied on. Run it against 2-3 real, well-known public companies (no personal data) and paste its output into the pull request; `--title`/`--country` default to "Software Engineer"/"Spain" but take a real vacancy's own values:
 
 ```
 cd apps/jobfinder
 read -rs -p "Eval key: " EVAL_KEY; echo
-OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.dossier_smoke "<Company A>" "<Company B>"; unset EVAL_KEY
+OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.dossier_smoke \
+  --title "Backend Engineer" --country "Germany" "<Company A>" "<Company B>"; unset EVAL_KEY
 ```

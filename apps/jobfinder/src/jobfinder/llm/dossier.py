@@ -10,6 +10,7 @@ R6's one-or-two synthesis calls, and is the only place an R10 "true failure" can
 
 import json
 import re
+from dataclasses import dataclass, field
 
 from pydantic_ai import WebSearchTool
 
@@ -69,6 +70,37 @@ A result that does not clearly identify the company by name, or that could be ab
 same-named company, must not be used for any fact."""
 
 _RESULT_TAG = re.compile(r"<(/?\s*result\b[^>]*>)", re.IGNORECASE)
+_FACETS = ("business", "rating", "pros", "cons", "salary_notes", "interview")
+
+
+@dataclass(frozen=True)
+class RequestTrace:
+    """Diagnostics for one `employer_search`/`dossier_synthesis` round (plan point 3, owner smoke).
+
+    Never read by `research_company`'s own callers in the pipeline: only `evals.dossier_smoke`
+    asks for one, to print what the registry's limits and the R4/R5 filters actually did, without
+    reimplementing them.
+    """
+
+    request: int
+    search_calls: int
+    source_urls: int
+    results_reported: int
+    dropped_unverified: int
+    dropped_name_guard: int
+    results_kept: int
+    synthesis_skipped: bool
+    facts_before_verify: int
+    facts_after_verify: int
+    salary_before_verify: bool
+    salary_after_verify: bool
+
+
+@dataclass
+class ResearchTrace:
+    """Collects one `RequestTrace` per request `research_company` actually made, in order."""
+
+    requests: list[RequestTrace] = field(default_factory=list[RequestTrace])
 
 
 def employer_search_prompt(
@@ -110,29 +142,92 @@ async def dossier_synthesis(gateway: LlmGateway, results: list[SearchResult]) ->
 
 def _filtered(
     results: list[SearchResult], source_urls: frozenset[str], company: str
-) -> list[SearchResult]:
-    """R4 then R5: an unverified URL is dropped first, then the company-identity guard runs."""
-    return company_name_guard(verify_sources(results, source_urls), company)
+) -> tuple[list[SearchResult], int, int]:
+    """R4 then R5: an unverified URL is dropped first, then the company-identity guard runs.
+
+    Returns what's kept, plus how many were dropped at each of the two steps (owner smoke only).
+    """
+    verified = verify_sources(results, source_urls)
+    guarded = company_name_guard(verified, company)
+    return guarded, len(results) - len(verified), len(verified) - len(guarded)
+
+
+def _fact_count(dossier: Dossier) -> int:
+    return sum(len(getattr(dossier, facet)) for facet in _FACETS)
+
+
+async def _synthesize(gateway: LlmGateway, results: list[SearchResult]) -> Dossier:
+    """R6, with no model call when there is nothing left to synthesize from."""
+    if not results:
+        return Dossier()
+    return await dossier_synthesis(gateway, results)
+
+
+def _trace(
+    request: int,
+    search: ToolCallResult[EmployerSearch],
+    kept: list[SearchResult],
+    dropped_unverified: int,
+    dropped_name_guard: int,
+    synthesis_input: list[SearchResult],
+    raw: Dossier,
+    verified: Dossier,
+) -> RequestTrace:
+    return RequestTrace(
+        request=request,
+        search_calls=search.search_calls,
+        source_urls=len(search.search_urls),
+        results_reported=len(search.output.results),
+        dropped_unverified=dropped_unverified,
+        dropped_name_guard=dropped_name_guard,
+        results_kept=len(kept),
+        synthesis_skipped=not synthesis_input,
+        facts_before_verify=_fact_count(raw),
+        facts_after_verify=_fact_count(verified),
+        salary_before_verify=raw.salary_estimate is not None,
+        salary_after_verify=verified.salary_estimate is not None,
+    )
 
 
 async def research_company(
-    gateway: LlmGateway, company: str, title: str, country: str | None, *, salary_known: bool
+    gateway: LlmGateway,
+    company: str,
+    title: str,
+    country: str | None,
+    *,
+    salary_known: bool,
+    trace: ResearchTrace | None = None,
 ) -> Dossier:
     """The full R3-R6/R10 protocol for one company. Its only possible exception is a true dossier
     failure (R10): request 1's `employer_search` or the first `dossier_synthesis` call erroring.
     A request-2 or second-synthesis failure is swallowed, keeping request 1's dossier as built.
+    `trace`, when given, records one `RequestTrace` per request actually made (owner smoke only;
+    the pipeline never passes one).
     """
     search1 = await employer_search(gateway, company, title, country, request=1)
-    results1 = _filtered(search1.output.results, search1.search_urls, company)
-    dossier = verify_dossier(await dossier_synthesis(gateway, results1), search1.search_urls)
+    results1, dropped1, guarded1 = _filtered(search1.output.results, search1.search_urls, company)
+    raw1 = await _synthesize(gateway, results1)
+    dossier = verify_dossier(raw1, search1.search_urls)
+    if trace is not None:
+        trace.requests.append(
+            _trace(1, search1, results1, dropped1, guarded1, results1, raw1, dossier)
+        )
 
     if dossier.salary_estimate is not None or salary_known:
         return dossier
 
     try:
         search2 = await employer_search(gateway, company, None, country, request=2)
-        results2 = _filtered(search2.output.results, search2.search_urls, company)
-        combined = await dossier_synthesis(gateway, results1 + results2)
+        results2, dropped2, guarded2 = _filtered(
+            search2.output.results, search2.search_urls, company
+        )
+        combined_results = results1 + results2
+        raw2 = await _synthesize(gateway, combined_results)
     except LlmError:
         return dossier
-    return verify_dossier(combined, search1.search_urls | search2.search_urls)
+    combined = verify_dossier(raw2, search1.search_urls | search2.search_urls)
+    if trace is not None:
+        trace.requests.append(
+            _trace(2, search2, results2, dropped2, guarded2, combined_results, raw2, combined)
+        )
+    return combined

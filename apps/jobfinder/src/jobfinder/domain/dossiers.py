@@ -13,7 +13,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from jobfinder.domain.keys import company_key
+from jobfinder.domain.keys import company_key, fold
 from jobfinder.domain.profiles import Text
 from jobfinder.domain.vacancies import Vacancy, VacancySalary
 
@@ -144,23 +144,19 @@ def verify_sources(
     return [result for result in results if normalize_url(result.url) in normalized_sources]
 
 
-def _contains_fold(haystack: str, needle: str) -> bool:
-    return needle in " ".join(haystack.casefold().split())
-
-
 def company_name_guard(results: Iterable[SearchResult], company: str) -> list[SearchResult]:
-    """R5: drops a result whose title and snippet do not contain the company's key (casefolded).
+    """R5: drops a result whose title and snippet do not contain the company's key, folded the
+    same way `company_key` itself is (accents, apostrophes, punctuation; R5a).
 
-    Matches the normalised `company_key` (legal suffixes already stripped), not the raw full
-    company name, so "Acme Software S.L." still matches a result about "Acme".
+    Matches the full normalised `company_key` (legal suffixes already stripped, every other word
+    kept), never just its first word: a result that names only "Acme" is dropped for "Acme
+    Software S.L." (`company_key` "acme software"), one that also says "software" is kept.
     """
     key = company_key(company)
     if not key:
         return list(results)
     return [
-        result
-        for result in results
-        if _contains_fold(result.title, key) or _contains_fold(result.snippet, key)
+        result for result in results if key in fold(result.title) or key in fold(result.snippet)
     ]
 
 

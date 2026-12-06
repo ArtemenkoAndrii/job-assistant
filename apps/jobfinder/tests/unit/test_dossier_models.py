@@ -123,11 +123,22 @@ def test_ac7_company_name_guard_drops_results_not_about_the_company() -> None:
     assert [r.title for r in kept] == ["Acme reviews"]
 
 
-def test_ac7_company_name_guard_matches_the_normalised_key_not_the_raw_name() -> None:
-    """point 4: "Acme Software S.L." still keeps a result that identifies the company as Acme."""
-    results = [result(title="Acme reviews", snippet="Employees at Acme Software say pay is fair")]
-    kept = company_name_guard(results, "Acme Software S.L.")
-    assert len(kept) == 1
+def test_ac7_company_name_guard_matches_the_full_key_not_just_its_first_word() -> None:
+    """ "Acme Software S.L." folds to the key "acme software"; a result must say both words."""
+    only_acme = result(title="Acme reviews", snippet="Working at Acme, a great place")
+    acme_software = result(title="Careers", snippet="Employees at Acme Software say pay is fair")
+    kept = company_name_guard([only_acme, acme_software], "Acme Software S.L.")
+    assert [r.title for r in kept] == ["Careers"]
+
+
+def test_ac7_company_name_guard_folds_accents_before_matching() -> None:
+    results = [result(title="Telefónica careers in Spain", snippet="n/a")]
+    assert company_name_guard(results, "Telefónica") == results
+
+
+def test_ac7_company_name_guard_folds_apostrophes_before_matching() -> None:
+    results = [result(title="McDonald's employee reviews", snippet="n/a")]
+    assert company_name_guard(results, "McDonald's") == results
 
 
 def test_ac6_verify_dossier_drops_facts_and_clears_the_estimate_outside_the_verified_sources() -> (

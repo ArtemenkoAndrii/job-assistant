@@ -56,8 +56,9 @@ class StepConfig:
     extra_settings: dict[str, Any] = field(default_factory=dict[str, Any])  # merged into settings
 
     def worst_case(self) -> float:
-        """The most one call can cost: every allowed token billed as output."""
-        return self.total_tokens_limit * self.output_price / 1_000_000
+        """The most one call can cost: every allowed token billed as output, plus one tool fee
+        (#28 R7: `max_tool_calls` caps a native tool's own calls at one per request)."""
+        return self.total_tokens_limit * self.output_price / 1_000_000 + self.tool_fee_usd
 
     def cost(self, input_tokens: int, output_tokens: int, tool_calls: int = 0) -> float:
         tokens = (input_tokens * self.input_price + output_tokens * self.output_price) / 1_000_000
@@ -280,8 +281,13 @@ class LlmGateway:
             async with asyncio.timeout(config.timeout_seconds):
                 result = await agent.run(prompt, usage_limits=limits, usage=usage)
         except TimeoutError:
+            # A native tool's own call may already have reached the provider (#28 R7); charge its
+            # fee once, the most `max_tool_calls` could have let happen, even though the overall
+            # call then failed and `result` was never produced to count real tool-call parts from.
+            tool_calls = 1 if native_tools else 0
             raise LlmError("timeout") from None
         except Exception as exc:  # a library error message may carry prompt or answer text
+            tool_calls = 1 if native_tools else 0
             reason = (
                 "invalid_output"
                 if type(exc).__name__ == "UnexpectedModelBehavior"

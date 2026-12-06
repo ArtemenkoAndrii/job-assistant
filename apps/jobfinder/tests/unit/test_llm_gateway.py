@@ -264,6 +264,58 @@ async def test_run_with_tools_times_out_like_run() -> None:
     assert info.value.reason == "timeout"
 
 
+async def test_run_with_tools_charges_one_tool_fee_when_the_call_times_out() -> None:
+    """#28 R7: the provider's own search may already have run before the overall call timed
+    out; `max_tool_calls` caps it at one, so one fee is charged even without a `result`."""
+    model = web_search_model({"name": "Alex"}, 1, delay=1.0)
+    registry = {EMPLOYER_SEARCH: replace(REGISTRY[EMPLOYER_SEARCH], timeout_seconds=0.05)}
+    ledger = InMemoryCostLedger()
+    gateway = LlmGateway(
+        ledger,
+        InMemorySecretReader(),
+        10.0,
+        clock=lambda: NOW,
+        model_factory=lambda _s: model,
+        registry=registry,
+    )
+    with pytest.raises(LlmError):
+        await gateway.run_with_tools(EMPLOYER_SEARCH, Answer, "inst", "prompt", [WebSearchTool()])
+    assert ledger.entries[0]["cost"] == pytest.approx(REGISTRY[EMPLOYER_SEARCH].tool_fee_usd)
+
+
+async def test_run_with_tools_charges_one_tool_fee_when_the_model_call_fails() -> None:
+    scripted = ScriptedModel(fail=RuntimeError("boom"))
+    ledger = InMemoryCostLedger()
+    gateway = LlmGateway(
+        ledger,
+        InMemorySecretReader(),
+        10.0,
+        clock=lambda: NOW,
+        model_factory=lambda _s: scripted.model,
+    )
+    with pytest.raises(LlmError):
+        await gateway.run_with_tools(EMPLOYER_SEARCH, Answer, "inst", "prompt", [WebSearchTool()])
+    assert ledger.entries[0]["cost"] == pytest.approx(REGISTRY[EMPLOYER_SEARCH].tool_fee_usd)
+
+
+async def test_run_does_not_charge_a_tool_fee_when_a_toolless_call_fails() -> None:
+    """`run()` never passes native tools, so a failure there never charges a phantom fee."""
+    scripted = ScriptedModel(fail=RuntimeError("boom"))
+    gateway, ledger = make_gateway(scripted)
+    with pytest.raises(LlmError):
+        await call(gateway)
+    assert ledger.entries == []
+
+
+def test_worst_case_adds_the_tool_fee_for_a_step_that_has_one() -> None:
+    config = REGISTRY[EMPLOYER_SEARCH]
+    tokens_only = config.total_tokens_limit * config.output_price / 1_000_000
+    assert config.worst_case() == pytest.approx(tokens_only + config.tool_fee_usd)
+    assert CONFIG.worst_case() == pytest.approx(
+        CONFIG.total_tokens_limit * CONFIG.output_price / 1_000_000
+    )  # EXTRACT_PREVIEW has no tool fee: unchanged
+
+
 async def test_run_with_tools_passes_the_native_tool_as_a_capability(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
