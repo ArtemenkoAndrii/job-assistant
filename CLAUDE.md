@@ -57,6 +57,7 @@ CI runs all four on every PR, then builds the container image and smoke-tests it
 - ADR-0013 Origin check against the request's own host (supersedes the Origin rule in ADR-0008 §5)
 - ADR-0014 Every run-level problem notifies the owner (extends the notification bullet in ADR-0011 §6)
 - ADR-0015 Code-driven navigation in search runs (supersedes ADR-0004 Option C and point 2 for search runs only)
+- ADR-0016 Employer research limit, and the dossier's web-search shape (employer limit 20, web-search-only for the dossier, the query rule; supersedes ADR-0011 §2 and §5 in part only)
 
 A spec must not contradict an accepted ADR; if it has to, stop and propose a new ADR.
 

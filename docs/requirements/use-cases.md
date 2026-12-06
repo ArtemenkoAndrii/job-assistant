@@ -16,7 +16,7 @@
 | **Job Finder** | System | Runs the pipeline: search, filter, research, tailor, review, prepare packages, notify |
 | **Browser (A-1)** | External system | Remote browser with the user's LinkedIn and Glassdoor sessions, behind Cloudflare Access |
 | **Job boards** | External system | LinkedIn and Glassdoor, reached only through A-1, read only |
-| **Other dossier sources** | External system | Company websites (through A-1) and web search (news, salary and review sites); more can be added later |
+| **Other dossier sources** | External system | Reached only through the LLM provider's hosted web search (never through A-1): LinkedIn, Glassdoor, company websites, news, salary and review sites, whatever the search surfaces; more can be added later |
 | **LLM provider** | External system | OpenAI models for agents |
 | **Email service** | External system | Delivers summary and alert emails |
 
@@ -128,7 +128,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
      - drop vacancies already processed for this profile in earlier runs;
      - merge the same vacancy found on both sources.
   3. **Hard-filter**: salary, location, work type, stack, excluded companies. Rejected vacancies are kept with the reason (*skipped by filter*).
-  4. **Research** each remaining employer: one dossier per company per run, built from the **dossier sources**: LinkedIn, Glassdoor, the company's own website (through A-1) and web search (news, salary and review sites, through the LLM provider's search tool); more can be added later. Every fact keeps a link to its source.
+  4. **Research** each remaining employer, up to the employer limit (NFR-B4): one dossier per company per run, built entirely through the LLM provider's hosted web search — at most two search requests per company ([ADR-0016](../adr/0016-employer-research-web-search.md)). LinkedIn, Glassdoor, the company's own website, news, salary and review sites are reached only as search results, never browsed directly. Every fact keeps a link to the search result it came from.
   5. **Re-filter** with the dossier.
   6. **Tailor** the resume for each remaining vacancy under the rules of vision §9: reorder, emphasise and rephrase the base resume; never invent experience. A skill missing from the base resume may be added **only if** it is critical for the vacancy (required or strongly preferred) **and** the user can learn it at an overview level **within two weeks**; it goes only into the skills section, is highlighted and comes with a "what to learn" note.
   7. **Review** each tailored resume; on "rework" tailor again (max 2 rounds), then keep the best version with the reviewer's issues attached.
@@ -136,9 +136,9 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   9. Record run statistics and cost; send the summary (UC-09).
 - **Alternative flows:**
   - A1. Nothing found or everything filtered out → the run completes with zero packages; the summary says so.
-  - A2. A single vacancy or employer page fails (page did not load, unknown layout) → that vacancy is marked *failed* with the reason; the run continues.
+  - A2. A single vacancy page fails (page did not load, unknown layout) → that vacancy is marked *failed* with the reason; the run continues.
   - A3. Session expired, CAPTCHA, Cloudflare challenge or restriction notice on a job board → that board is skipped for the rest of the run (UC-08); the run is **blocked** only if every board is blocked or A-1 is unreachable ([ADR-0011](../adr/0011-browser-automation-policy.md) §6).
-  - A4. One source blocked or unavailable (e.g. Glassdoor challenge) → continue with the other sources; the dossier marks what is missing.
+  - A4. The web search or synthesis call for one employer's dossier fails → that company's vacancies stay *matched* with no dossier (first such failure in a run; the run continues); a second such failure in the same run stops it, reason `dossier_failed` ([ADR-0014](../adr/0014-run-problem-notifications.md), [ADR-0016](../adr/0016-employer-research-web-search.md)).
   - A5. LLM cost cap reached → stop before the next LLM step; run status *stopped: budget*; the user gets an email ([ADR-0014](../adr/0014-run-problem-notifications.md)).
   - A6. Kill switch turned on during the run → stop after the current step; status *stopped*.
   - A7. Unexpected error that ends the run (a crash, a bug) → status *failed* with a reason code; what was stored stays; the user gets an email ([ADR-0014](../adr/0014-run-problem-notifications.md)). A single vacancy that fails is A2 and sends no email.

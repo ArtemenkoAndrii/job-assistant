@@ -17,5 +17,6 @@ How we record decisions: [ADR-0001](0001-record-architecture-decisions.md). New 
 | [0011](0011-browser-automation-policy.md) | Browser automation policy | Accepted | 2026-11-25 |
 | [0012](0012-deployer-cloud-run-iam.md) | Deployer's Cloud Run IAM-policy right at project level | Accepted | 2026-11-27 |
 | [0013](0013-origin-check.md) | Origin check against the request's own host (supersedes ADR-0008 §5 only) | Accepted | 2026-11-27 |
-| [0014](0014-run-problem-notifications.md) | Every run-level problem notifies the owner (extends the notification bullet of ADR-0011 §6) | Proposed | 2026-12-03 |
-| [0015](0015-code-driven-navigation-in-search-runs.md) | Code-driven navigation in search runs (supersedes ADR-0004 Option C and point 2 for search runs only) | Proposed | 2026-12-03 |
+| [0014](0014-run-problem-notifications.md) | Every run-level problem notifies the owner (extends the notification bullet of ADR-0011 §6) | Accepted | 2026-12-03 |
+| [0015](0015-code-driven-navigation-in-search-runs.md) | Code-driven navigation in search runs (supersedes ADR-0004 Option C and point 2 for search runs only) | Accepted | 2026-12-03 |
+| [0016](0016-employer-research-web-search.md) | Employer research limit, and the dossier's web-search shape (supersedes ADR-0011 §2 and §5 in part only) | Accepted | 2026-12-05 |
