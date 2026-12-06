@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Issue** | #28 |
-| **Intent** | [intent.md](intent.md) (Draft, pending the owner's re-acceptance) |
+| **Intent** | [intent.md](intent.md) (Accepted) |
 | **Status** | Accepted |
 | **Date** | 2026-12-05 |
 
