@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v1: consolidates ADR-0004 to ADR-0015 and the learnings from the walking skeleton (#22, §10) |
+| **Status** | v1: consolidates ADR-0004 to ADR-0016 and the learnings from the walking skeleton (#22, §10) |
 | **Date** | 2026-11-28 |
 | **Issues** | #14 (draft), #23 (v1) |
 | **Inputs** | [Vision](vision.md), [use cases](requirements/use-cases.md), [NFR](requirements/nfr.md), [ADRs](adr/README.md); spikes: [browser flows](spikes/browser-flows.md), [LLM cost](spikes/llm-cost.md), [application channels](spikes/application-channels.md) |
@@ -27,6 +27,7 @@ flowchart LR
     jf -- "read-only tool calls<br/>(MCP over HTTPS, service token)" --> a1
     a1 -- "pages, as the user" --> boards
     jf -- "prompts, extracted data, resume" --> llm
+    llm -. "web search: dossier facts, never A-1" .-> boards
     jf -- "summary and alerts" --> gmail
     gmail --> user
     user -. "applies manually;<br/>logs in to A-1 manually" .-> boards
@@ -35,9 +36,10 @@ flowchart LR
 | External system | Job Finder uses it for | Trust | ADR |
 |---|---|---|---|
 | Google sign-in via Identity-Aware Proxy | Owner-only access to the web app | Identity verified twice: by IAP, and by the app checking IAP's signed JWT | [0008](adr/0008-user-authentication.md) |
-| A-1 Browser MCP | Reading job boards and company sites with the owner's sessions | Its output is **untrusted** (prompt injection). The token allows code execution in A-1's browser, so only `worker` holds it | [0011](adr/0011-browser-automation-policy.md) |
-| LinkedIn, Glassdoor, company sites | Vacancies and employer signals, read only, only through A-1 | Never contacted directly | [0011](adr/0011-browser-automation-policy.md) |
-| OpenAI | Models for browsing tasks and text steps; web search for the dossier | Receives the resume only in steps that need it; `store=false` | [0004](adr/0004-agent-runtime.md) |
+| A-1 Browser MCP | Reading job boards with the owner's sessions | Its output is **untrusted** (prompt injection). The token allows code execution in A-1's browser, so only `worker` holds it | [0011](adr/0011-browser-automation-policy.md) |
+| LinkedIn, Glassdoor | Vacancies, read only, through A-1 | Never contacted directly | [0011](adr/0011-browser-automation-policy.md) |
+| LinkedIn, Glassdoor, company sites, news, salary and review sites | Employer signals for the dossier, read only, through OpenAI's hosted web search — never through A-1 | Never contacted directly | [0016](adr/0016-employer-research-web-search.md) |
+| OpenAI | Models for browsing tasks and text steps; web search for the dossier | Receives the resume only in steps that need it; `store=false` | [0004](adr/0004-agent-runtime.md), [0016](adr/0016-employer-research-web-search.md) |
 | Gmail API (dedicated sender account) | Summary and alert emails | A token that can only send; no resume content in messages | [0010](adr/0010-email-delivery.md) |
 
 Out of scope:
@@ -131,9 +133,9 @@ flowchart LR
 | Component | Responsibility | ADR |
 |---|---|---|
 | **pipeline** | UC-07 steps in order; statuses per vacancy; continues past single failures; scopes a block to the board or source where it happened. In search runs navigation is code and the model only reads page text | [0004](adr/0004-agent-runtime.md), [0011](adr/0011-browser-automation-policy.md), [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
-| **agent tasks** | Short Pydantic AI agents with fresh context, typed output and `UsageLimits`. Search runs use single-call reading steps without tools; agent browsing with gateway tools (search 40 tool calls; vacancy or employer 20) is not used there and is reviewed in #38 | [0004](adr/0004-agent-runtime.md), [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
-| **browser / BrowserGateway** | The only path to A-1, over one MCP session. Allowed tools: navigate, snapshot, find, click, back, tabs, wait, plus web search for the dossier; no typing, forms, uploads or JavaScript. Enforces URL provenance, the click allowlist, limits and pace, and stop triggers after every result. Redacts owner identifiers | [0011](adr/0011-browser-automation-policy.md) |
-| **llm / LLM gateway** | Model registry per step (Luna for most steps, Sol for review); cost per step from usage × price table; budget guard against the monthly cap using each task's worst case; `store=false` | [0004](adr/0004-agent-runtime.md) |
+| **agent tasks** | Short Pydantic AI agents with fresh context, typed output and `UsageLimits`. Search runs use single-call reading steps without tools; agent browsing with gateway tools (search 40 tool calls; vacancy 20) is not used there and is reviewed in #38. Employer research (the dossier) is not agent-browsing either: it is the provider's own hosted `WebSearch` tool only, no `BrowserGateway` access, at most two requests per employer, each capped to one search by the provider itself | [0004](adr/0004-agent-runtime.md), [0015](adr/0015-code-driven-navigation-in-search-runs.md), [0016](adr/0016-employer-research-web-search.md) |
+| **browser / BrowserGateway** | The only path to A-1, over one MCP session. Allowed tools: navigate, snapshot, find, click, back, tabs, wait; no typing, forms, uploads or JavaScript. Enforces URL provenance, the click allowlist, limits and pace, and stop triggers after every result. Redacts owner identifiers. The employer dossier never calls this component — it is reached entirely through the LLM gateway's hosted web search | [0011](adr/0011-browser-automation-policy.md), [0016](adr/0016-employer-research-web-search.md) |
+| **llm / LLM gateway** | Model registry per step (Luna for most steps, Sol for review); cost per step from usage × price table, including a flat per-call fee for the provider's hosted `WebSearch` tool, charged per actual tool call made in the response; budget guard against the monthly cap using each task's worst case; `store=false` | [0004](adr/0004-agent-runtime.md), [0016](adr/0016-employer-research-web-search.md) |
 | **notify** | Typed events (RunSummary, RunBlocked, RunStopped, RunFailed, BudgetAlert, RestrictionNotice; every run-level problem notifies, ADR-0014) → `Notifier` → enabled `NotificationChannel`s. MVP: `EmailChannel` (Gmail API, `gmail.send`); later e.g. Telegram | [0010](adr/0010-email-delivery.md), [0014](adr/0014-run-problem-notifications.md) |
 | **storage** | Repository interfaces; Firestore and GCS implementations; in-memory fakes for tests. Nothing else imports a Google client | [0007](adr/0007-data-storage.md) |
 | **run guard** | Checked before each step and browser call: kill switch, LLM budget, daily page loads per board, paused boards | NFR-O3, NFR-B5 |
@@ -164,7 +166,8 @@ sequenceDiagram
     end
     W->>F: vacancies, dedupe vs history and applied registry
     W->>L: hard filter
-    Note over W,A: read vacancy and research employer: same tool loop, web search for the dossier
+    Note over W,A: read vacancy: targeted snapshot, extract, judge fit (code-driven navigation, ADR-0015)
+    W->>L: employer-search (≤2), dossier-synthesis (≤2 per company — no browser call, ADR-0016)
     W->>L: re-filter, tailor (Luna), review (Sol, ≤ 2 rework rounds)
     W->>F: PDF upload, package, run completed (cost per step)
     W->>N: RunSummary / RunBlocked / alerts
@@ -245,6 +248,7 @@ The steps, in order, are in [docs/runbooks/bootstrap.md](runbooks/bootstrap.md).
 | CSRF Origin rule | `Origin == "https://" + Host`, no configured list (supersedes ADR-0008 §5) | [0013](adr/0013-origin-check.md) |
 | Run-level notifications | Every blocked, budget-stopped or failed run emails the owner; a single failed vacancy does not (extends the notification bullet of ADR-0011 §6; login and restriction still always notify) | [0014](adr/0014-run-problem-notifications.md) |
 | Navigation in search runs | Code drives the browser through the gateway; the model only reads page text (supersedes ADR-0004 Option C and point 2 for search runs) | [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
+| Employer research | Web-search-only, no browsing; up to 20 employers per run, ≤ 2 provider-capped search requests each (supersedes ADR-0011 §2 and §5 in part) | [0016](adr/0016-employer-research-web-search.md) |
 
 ## 9. Open items
 

@@ -17,7 +17,7 @@ Each requirement has an ID, a measurable target and a way to verify it. Values t
 | NFR-C2 | LLM cost cap | ≤ **$10/month**, alert at **$5** | Provider budget / usage alert; monthly report |
 | NFR-C3 | LLM cost is recorded per run and per step | 100% of runs | Run record has cost per step; checked in tests |
 | NFR-C4 | Reaching the LLM cap stops runs | The next LLM step does not start; run status *stopped: budget* | Test with a lowered cap |
-| NFR-C5 | Expected LLM cost | ~$0.15–0.25 per run of one profile (spike #3: $0.13 + web search ~$0.08) → **~$1/month** for one profile on the weekly schedule | Monthly cost report vs estimate; investigate if > 2× |
+| NFR-C5 | Expected LLM cost | ~$0.31–0.53 per run of one profile (#27's search and filtering ~$0.05, plus the employer dossier's web search and synthesis at the 20-employer limit, ADR-0016) → **~$1.2–2.1/month** for one profile on the weekly schedule | Monthly cost report vs estimate; investigate if > 2× |
 
 ## 2. Runs and scheduling
 
@@ -36,7 +36,7 @@ Each requirement has an ID, a measurable target and a way to verify it. Values t
 | NFR-B1 | Browser is read only | No form filled or submitted; no account changes | Tool allowlist (no typing into forms, no uploads, no JavaScript from the LLM); review of agent traces |
 | NFR-B2 | Search pages per source per run | ≤ **2** (≈ 50 LinkedIn results; with a weekly run, search covers the past week) | Counter per run; hard stop |
 | NFR-B3 | Vacancies opened per run | ≤ **25** | Counter per run; hard stop |
-| NFR-B4 | Employers researched per run | ≤ **8**, ≤ 3 pages each on job boards and ≤ 3 on the company's own website (ADR-0011) | Counter per run |
+| NFR-B4 | Employers researched per run | ≤ **20**, researched through the LLM provider's hosted web search only (≤ 2 search requests each); no browsing, so a count limit rather than a browsing limit (ADR-0016, supersedes ADR-0011 §5 in part) | Counter per run |
 | NFR-B5 | Page loads per job board per day, all profiles together | ≤ **150** | Daily counter; further runs that day are skipped |
 | NFR-B6 | Pace | **Random pause of 1–5 s** between browser actions, so navigation looks less like a bot; no parallel browsing | Agent trace timestamps |
 | NFR-B7 | Stop conditions | Login page, authwall, CAPTCHA, "Just a moment…", restriction or unusual-activity notice → stop at once, no retries (UC-08) | Tests on recorded pages (#24) |
