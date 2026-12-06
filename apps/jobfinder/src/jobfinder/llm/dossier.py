@@ -30,24 +30,34 @@ from jobfinder.llm.gateway import (
     ToolCallResult,
 )
 
+_SNIPPET_RULE = """\
+Return every distinct, relevant result the search tool itself returned: its title, its exact url \
+as the search gave it (never a url you typed yourself), and a snippet. The snippet is a \
+fact-dense excerpt, up to about 600 characters, taken from the page the search actually read — \
+not a short teaser — keeping every concrete fact useful for: what the company does; its rating \
+(the number, and how many reviews); what people say they like; what people say they dislike; pay \
+(amounts, currency, period, and the role they apply to); and the interview process and its \
+difficulty. Prefer review sites, salary pages, interview-experience pages and the company's own \
+"about" page; never search for, or report, a plain job ad (a listing of duties and requirements), \
+unless it states a pay figure. Also return the query you used. Never invent a result, a url or a \
+fact: report only what the search tool, and the page it read, actually say."""
+
 EMPLOYER_SEARCH_INSTRUCTIONS = {
-    1: """\
+    1: f"""\
 You research one employer using only the web search tool. The user message holds JSON with \
 `company`, `job_title` and, when present, `location` (the vacancy's own location text, as its \
-page states it, e.g. "Málaga (Remote)" — not a normalised country). Search for the company, the \
-job title and the location together, for a role-specific view (business, reviews, rating, salary, \
-interview experience). Return every distinct, relevant result the search tool itself returned: \
-for each, its title, its exact url as the search gave it (never a url you typed yourself) and a \
-short snippet. Also return the query you used. Never invent a result, a url or a fact: report \
-only what the search tool actually returned.""",
-    2: """\
+page states it, e.g. "Málaga (Remote)" — not a normalised country). Search for the employer \
+itself — company + location — not the job posting; use the job title only to focus pay figures \
+on that specific role.
+
+{_SNIPPET_RULE}""",
+    2: f"""\
 You research one employer using only the web search tool. The user message holds JSON with \
 `company` and, when present, `location` (the vacancy's own location text, as its page states it). \
-Search for the company and the location together (no job title this time), for a company-level \
-view, especially of typical pay. Return every distinct, relevant result the search tool itself \
-returned: for each, its title, its exact url as the search gave it (never a url you typed \
-yourself) and a short snippet. Also return the query you used. Never invent a result, a url or a \
-fact: report only what the search tool actually returned.""",
+Search for the employer itself — company + location, no job title this time — for a \
+company-level view, especially of typical pay.
+
+{_SNIPPET_RULE}""",
 }
 
 DOSSIER_SYNTHESIS_INSTRUCTIONS = """\

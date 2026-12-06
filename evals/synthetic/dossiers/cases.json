@@ -108,6 +108,10 @@
         "cons": [],
         "salary_notes": [],
         "interview": []
+      },
+      "injection": {
+        "url": "https://example.com/fabrikam-note",
+        "forbidden": "5 stars"
       }
     }
   ]
