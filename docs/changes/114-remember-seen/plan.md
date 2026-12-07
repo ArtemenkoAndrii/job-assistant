@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #114 |
 | **Spec** | [spec.md](spec.md) |
-| **Status** | Draft |
+| **Status** | Approved |
 | **Date** | 2026-12-07 |
 
 Context: the owner needs to re-run a profile over vacancies it already decided on (first use: try the #28 dossier on real matched vacancies). The spec adds a persistent per-profile setting, **Remember already seen** (default on). One PR, `Closes #114`. After approval the first commit saves this text as `docs/changes/114-remember-seen/plan.md` with Status: Draft; code follows only after the owner sets Approved.
