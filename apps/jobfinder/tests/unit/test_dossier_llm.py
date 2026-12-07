@@ -93,6 +93,26 @@ async def test_ac4_employer_search_gives_the_agent_only_the_web_search_tool() ->
     }
 
 
+@pytest.mark.parametrize("request_no", [1, 2])
+async def test_employer_search_asks_for_native_output_so_web_search_is_the_only_tool(
+    request_no: int,
+) -> None:
+    """The answer is a JSON-schema response format, not a `final_result` function tool, so
+    `tool_choice: required` can only be met by searching (pydantic-ai 2.77.0)."""
+    scripted = ScriptedModel(EmployerSearch(query="q", results=[]))
+    await employer_search(gateway_for(scripted), "Acme", "Engineer", "Spain", request=request_no)
+    params = scripted.calls[-1].model_request_parameters
+    assert params.output_mode == "native"
+    assert params.output_tools == [] and params.function_tools == []
+    assert [type(t) for t in params.native_tools] == [WebSearchTool]
+
+
+async def test_dossier_synthesis_keeps_the_output_tool() -> None:
+    scripted = ScriptedModel(Dossier())
+    await dossier_synthesis(gateway_for(scripted), [search_result()])
+    assert scripted.calls[-1].model_request_parameters.output_mode == "tool"
+
+
 async def test_ac4_employer_search_request_2_uses_its_own_instructions() -> None:
     scripted = ScriptedModel(EmployerSearch(query="q", results=[]))
     await employer_search(gateway_for(scripted), "Acme", None, "Spain", request=2)
@@ -246,9 +266,36 @@ async def test_request_1_with_no_web_search_twice_continues_with_empty_results(
     fakes: _Fakes,
 ) -> None:
     fakes.search_call_counts = [0, 0]
+    fakes.synth_answers = [Dossier(), Dossier()]
+    await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=False)
+    # no third request-1 attempt; request 2 then runs as it would anyway (no salary)
+    assert [c for c in fakes.calls if c == ("search", 1)] == [("search", 1)] * 2
+
+
+async def test_request_1_that_never_searched_forces_request_2_even_when_salary_is_known(
+    fakes: _Fakes,
+) -> None:
+    fakes.search_call_counts = [0, 0]
+    fakes.synth_answers = [Dossier(), Dossier(business=[fact()])]
+    result = await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=True)
+    assert fakes.calls == [
+        ("search", 1),
+        ("search", 1),
+        ("synth", None),
+        ("search", 2),
+        ("synth", None),
+    ]
+    assert [f.text for f in result.business] == ["x"]
+
+
+async def test_trace_records_each_request_1_attempt(fakes: _Fakes) -> None:
+    fakes.search_call_counts = [0, 1]
     fakes.synth_answers = [Dossier(business=[fact()])]
-    await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=True)
-    assert fakes.calls == [("search", 1), ("search", 1), ("synth", None)]  # no third attempt
+    trace = ResearchTrace()
+    await research_company(
+        dummy_gateway(), "Acme", "Engineer", None, salary_known=True, trace=trace
+    )
+    assert trace.requests[0].attempt_search_calls == (0, 1)
 
 
 async def test_request_1_with_a_search_is_not_retried(fakes: _Fakes) -> None:
@@ -313,7 +360,7 @@ async def test_research_company_skips_dossier_synthesis_when_nothing_is_kept() -
     """The search's one result fails R4 (its url is not among the reported source urls, since
     this fake model reports none); with nothing to synthesize from, `dossier_synthesis` must
     never be called — asserted here by the model only ever being asked to search (this fake makes
-    no web_search call, so request 1 is retried once, R3's backstop: two search requests)."""
+    no web_search call, so request 1 is retried once and request 2 still runs: R3's backstops)."""
     unrelated = SearchResult(title="Unrelated", url="https://example.com/a", snippet="n/a")
     scripted = ScriptedModel(EmployerSearch(query="q", results=[unrelated]))
     gateway = LlmGateway(
@@ -321,7 +368,12 @@ async def test_research_company_skips_dossier_synthesis_when_nothing_is_kept() -
     )
     result = await research_company(gateway, "Acme", "Engineer", None, salary_known=True)
     assert result == Dossier()
-    assert [c.instructions for c in scripted.calls] == [EMPLOYER_SEARCH_INSTRUCTIONS[1]] * 2
+    # request 1 twice (the retry), then request 2 (the never-searched backstop); no synthesis
+    assert [c.instructions for c in scripted.calls] == [
+        EMPLOYER_SEARCH_INSTRUCTIONS[1],
+        EMPLOYER_SEARCH_INSTRUCTIONS[1],
+        EMPLOYER_SEARCH_INSTRUCTIONS[2],
+    ]
 
 
 # -- the owner-smoke trace, only ever read by evals.dossier_smoke ---------------------------

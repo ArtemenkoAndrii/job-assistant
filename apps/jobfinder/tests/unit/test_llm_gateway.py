@@ -1,6 +1,7 @@
 """The LLM gateway (spec #26: AC9, AC15, AC16, AC17, AC18; spec #28: AC10)."""
 
 import asyncio
+import json
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -14,7 +15,7 @@ from pydantic_ai.messages import (
     ModelResponse,
     NativeToolCallPart,
     NativeToolReturnPart,
-    ToolCallPart,
+    TextPart,
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.openai import OpenAIResponsesModel
@@ -201,8 +202,8 @@ def web_search_model(
                     },
                 )
             )
-        tool = info.output_tools[0]
-        parts.append(ToolCallPart(tool.name, answer))
+        # `run_with_tools` asks for NativeOutput: the answer is JSON text, not an output tool.
+        parts.append(TextPart(json.dumps(answer)))
         return ModelResponse(parts=parts, usage=RequestUsage(input_tokens=10, output_tokens=5))
 
     return FunctionModel(respond)

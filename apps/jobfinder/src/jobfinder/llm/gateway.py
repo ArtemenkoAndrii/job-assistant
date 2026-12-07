@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from pydantic_ai import Agent, AgentRunResult, UsageLimits, WebSearchTool
+from pydantic_ai import Agent, AgentRunResult, NativeOutput, UsageLimits, WebSearchTool
 from pydantic_ai.capabilities import NativeTool
 from pydantic_ai.messages import NativeToolReturnPart
 from pydantic_ai.models import Model
@@ -235,8 +235,11 @@ class LlmGateway:
         tools: Sequence[AbstractNativeTool],
     ) -> ToolCallResult[T]:
         config = self._registry[step]
+        # NativeOutput (JSON-schema response format) keeps the answer out of a `final_result`
+        # function tool: web_search is then the only tool, so `tool_choice: required` can only be
+        # met by searching (#28, PR #111).
         result, tool_calls = await self._call_agent(
-            config, step, output_type, instructions, prompt, native_tools=tools
+            config, step, NativeOutput(output_type), instructions, prompt, native_tools=tools
         )
         search_urls = {url for part in _web_search_returns(result) for url in _source_urls(part)}
         return ToolCallResult(result.output, frozenset(search_urls), tool_calls)
@@ -245,7 +248,7 @@ class LlmGateway:
         self,
         config: StepConfig,
         step: str,
-        output_type: type[T],
+        output_type: type[T] | NativeOutput[T],
         instructions: str,
         prompt: str,
         *,

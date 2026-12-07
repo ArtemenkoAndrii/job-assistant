@@ -106,6 +106,8 @@ class RequestTrace:
     facts_after_verify: int
     salary_before_verify: bool
     salary_after_verify: bool
+    # web_search calls made by each attempt at this request; request 1 may have two (retry).
+    attempt_search_calls: tuple[int, ...] = ()
 
 
 @dataclass
@@ -184,6 +186,7 @@ def _trace(
     synthesis_input: list[SearchResult],
     raw: Dossier,
     verified: Dossier,
+    attempts: tuple[int, ...] = (),
 ) -> RequestTrace:
     return RequestTrace(
         request=request,
@@ -198,6 +201,7 @@ def _trace(
         facts_after_verify=_fact_count(verified),
         salary_before_verify=raw.salary_estimate is not None,
         salary_after_verify=verified.salary_estimate is not None,
+        attempt_search_calls=attempts or (search.search_calls,),
     )
 
 
@@ -217,19 +221,26 @@ async def research_company(
     the pipeline never passes one).
     """
     search1 = await employer_search(gateway, company, title, location, request=1)
+    attempts = [search1.search_calls]
     if search1.search_calls == 0:
         # `tool_choice: required` should force the search; if the provider still made none, retry
-        # request 1 once, then carry on as today (empty results).
+        # request 1 once.
         search1 = await employer_search(gateway, company, title, location, request=1)
+        attempts.append(search1.search_calls)
+    never_searched = search1.search_calls == 0
     results1, dropped1, guarded1 = _filtered(search1.output.results, search1.search_urls, company)
     raw1 = await _synthesize(gateway, results1)
     dossier = verify_dossier(raw1, search1.search_urls)
     if trace is not None:
         trace.requests.append(
-            _trace(1, search1, results1, dropped1, guarded1, results1, raw1, dossier)
+            _trace(
+                1, search1, results1, dropped1, guarded1, results1, raw1, dossier, tuple(attempts)
+            )
         )
 
-    if dossier.salary_estimate is not None or salary_known:
+    # Backstop: a company whose request 1 never searched gets request 2 even when a salary is
+    # known, so every researched company has at least one real search.
+    if not never_searched and (dossier.salary_estimate is not None or salary_known):
         return dossier
 
     try:
