@@ -25,7 +25,14 @@ from jobfinder.llm.dossier import (
     research_company,
     wrap_result,
 )
-from jobfinder.llm.gateway import BudgetExceeded, LlmError, LlmGateway, ToolCallResult
+from jobfinder.llm.gateway import (
+    EMPLOYER_SEARCH,
+    REGISTRY,
+    BudgetExceeded,
+    LlmError,
+    LlmGateway,
+    ToolCallResult,
+)
 from jobfinder.storage.ledger import InMemoryCostLedger
 from jobfinder.storage.secret_reader import InMemorySecretReader
 from tests.unit.fake_model import ScriptedModel
@@ -153,6 +160,7 @@ class _Fakes:
         self.calls: list[tuple[str, int | None]] = []
         self.search_fails: dict[int, Exception] = {}
         self.synth_answers: list[Dossier | Exception] = []
+        self.search_call_counts: list[int] = []  # per request-1 attempt; default 1 search
         self._synth_n = 0
 
     async def search(
@@ -167,7 +175,10 @@ class _Fakes:
         self.calls.append(("search", request))
         if request in self.search_fails:
             raise self.search_fails[request]
-        return ok_search()
+        found = ok_search()
+        if request == 1 and self.search_call_counts:
+            found = ToolCallResult(found.output, found.search_urls, self.search_call_counts.pop(0))
+        return found
 
     async def synth(self, _gateway: LlmGateway, _results: list[SearchResult]) -> Dossier:
         self.calls.append(("synth", None))
@@ -223,6 +234,34 @@ async def test_ac9_request_2_fires_when_no_estimate_and_salary_not_known(fakes: 
     assert [f.text for f in result.business] == ["y"]
 
 
+async def test_request_1_with_no_web_search_is_retried_once(fakes: _Fakes) -> None:
+    fakes.search_call_counts = [0, 1]
+    fakes.synth_answers = [Dossier(business=[fact()])]
+    result = await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=True)
+    assert fakes.calls == [("search", 1), ("search", 1), ("synth", None)]
+    assert [f.text for f in result.business] == ["x"]
+
+
+async def test_request_1_with_no_web_search_twice_continues_with_empty_results(
+    fakes: _Fakes,
+) -> None:
+    fakes.search_call_counts = [0, 0]
+    fakes.synth_answers = [Dossier(business=[fact()])]
+    await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=True)
+    assert fakes.calls == [("search", 1), ("search", 1), ("synth", None)]  # no third attempt
+
+
+async def test_request_1_with_a_search_is_not_retried(fakes: _Fakes) -> None:
+    fakes.synth_answers = [Dossier(business=[fact()])]
+    await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=True)
+    assert fakes.calls == [("search", 1), ("synth", None)]
+
+
+def test_employer_search_requires_the_tool_and_caps_it_at_one() -> None:
+    extra = REGISTRY[EMPLOYER_SEARCH].extra_settings["extra_body"]
+    assert extra == {"max_tool_calls": 1, "tool_choice": "required"}
+
+
 # -- R10: the failure protocol ---------------------------------------------------------------
 
 
@@ -273,7 +312,8 @@ async def test_r10_a_budget_exceeded_during_request_2_is_not_swallowed(fakes: _F
 async def test_research_company_skips_dossier_synthesis_when_nothing_is_kept() -> None:
     """The search's one result fails R4 (its url is not among the reported source urls, since
     this fake model reports none); with nothing to synthesize from, `dossier_synthesis` must
-    never be called — asserted here by the model only ever being asked once, for the search."""
+    never be called — asserted here by the model only ever being asked to search (this fake makes
+    no web_search call, so request 1 is retried once, R3's backstop: two search requests)."""
     unrelated = SearchResult(title="Unrelated", url="https://example.com/a", snippet="n/a")
     scripted = ScriptedModel(EmployerSearch(query="q", results=[unrelated]))
     gateway = LlmGateway(
@@ -281,7 +321,7 @@ async def test_research_company_skips_dossier_synthesis_when_nothing_is_kept() -
     )
     result = await research_company(gateway, "Acme", "Engineer", None, salary_known=True)
     assert result == Dossier()
-    assert len(scripted.calls) == 1
+    assert [c.instructions for c in scripted.calls] == [EMPLOYER_SEARCH_INSTRUCTIONS[1]] * 2
 
 
 # -- the owner-smoke trace, only ever read by evals.dossier_smoke ---------------------------

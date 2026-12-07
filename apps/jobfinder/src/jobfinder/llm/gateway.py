@@ -124,7 +124,7 @@ REGISTRY: dict[str, StepConfig] = {
         output_price=0.50,
         tool_fee_usd=0.01,
         extra_settings={
-            "extra_body": {"max_tool_calls": 1},
+            "extra_body": {"max_tool_calls": 1, "tool_choice": "required"},
             "openai_include_web_search_sources": True,
         },
     ),

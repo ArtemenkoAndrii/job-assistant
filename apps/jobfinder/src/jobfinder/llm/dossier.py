@@ -217,6 +217,10 @@ async def research_company(
     the pipeline never passes one).
     """
     search1 = await employer_search(gateway, company, title, location, request=1)
+    if search1.search_calls == 0:
+        # `tool_choice: required` should force the search; if the provider still made none, retry
+        # request 1 once, then carry on as today (empty results).
+        search1 = await employer_search(gateway, company, title, location, request=1)
     results1, dropped1, guarded1 = _filtered(search1.output.results, search1.search_urls, company)
     raw1 = await _synthesize(gateway, results1)
     dossier = verify_dossier(raw1, search1.search_urls)
