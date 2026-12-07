@@ -136,10 +136,15 @@ def _is_full(request: Request) -> bool:
 
 
 def _form_page(
-    request: Request, name: str = "", errors: dict[str, str] | None = None, status_code: int = 200
+    request: Request,
+    name: str = "",
+    errors: dict[str, str] | None = None,
+    status_code: int = 200,
+    remember_seen: bool = True,
 ) -> HTMLResponse:
     context = {
         "name": name,
+        "remember_seen": remember_seen,
         "errors": errors or {},
         "max_name": MAX_NAME_LENGTH,
         "max_mb": MAX_BYTES // (1024 * 1024),
@@ -229,11 +234,13 @@ async def create_profile(
     request: Request,
     name: str = Form(""),
     fields: str = Form(""),
+    remember_seen: str = Form(""),
     resume: Annotated[UploadFile | None, File()] = None,
     requirements: Annotated[UploadFile | None, File()] = None,
 ) -> Response:
+    keep = bool(remember_seen)  # an unchecked box is not sent
     if await asyncio.to_thread(_is_full, request):
-        return _form_page(request, name, {"form": LIMIT_TEXT}, status_code=409)
+        return _form_page(request, name, {"form": LIMIT_TEXT}, status_code=409, remember_seen=keep)
 
     errors: dict[str, str] = {}
     try:
@@ -248,21 +255,25 @@ async def create_profile(
     ok, file_errors = await _read_files(resume, requirements)
     errors.update(file_errors)
     if errors:
-        return _form_page(request, name, errors, status_code=400)
+        return _form_page(request, name, errors, status_code=400, remember_seen=keep)
 
     try:
         if len(fields) > MAX_PAYLOAD_CHARS:
             raise ValueError
         payload = Payload.model_validate_json(fields)
     except ValueError, ValidationError:
-        return _form_page(request, name, {"form": PREVIEW_FIRST}, status_code=400)
+        return _form_page(
+            request, name, {"form": PREVIEW_FIRST}, status_code=400, remember_seen=keep
+        )
     if (
         payload.resume_sha256 != ok["resume"].digest
         or payload.requirements_sha256 != ok["requirements"].digest
     ):
-        return _form_page(request, name, {"form": STALE_PREVIEW}, status_code=400)
+        return _form_page(
+            request, name, {"form": STALE_PREVIEW}, status_code=400, remember_seen=keep
+        )
     if not payload.requirements.positions:
-        return _form_page(request, name, {"form": NO_POSITION}, status_code=400)
+        return _form_page(request, name, {"form": NO_POSITION}, status_code=400, remember_seen=keep)
 
     profile_id = uuid.uuid4().hex
     resume_path = f"profiles/{profile_id}/resume{ok['resume'].extension}"
@@ -279,6 +290,7 @@ async def create_profile(
                 id=profile_id,
                 name=clean_name,
                 active=False,
+                remember_seen=keep,
                 created_at=datetime.now(UTC),
                 resume_path=resume_path,
                 requirements_path=requirements_path,
@@ -299,6 +311,7 @@ async def create_profile(
             name,
             {"form": LIMIT_TEXT if limit else SAVE_FAILED},
             status_code=409 if limit else 500,
+            remember_seen=keep,
         )
     log.info("profile saved id=%s", profile_id)
     return RedirectResponse("/profiles", status_code=303)
@@ -356,4 +369,13 @@ def delete_profile(request: Request, profile_id: str) -> Response:
         return _delete_page(request, profile, "The files could not be deleted. Try again.")
     profiles.delete(profile_id)
     log.info("profile deleted id=%s", profile_id)
+    return RedirectResponse("/profiles", status_code=303)
+
+
+@router.post("/profiles/{profile_id}/remember-seen")
+def set_remember_seen(request: Request, profile_id: str, value: str = Form("")) -> Response:
+    if value not in ("on", "off"):
+        return Response("The value must be on or off.", status_code=400)
+    if not request.app.state.profiles.set_remember_seen(profile_id, value == "on"):
+        return Response("Profile not found.", status_code=404)
     return RedirectResponse("/profiles", status_code=303)

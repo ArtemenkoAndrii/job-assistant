@@ -37,6 +37,7 @@
   {% endif %}
   {% if run.reason_text %}<p>{{ run.reason_text }}</p>{% endif %}
   {% if run.action_text %}<p class="notice">{{ run.action_text }}</p>{% endif %}
+  {% if not run.remember_seen %}<p class="notice">Already-seen vacancies were opened again (profile setting)</p>{% endif %}
   {% if run.can_resume %}
   <form method="post" action="/runs/{{ run.id }}/resume">
     <button class="button" type="submit">Resume run</button>

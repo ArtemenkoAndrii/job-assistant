@@ -56,7 +56,9 @@ def run_now(request: Request, profile_id: str) -> Response:
         return Response("Profile not found.", status_code=404)
     if not profile.requirements.positions:
         return Response("The profile has no position to search for.", status_code=400)
-    run, created = request.app.state.runs.create_search_run(profile_id, datetime.now(UTC))
+    run, created = request.app.state.runs.create_search_run(
+        profile_id, datetime.now(UTC), remember_seen=profile.remember_seen
+    )
     if created or run.status == RunStatus.QUEUED:
         _start_worker(request, run)  # a queued run left waiting is started again (R1)
     return RedirectResponse(f"/runs/{run.id}", status_code=303)

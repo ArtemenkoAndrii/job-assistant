@@ -25,7 +25,9 @@ class RunRepository(Protocol):
         """
         ...
 
-    def create_search_run(self, profile_id: str, now: datetime) -> tuple[Run, bool]:
+    def create_search_run(
+        self, profile_id: str, now: datetime, *, remember_seen: bool
+    ) -> tuple[Run, bool]:
         """Queue a search run for the profile, unless it already has a queued or running one.
 
         Returns the run and whether this call created it (spec AC42).
@@ -79,7 +81,9 @@ class RunRepository(Protocol):
     def set_start_error(self, run_id: str, value: bool = True) -> None: ...
 
 
-def _new_run(kind: RunKind, now: datetime, profile_id: str | None = None) -> Run:
+def _new_run(
+    kind: RunKind, now: datetime, profile_id: str | None = None, remember_seen: bool = True
+) -> Run:
     return Run(
         id=uuid.uuid4().hex,
         kind=kind,
@@ -87,6 +91,7 @@ def _new_run(kind: RunKind, now: datetime, profile_id: str | None = None) -> Run
         created_at=now,
         expire_at=now + retention_for(kind),
         profile_id=profile_id,
+        remember_seen=remember_seen,
         trigger=TRIGGER_MANUAL if kind == RunKind.SEARCH else "validation",
     )
 
@@ -107,12 +112,14 @@ class InMemoryRunRepository:
             self.runs[run.id] = run
             return run, True
 
-    def create_search_run(self, profile_id: str, now: datetime) -> tuple[Run, bool]:
+    def create_search_run(
+        self, profile_id: str, now: datetime, *, remember_seen: bool
+    ) -> tuple[Run, bool]:
         with self._lock:
             for run in self.runs.values():
                 if run.profile_id == profile_id and run.active:
                     return run, False
-            run = _new_run(RunKind.SEARCH, now, profile_id)
+            run = _new_run(RunKind.SEARCH, now, profile_id, remember_seen)
             self.runs[run.id] = run
             return run, True
 
@@ -227,6 +234,7 @@ def _to_run(doc_id: str, data: dict[str, Any]) -> Run:
         start_error=bool(data.get("start_error", False)),
         trigger=data.get("trigger", "validation"),
         profile_id=data.get("profile_id"),
+        remember_seen=bool(data.get("remember_seen", True)),
         counters=dict(data.get("counters") or {}),
         cost_by_step=dict(data.get("cost_by_step") or {}),
         delivery=data.get("delivery"),
@@ -287,11 +295,13 @@ class FirestoreRunRepository:
 
         return txn(db.transaction())
 
-    def create_search_run(self, profile_id: str, now: datetime) -> tuple[Run, bool]:
+    def create_search_run(
+        self, profile_id: str, now: datetime, *, remember_seen: bool
+    ) -> tuple[Run, bool]:
         from google.cloud import firestore
 
         db = self._db()
-        new = _new_run(RunKind.SEARCH, now, profile_id)
+        new = _new_run(RunKind.SEARCH, now, profile_id, remember_seen)
         active = [RunStatus.QUEUED.value, RunStatus.RUNNING.value]
 
         @firestore.transactional
@@ -311,6 +321,7 @@ class FirestoreRunRepository:
                     "kind": new.kind.value,
                     "status": new.status.value,
                     "profile_id": profile_id,
+                    "remember_seen": remember_seen,
                     "created_at": new.created_at,
                     "expire_at": new.expire_at,
                 },

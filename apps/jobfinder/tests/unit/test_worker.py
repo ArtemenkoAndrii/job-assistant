@@ -301,8 +301,8 @@ def test_ac41_two_queued_runs_of_different_profiles_run_one_at_a_time() -> None:
                 requirements=RequirementsFields.model_validate({"positions": ["Dev"]}),
             )
         )
-    first, _ = runs.create_search_run("p1", NOW)
-    second, _ = runs.create_search_run("p2", NOW + timedelta(seconds=1))
+    first, _ = runs.create_search_run("p1", NOW, remember_seen=True)
+    second, _ = runs.create_search_run("p2", NOW + timedelta(seconds=1), remember_seen=True)
     deps = Dependencies(
         runs=runs,
         lease=InMemoryLease(),

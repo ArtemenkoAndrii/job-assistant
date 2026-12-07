@@ -61,7 +61,7 @@ class Harness:
                 requirements=RequirementsFields.model_validate({"positions": ["Dev"]}),
             )
         )
-        self.run, _ = self.runs.create_search_run("p1", NOW)
+        self.run, _ = self.runs.create_search_run("p1", NOW, remember_seen=True)
         self.settings = InMemorySettingsRepository()
         if recipient:
             self.settings.set_notification_email(recipient)

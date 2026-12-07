@@ -79,4 +79,4 @@ Commands: `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` (output paste
 
 ## Divergence log
 
-_Empty until implementation._
+- AC17: a resumed run continues with the pages it has not read (`pages_read` is kept), so the card of a vacancy decided in the blocked execution is normally not read again and *Already seen* does not count it. The test checks the part that matters: the vacancy is not opened again and the run holds one record. The own-run filter in `load_history` stays as the guard for any card that is read again.

@@ -108,6 +108,7 @@ class Profile(BaseModel):
     id: str
     name: str
     active: bool = False
+    remember_seen: bool = True  # #114: off = runs open already-decided vacancies again
     created_at: datetime
     resume_path: str
     requirements_path: str

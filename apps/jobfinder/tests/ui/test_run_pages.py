@@ -100,9 +100,9 @@ def add_vacancies(live: Live, run_id: str) -> None:
 
 
 def states(live: Live) -> dict[str, Callable[[Any], None]]:
-    def run_in(status: RunStatus, reason: Reason | None = None) -> str:
+    def run_in(status: RunStatus, reason: Reason | None = None, remember_seen: bool = True) -> str:
         add_profile(live, 0, active=True)
-        run, _ = live.runs.create_search_run("p0", NOW)
+        run, _ = live.runs.create_search_run("p0", NOW, remember_seen=remember_seen)
         if status != RunStatus.QUEUED:
             live.runs.mark_running(run.id, NOW)
         if status not in (RunStatus.QUEUED, RunStatus.RUNNING):
@@ -118,6 +118,10 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
     def running(page: Any) -> None:
         page.goto(f"{live.base}/runs/{run_in(RunStatus.RUNNING)}")
 
+    def finished_off(page: Any) -> None:
+        page.goto(f"{live.base}/runs/{run_in(RunStatus.COMPLETED, remember_seen=False)}")
+        assert page.locator("text=Already-seen vacancies were opened again").count() == 1
+
     def blocked(page: Any) -> None:
         page.goto(f"{live.base}/runs/{run_in(RunStatus.BLOCKED, Reason.LOGIN_WALL)}")
 
@@ -131,7 +135,7 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
     def profiles(page: Any) -> None:
         add_profile(live, 0, active=True)
         add_profile(live, 1)
-        run_in_active = live.runs.create_search_run("p1", NOW)[0]
+        run_in_active = live.runs.create_search_run("p1", NOW, remember_seen=True)[0]
         assert run_in_active
         page.goto(f"{live.base}/profiles")
 
@@ -139,12 +143,20 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
         "run-running": running,
         "run-blocked": blocked,
         "run-finished": finished,
+        "run-finished-off": finished_off,
         "runs-list": listing,
         "profiles-with-runs": profiles,
     }
 
 
-STATE_NAMES = ["run-running", "run-blocked", "run-finished", "runs-list", "profiles-with-runs"]
+STATE_NAMES = [
+    "run-running",
+    "run-blocked",
+    "run-finished",
+    "run-finished-off",
+    "runs-list",
+    "profiles-with-runs",
+]
 
 
 @pytest.mark.parametrize("state", STATE_NAMES)

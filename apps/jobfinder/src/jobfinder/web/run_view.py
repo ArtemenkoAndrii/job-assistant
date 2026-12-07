@@ -116,6 +116,7 @@ class RunView:
     when: str
     active: bool
     start_error: bool
+    remember_seen: bool
     can_resume: bool
     opened: list[VacancyRow]
     not_opened: list[VacancyRow]
@@ -242,6 +243,7 @@ def run_view(
         when=when(run.created_at),
         active=run.active,
         start_error=run.start_error and run.status == RunStatus.QUEUED,
+        remember_seen=run.remember_seen,
         can_resume=run.status == RunStatus.BLOCKED,
         opened=[row(v, by_id) for v in ordered if v.status != VacancyStatus.FOUND],
         not_opened=[row(v, by_id) for v in ordered if v.status == VacancyStatus.FOUND],

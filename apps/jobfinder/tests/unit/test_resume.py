@@ -93,7 +93,9 @@ def test_ac40_a_deleted_profiles_run_cannot_be_resumed_and_nothing_changes() -> 
 def test_a_blocked_run_is_not_resumed_while_its_profile_has_another_active_run() -> None:
     s = setup([cards("A")])
     s.deps.runs.finish(s.run.id, RunStatus.BLOCKED, NOW)
-    other, created = s.deps.runs.create_search_run("p1", NOW + timedelta(minutes=1))
+    other, created = s.deps.runs.create_search_run(
+        "p1", NOW + timedelta(minutes=1), remember_seen=True
+    )
     assert created and other.id != s.run.id
     assert not s.deps.runs.resume(s.run.id, NOW)
 
