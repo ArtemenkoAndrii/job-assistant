@@ -166,3 +166,35 @@ def test_ac6_verify_dossier_keeps_what_is_among_the_verified_sources() -> None:
     )
     cleaned = verify_dossier(dossier, {"https://example.com/good"})
     assert len(cleaned.business) == 1
+
+
+# -- EmployerSearch trims an over-long answer instead of rejecting it (#111) ----------------
+
+
+def test_employer_search_trims_an_over_long_snippet_and_title() -> None:
+    parsed = EmployerSearch.model_validate(
+        {
+            "query": "q" * 300,
+            "results": [
+                {"title": "t" * 500, "url": "https://example.com/a", "snippet": "s" * 1500}
+            ],
+        }
+    )
+    assert len(parsed.results[0].snippet) == 1000
+    assert len(parsed.results[0].title) == 200
+    assert len(parsed.query) == 200
+
+
+def test_employer_search_keeps_the_first_max_results_results() -> None:
+    results = [
+        {"title": f"t{i}", "url": f"https://example.com/{i}", "snippet": "s"} for i in range(12)
+    ]
+    parsed = EmployerSearch.model_validate({"query": "q", "results": results})
+    assert [r.title for r in parsed.results] == [f"t{i}" for i in range(10)]
+
+
+def test_employer_search_still_rejects_an_empty_snippet() -> None:
+    with pytest.raises(ValidationError):
+        EmployerSearch.model_validate(
+            {"query": "q", "results": [{"title": "t", "url": "https://e.com", "snippet": "  "}]}
+        )

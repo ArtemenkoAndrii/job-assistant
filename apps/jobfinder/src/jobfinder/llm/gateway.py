@@ -16,9 +16,16 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from pydantic_ai import Agent, AgentRunResult, NativeOutput, UsageLimits, WebSearchTool
+from pydantic_ai import (
+    Agent,
+    AgentRunResult,
+    NativeOutput,
+    UsageLimits,
+    WebSearchTool,
+    capture_run_messages,
+)
 from pydantic_ai.capabilities import NativeTool
-from pydantic_ai.messages import NativeToolReturnPart
+from pydantic_ai.messages import ModelMessage, NativeToolReturnPart
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIResponsesModel, OpenAIResponsesModelSettings
 from pydantic_ai.native_tools import AbstractNativeTool
@@ -146,7 +153,7 @@ class BudgetExceeded(Exception):
 
 
 class LlmError(Exception):
-    """A call failed. `reason` is `timeout`, `model_error` or `invalid_output`; no content."""
+    """A call failed. `reason`: timeout, limit, model_error or invalid_output; no content."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
@@ -168,6 +175,23 @@ class ToolCallResult[T]:
     search_urls: frozenset[str]  # every URL a `web_search` call actually returned (#28 R4)
     search_calls: int  # how many `web_search` calls were actually made (#28 R7), not assumed
     model_requests: int = 1  # provider requests the run made (`usage.requests`), for the smoke
+
+
+def _failed_fields(messages: Sequence[ModelMessage]) -> str:
+    """For a schema-validation failure: ` fields=[path: error_type, ...]`, paths and error types
+    only, never a value (NFR-P6). Empty when the run had no validation retry."""
+    found: list[str] = []
+    for message in messages:
+        for part in message.parts:
+            content = getattr(part, "content", None)
+            if not isinstance(content, list):
+                continue
+            for item in cast(list[Any], content):
+                if isinstance(item, dict) and "loc" in item and "type" in item:
+                    detail = cast(dict[str, Any], item)
+                    path = ".".join(str(p) for p in detail["loc"])
+                    found.append(f"{path}: {detail['type']}")
+    return f" fields=[{', '.join(found[:10])}]" if found else ""
 
 
 def _web_search_returns(result: AgentRunResult[Any]) -> list[NativeToolReturnPart]:
@@ -284,9 +308,11 @@ class LlmGateway:
         )
         started = time.monotonic()
         tool_calls = 0
+        messages: list[ModelMessage] = []
         try:
-            async with asyncio.timeout(config.timeout_seconds):
-                result = await agent.run(prompt, usage_limits=limits, usage=usage)
+            with capture_run_messages() as messages:
+                async with asyncio.timeout(config.timeout_seconds):
+                    result = await agent.run(prompt, usage_limits=limits, usage=usage)
         except TimeoutError:
             # A native tool's own call may already have reached the provider (#28 R7); charge its
             # fee once, the most `max_tool_calls` could have let happen, even though the overall
@@ -295,12 +321,16 @@ class LlmGateway:
             raise LlmError("timeout") from None
         except Exception as exc:  # a library error message may carry prompt or answer text
             tool_calls = 1 if native_tools else 0
-            reason = (
-                "invalid_output"
-                if type(exc).__name__ == "UnexpectedModelBehavior"
-                else "model_error"
+            reason = {
+                "UnexpectedModelBehavior": "invalid_output",
+                "UsageLimitExceeded": "limit",
+            }.get(type(exc).__name__, "model_error")
+            logger.warning(
+                "llm call failed step=%s error=%s%s",
+                step,
+                type(exc).__name__,
+                _failed_fields(messages),
             )
-            logger.warning("llm call failed step=%s error=%s", step, type(exc).__name__)
             raise LlmError(reason) from None
         else:
             tool_calls = len(_web_search_returns(result))

@@ -334,6 +334,28 @@ def test_employer_search_makes_one_provider_request_per_run() -> None:
     assert REGISTRY[EMPLOYER_SEARCH].request_limit == 1
 
 
+async def test_trace_records_a_swallowed_request_2_failure(fakes: _Fakes) -> None:
+    fakes.synth_answers = [Dossier(business=[fact()])]
+    fakes.search_fails[2] = LlmError("limit")
+    trace = ResearchTrace()
+    await research_company(
+        dummy_gateway(), "Acme", "Engineer", None, salary_known=False, trace=trace
+    )
+    assert [r.request for r in trace.requests] == [1, 2]
+    failed = trace.requests[1].attempts[0]
+    assert (failed.failed, failed.reason) == (True, "limit")
+
+
+async def test_trace_records_a_true_request_1_failure(fakes: _Fakes) -> None:
+    fakes.search_fails[1] = LlmError("limit")
+    trace = ResearchTrace()
+    with pytest.raises(LlmError):
+        await research_company(
+            dummy_gateway(), "Acme", "Engineer", None, salary_known=False, trace=trace
+        )
+    assert [(a.failed, a.reason) for a in trace.requests[0].attempts] == [(True, "limit")] * 2
+
+
 async def test_request_1_with_a_search_is_not_retried(fakes: _Fakes) -> None:
     fakes.synth_answers = [Dossier(business=[fact()])]
     await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=True)

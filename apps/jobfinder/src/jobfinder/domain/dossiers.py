@@ -11,7 +11,14 @@ from enum import StrEnum
 from typing import Annotated
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 
 from jobfinder.domain.keys import company_key, fold
 from jobfinder.domain.profiles import Text
@@ -19,6 +26,9 @@ from jobfinder.domain.vacancies import Vacancy, VacancySalary
 
 MAX_FACTS = 8
 MAX_RESULTS = 10
+
+_QUERY_CAP = 200  # `Text`'s cap
+_TEXT_CAPS = {"title": 200, "snippet": 1000}
 
 Url = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 Snippet = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -70,6 +80,14 @@ class SearchResult(_Model):
     url: Url
     snippet: Snippet
 
+    @field_validator("title", "snippet", mode="before")
+    @classmethod
+    def _trim_to_cap(cls, value: object, info: ValidationInfo) -> object:
+        """The model may overshoot a length cap; trim instead of rejecting its whole answer (with
+        one provider request per run, a rejected answer cannot be retried). Caps are unchanged."""
+        cap = _TEXT_CAPS[str(info.field_name)]
+        return value.strip()[:cap].strip() if isinstance(value, str) else value
+
 
 class EmployerSearch(_Model):
     """What `employer-search` returns: the query it used, and the results that passed R4/R5."""
@@ -78,6 +96,16 @@ class EmployerSearch(_Model):
     results: Annotated[list[SearchResult], Field(max_length=MAX_RESULTS)] = Field(
         default_factory=list
     )
+
+    @field_validator("query", mode="before")
+    @classmethod
+    def _trim_query(cls, value: object) -> object:
+        return value.strip()[:_QUERY_CAP].strip() if isinstance(value, str) else value
+
+    @field_validator("results", mode="before")
+    @classmethod
+    def _keep_first_results(cls, value: object) -> object:
+        return value[:MAX_RESULTS] if isinstance(value, list) else value
 
 
 class DossierStatus(StrEnum):

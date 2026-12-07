@@ -5,10 +5,10 @@ import json
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 from pydantic_ai import WebSearchTool
 from pydantic_ai.messages import (
     ModelMessage,
@@ -344,3 +344,28 @@ async def test_the_default_clock_is_utc_so_the_ledger_month_is_a_utc_month() -> 
     assert gateway_module.utc_now().tzinfo is UTC
     await call(gateway)
     assert ledger.entries[0]["month"] == f"{datetime.now(UTC):%Y-%m}"
+
+
+async def test_a_validation_failure_logs_field_paths_and_types_never_values(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class Strict(BaseModel):
+        note: Annotated[str, StringConstraints(max_length=5)]
+
+    secret = "SECRET-VALUE-THAT-IS-TOO-LONG"  # noqa: S105
+    scripted = ScriptedModel({"note": secret})
+    registry = {EMPLOYER_SEARCH: replace(REGISTRY[EMPLOYER_SEARCH], request_limit=1)}
+    gateway = LlmGateway(
+        InMemoryCostLedger(),
+        InMemorySecretReader(),
+        10.0,
+        registry=registry,
+        model_factory=lambda _s: scripted.model,
+    )
+    caplog.set_level(logging.WARNING)
+    with pytest.raises(LlmError) as raised:
+        await gateway.run_with_tools(EMPLOYER_SEARCH, Strict, "inst", "prompt", [WebSearchTool()])
+    assert raised.value.reason == "limit"
+    assert "note: string_too_long" in caplog.text
+    assert "UsageLimitExceeded" in caplog.text
+    assert secret not in caplog.text

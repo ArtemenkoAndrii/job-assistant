@@ -27,7 +27,7 @@ import time
 
 from jobfinder.config import Settings
 from jobfinder.evals.profile_extraction import EnvSecretReader
-from jobfinder.llm.dossier import RequestTrace, ResearchTrace, research_company
+from jobfinder.llm.dossier import RequestTrace, ResearchTrace, SearchAttempt, research_company
 from jobfinder.llm.gateway import BudgetExceeded, LlmError, LlmGateway
 from jobfinder.storage.ledger import InMemoryCostLedger
 
@@ -56,23 +56,26 @@ def _spent(before: dict[str, float], after: dict[str, float]) -> float:
     return sum(after.get(step, 0.0) - before.get(step, 0.0) for step in after)
 
 
+def _attempt_line(request: int, n: int, a: SearchAttempt) -> str:
+    what = f"failed ({a.reason})" if a.failed else f"{a.search_calls} search(es)"
+    return f"   request {request} attempt {n}: {what}, {a.model_requests} model request(s)"
+
+
 def _request_lines(r: RequestTrace) -> list[str]:
-    lines = [
-        f"   request {r.request}: {r.search_calls} web_search call(s), {r.source_urls} source "
-        f"url(s), {r.results_reported} result(s) reported, {r.dropped_unverified} dropped "
-        f"(unverified url), {r.dropped_name_guard} dropped (name guard), {r.results_kept} kept"
-    ]
     head: list[str] = []
     if len(r.attempts) > 1:
         first = r.attempts[0]
-        how = "errored" if first.failed else f"made {first.search_calls} searches"
+        how = f"failed ({first.reason})" if first.failed else f"made {first.search_calls} searches"
         head.append(f"   request {r.request}: retried, attempt 1 {how}")
-    for n, a in enumerate(r.attempts, start=1):
-        what = "errored" if a.failed else f"{a.search_calls} search(es)"
-        head.append(
-            f"   request {r.request} attempt {n}: {what}, {a.model_requests} model request(s)"
-        )
-    lines = head + lines
+    head += [_attempt_line(r.request, n, a) for n, a in enumerate(r.attempts, start=1)]
+    if r.attempts and all(a.failed for a in r.attempts):
+        return head  # nothing came back to summarise
+    summary = (
+        f"   request {r.request}: {r.search_calls} web_search call(s), {r.source_urls} source "
+        f"url(s), {r.results_reported} result(s) reported, {r.dropped_unverified} dropped "
+        f"(unverified url), {r.dropped_name_guard} dropped (name guard), {r.results_kept} kept"
+    )
+    lines = [*head, summary]
     if r.synthesis_skipped:
         lines.append("      synthesis skipped: nothing left to synthesize from")
     else:

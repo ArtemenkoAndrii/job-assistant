@@ -92,6 +92,7 @@ class SearchAttempt:
     search_calls: int = 0
     model_requests: int = 0
     failed: bool = False
+    reason: str = ""  # the `LlmError.reason` of a failed attempt (no content)
 
 
 @dataclass(frozen=True)
@@ -213,24 +214,47 @@ def _trace(
     )
 
 
+def _failed_trace(request: int, attempts: list[SearchAttempt]) -> RequestTrace:
+    """A request whose search never produced an answer (smoke only; nothing after it ran)."""
+    return RequestTrace(
+        request=request,
+        search_calls=0,
+        source_urls=0,
+        results_reported=0,
+        dropped_unverified=0,
+        dropped_name_guard=0,
+        results_kept=0,
+        synthesis_skipped=True,
+        facts_before_verify=0,
+        facts_after_verify=0,
+        salary_before_verify=False,
+        salary_after_verify=False,
+        attempts=tuple(attempts),
+    )
+
+
 async def _first_search(
-    gateway: LlmGateway, company: str, title: str, location: str | None
-) -> tuple[ToolCallResult[EmployerSearch], list[SearchAttempt]]:
+    gateway: LlmGateway,
+    company: str,
+    title: str,
+    location: str | None,
+    attempts: list[SearchAttempt],
+) -> ToolCallResult[EmployerSearch]:
     """Request 1, retried once if it errored (`LlmError`) or made no search; a second `LlmError`
-    is a true dossier failure (R10). A second run with no search carries on (empty results)."""
-    attempts: list[SearchAttempt] = []
+    is a true dossier failure (R10). A second run with no search carries on (empty results).
+    Every attempt is appended to `attempts` (also when it raises), for the smoke trace."""
     for attempt in (1, 2):
         try:
             search = await employer_search(gateway, company, title, location, request=1)
-        except LlmError:
-            attempts.append(SearchAttempt(failed=True))
+        except LlmError as exc:
+            attempts.append(SearchAttempt(failed=True, reason=exc.reason))
             if attempt == 2:
                 raise
             continue
         attempts.append(SearchAttempt(search.search_calls, search.model_requests))
         if search.search_calls > 0:
             break
-    return search, attempts
+    return search
 
 
 async def research_company(
@@ -248,7 +272,13 @@ async def research_company(
     `trace`, when given, records one `RequestTrace` per request actually made (owner smoke only;
     the pipeline never passes one).
     """
-    search1, attempts = await _first_search(gateway, company, title, location)
+    attempts: list[SearchAttempt] = []
+    try:
+        search1 = await _first_search(gateway, company, title, location, attempts)
+    except LlmError:
+        if trace is not None:
+            trace.requests.append(_failed_trace(1, attempts))
+        raise
     never_searched = search1.search_calls == 0
     results1, dropped1, guarded1 = _filtered(search1.output.results, search1.search_urls, company)
     raw1 = await _synthesize(gateway, results1)
@@ -267,6 +297,12 @@ async def research_company(
 
     try:
         search2 = await employer_search(gateway, company, None, location, request=2)
+    except LlmError as exc:
+        if trace is not None:
+            failed = SearchAttempt(failed=True, reason=exc.reason)
+            trace.requests.append(_failed_trace(2, [failed]))
+        return dossier
+    try:
         results2, dropped2, guarded2 = _filtered(
             search2.output.results, search2.search_urls, company
         )
