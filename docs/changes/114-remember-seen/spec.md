@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #114 |
 | **Intent** | [intent.md](intent.md) |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-07 |
 
 <!-- Written with the writing-specs skill; policy skills: security-privacy, cost-guard, mobile-first-ux. resume-rules does not apply: nothing here generates, edits or shows resumes, added skills, answers or cover notes. -->
