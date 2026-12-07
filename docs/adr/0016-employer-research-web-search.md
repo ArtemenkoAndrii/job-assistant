@@ -71,3 +71,5 @@ This is close to, but short of, a hard guarantee: the owner's own review of Open
 Correction (#111): the query uses the vacancy's location text, not a separate country field.
 
 Correction (#111): request 1 searches the employer, not the job posting; the job title only focuses pay.
+
+Correction (#111): at most one search per provider request (`employer-search` has `request_limit` 1, since `max_tool_calls` is per request), and at most 3 per company: request 1, one retry of it (after an error or a run with no search), and request 2.

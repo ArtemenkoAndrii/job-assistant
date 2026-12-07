@@ -180,6 +180,7 @@ class _Fakes:
         self.calls: list[tuple[str, int | None]] = []
         self.search_fails: dict[int, Exception] = {}
         self.synth_answers: list[Dossier | Exception] = []
+        self.request_1_errors: list[Exception | None] = []  # consumed one per request-1 attempt
         self.search_call_counts: list[int] = []  # per request-1 attempt; default 1 search
         self._synth_n = 0
 
@@ -193,6 +194,10 @@ class _Fakes:
         request: int,
     ) -> ToolCallResult[EmployerSearch]:
         self.calls.append(("search", request))
+        if request == 1 and self.request_1_errors:
+            error = self.request_1_errors.pop(0)
+            if error is not None:
+                raise error
         if request in self.search_fails:
             raise self.search_fails[request]
         found = ok_search()
@@ -295,7 +300,38 @@ async def test_trace_records_each_request_1_attempt(fakes: _Fakes) -> None:
     await research_company(
         dummy_gateway(), "Acme", "Engineer", None, salary_known=True, trace=trace
     )
-    assert trace.requests[0].attempt_search_calls == (0, 1)
+    assert [a.search_calls for a in trace.requests[0].attempts] == [0, 1]
+
+
+async def test_request_1_is_retried_once_after_an_llm_error(fakes: _Fakes) -> None:
+    fakes.request_1_errors = [LlmError("model_error")]
+    fakes.synth_answers = [Dossier(business=[fact()])]
+    trace = ResearchTrace()
+    result = await research_company(
+        dummy_gateway(), "Acme", "Engineer", None, salary_known=True, trace=trace
+    )
+    assert fakes.calls == [("search", 1), ("search", 1), ("synth", None)]
+    assert [f.text for f in result.business] == ["x"]
+    assert [a.failed for a in trace.requests[0].attempts] == [True, False]
+
+
+async def test_a_second_request_1_llm_error_is_a_true_dossier_failure(fakes: _Fakes) -> None:
+    fakes.request_1_errors = [LlmError("model_error"), LlmError("timeout")]
+    with pytest.raises(LlmError):
+        await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=False)
+    assert fakes.calls == [("search", 1), ("search", 1)]
+
+
+async def test_a_budget_exceeded_on_request_1_is_not_retried(fakes: _Fakes) -> None:
+    fakes.request_1_errors = [BudgetExceeded("employer-search")]
+    with pytest.raises(BudgetExceeded):
+        await research_company(dummy_gateway(), "Acme", "Engineer", None, salary_known=False)
+    assert fakes.calls == [("search", 1)]
+
+
+def test_employer_search_makes_one_provider_request_per_run() -> None:
+    """`max_tool_calls` is per HTTP request; one run = one request = at most one search."""
+    assert REGISTRY[EMPLOYER_SEARCH].request_limit == 1
 
 
 async def test_request_1_with_a_search_is_not_retried(fakes: _Fakes) -> None:

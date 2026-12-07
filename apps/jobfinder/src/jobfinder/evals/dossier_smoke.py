@@ -62,9 +62,17 @@ def _request_lines(r: RequestTrace) -> list[str]:
         f"url(s), {r.results_reported} result(s) reported, {r.dropped_unverified} dropped "
         f"(unverified url), {r.dropped_name_guard} dropped (name guard), {r.results_kept} kept"
     ]
-    if len(r.attempt_search_calls) > 1:
-        first = r.attempt_search_calls[0]
-        lines.insert(0, f"   request {r.request}: retried, attempt 1 made {first} searches")
+    head: list[str] = []
+    if len(r.attempts) > 1:
+        first = r.attempts[0]
+        how = "errored" if first.failed else f"made {first.search_calls} searches"
+        head.append(f"   request {r.request}: retried, attempt 1 {how}")
+    for n, a in enumerate(r.attempts, start=1):
+        what = "errored" if a.failed else f"{a.search_calls} search(es)"
+        head.append(
+            f"   request {r.request} attempt {n}: {what}, {a.model_requests} model request(s)"
+        )
+    lines = head + lines
     if r.synthesis_skipped:
         lines.append("      synthesis skipped: nothing left to synthesize from")
     else:

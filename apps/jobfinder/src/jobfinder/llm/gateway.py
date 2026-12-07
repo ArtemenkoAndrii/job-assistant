@@ -117,7 +117,8 @@ REGISTRY: dict[str, StepConfig] = {
     EMPLOYER_SEARCH: StepConfig(
         model="gpt-6-luna",
         effort="low",
-        request_limit=3,
+        # One run = one provider request = at most one search: `max_tool_calls` is per request.
+        request_limit=1,
         total_tokens_limit=40_000,
         timeout_seconds=60.0,
         input_price=0.10,
@@ -166,6 +167,7 @@ class ToolCallResult[T]:
     output: T
     search_urls: frozenset[str]  # every URL a `web_search` call actually returned (#28 R4)
     search_calls: int  # how many `web_search` calls were actually made (#28 R7), not assumed
+    model_requests: int = 1  # provider requests the run made (`usage.requests`), for the smoke
 
 
 def _web_search_returns(result: AgentRunResult[Any]) -> list[NativeToolReturnPart]:
@@ -242,7 +244,9 @@ class LlmGateway:
             config, step, NativeOutput(output_type), instructions, prompt, native_tools=tools
         )
         search_urls = {url for part in _web_search_returns(result) for url in _source_urls(part)}
-        return ToolCallResult(result.output, frozenset(search_urls), tool_calls)
+        return ToolCallResult(
+            result.output, frozenset(search_urls), tool_calls, result.usage.requests
+        )
 
     async def _call_agent[T](
         self,
