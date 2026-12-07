@@ -462,3 +462,8 @@ async def test_research_company_trace_marks_synthesis_skipped_when_nothing_is_ke
     await research_company(gateway, "Acme", "Engineer", None, salary_known=True, trace=trace)
     assert trace.requests[0].synthesis_skipped is True
     assert trace.requests[0].results_kept == 0
+
+
+def test_dossier_synthesis_writes_facts_directly_not_about_the_source() -> None:
+    assert "never about the source" in DOSSIER_SYNTHESIS_INSTRUCTIONS
+    assert "Reviews mention" in DOSSIER_SYNTHESIS_INSTRUCTIONS

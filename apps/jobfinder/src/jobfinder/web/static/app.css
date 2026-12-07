@@ -81,3 +81,16 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .counts { grid-template-columns: repeat(4, 1fr); }
   .vacancies { grid-template-columns: 1fr; }
 }
+/* Employer dossier on a vacancy (spec #28, R13): a native disclosure, closed on a phone. */
+.dossier-note { font-style: italic; }
+.dossier-disclosure { margin: 0 0 0.75rem; }
+.dossier-disclosure summary { display: flex; align-items: center; min-height: 44px; min-width: 44px; font-weight: 600; cursor: pointer; }
+.dossier-disclosure summary:focus-visible, .dossier a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.dossier { display: grid; gap: 0.25rem; margin: 0; }
+.dossier dt { margin-top: 0.5rem; font-weight: 600; }
+.dossier dd { margin: 0; overflow-wrap: anywhere; }
+.dossier a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+@media (min-width: 80rem) {
+  /* Read inline, with no tap and no JavaScript: show the content of a closed disclosure. */
+  .dossier-disclosure::details-content { content-visibility: visible; display: block; }
+}
