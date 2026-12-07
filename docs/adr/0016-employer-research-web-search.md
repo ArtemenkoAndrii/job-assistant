@@ -16,8 +16,8 @@ Separately, and decided later in the same review: **dossier research does no A-1
 
 ADR-0011 §2 already named a `web_search(company, topic)` tool with "a fixed topic (reviews, salaries, news)", built for a design where web search only supplemented A-1 browsing. Now that web search is the *only* dossier mechanism, its query needs to carry more of the work and more care about personal data and company identity (intent #28, decisions 8–9):
 
-- the query is built only from the company name, the vacancy's job title and the vacancy's country (the country comes from vacancy extraction's own new field, #27, not from parsing free text) — never profile or resume data (NFR-P5);
-- it prefers "company + job title + country" for a role-specific salary; when that gives nothing usable, "company + country" for a company-level approximation;
+- the query is built only from the company name, the vacancy's job title and the vacancy's own location text, exactly as its page states it (e.g. "Málaga (Remote)") — never profile or resume data (NFR-P5);
+- request 1 searches the employer itself ("company + location"), not the job posting, with the job title only focusing pay figures on that role; when that gives no usable salary, request 2 searches "company + location" with no title for a company-level approximation;
 - a result that cannot be tied unambiguously to the vacancy's company is treated as missing, not guessed;
 - a fact is kept only if its URL is one the search itself actually returned, not merely one the model typed out (intent #28, decision on source provenance).
 
@@ -51,7 +51,7 @@ This is close to, but short of, a hard guarantee: the owner's own review of Open
 
 **Option 2.** The employer limit (ADR-0011 §5, NFR-B4) becomes **20**.
 
-1. `web_search(company, topic)` (ADR-0011 §2) is replaced for the dossier by a query built only from the company name, the vacancy's job title and the vacancy's country (never profile or resume data, NFR-P5): first "company + job title + country" (role-specific salary and whatever else surfaces); if that gives no usable salary, a second "company + country" search for a company-level approximation. There is no `topic` parameter any more.
+1. `web_search(company, topic)` (ADR-0011 §2) is replaced for the dossier by a query built only from the company name, the vacancy's job title and the vacancy's own location text (never profile or resume data, NFR-P5): first the employer ("company + location"; the job title only focuses pay on that role, role-specific salary and whatever else surfaces); if that gives no usable salary, a second "company + location" search with no title for a company-level approximation. There is no `topic` parameter any more.
 2. At most **2 web searches per company, in code and in the provider's own request**: two separate `employer-search` calls at most (the second only if the first gave no usable salary), each with `ModelSettings(extra_body={"max_tool_calls": 1})` — a real Responses API cap on that one request, not an instruction. `openai_include_web_search_sources=True` is set on both, so the pipeline can read back the actual search count and the actual returned URLs regardless of whether the provider honoured the cap (Context, above).
 3. The cost ledger charges `employer-search`'s hosted-tool fee **per actual `web_search` tool-call part found in the response**, counted in code, not assumed to be 1 or 2: this keeps the ledger and the budget guard (NFR-C4) correct even on the known occasions the provider exceeds `max_tool_calls`.
 4. A fact is kept only if its `url` is one of the URLs the triggering search actually returned (`web_search_call.action.sources`, read via `openai_include_web_search_sources`); a URL the model wrote itself but the search never returned is dropped, not trusted.
@@ -67,3 +67,9 @@ This is close to, but short of, a hard guarantee: the owner's own review of Open
 - Negative: `max_tool_calls` is not a named pydantic-ai setting, so it is carried through `extra_body`, a generic escape hatch; if a future pydantic-ai version adds first-class support, the plan should move to it rather than leave `extra_body` as the only way this is expressed.
 - Negative: cost at 20 employers (~$0.31–0.53/run, #28's spec) is above the owner's original $0.25/run figure; accepted explicitly by the owner (intent #28, decision 11) rather than re-shaped to fit.
 - Follow-ups: #28 implements the limit, the query rule, the two-request search cap, the actual-count ledger fee, and the source-URL verification. A-1 browsing for the dossier (the earlier draft's design) is not pursued now; #38 can revisit it if web search proves insufficient.
+
+Correction (#111): the query uses the vacancy's location text, not a separate country field.
+
+Correction (#111): request 1 searches the employer, not the job posting; the job title only focuses pay.
+
+Correction (#111): at most one search per provider request (`employer-search` has `request_limit` 1, since `max_tool_calls` is per request), and at most 3 per company: request 1, one retry of it (after an error or a run with no search), and request 2.

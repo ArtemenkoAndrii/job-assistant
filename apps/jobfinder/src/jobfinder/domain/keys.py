@@ -13,7 +13,7 @@ _DROPPED = re.compile(r"[.'\u2019`]")
 _SEPARATORS = re.compile(r"[^\w]+")
 
 
-def _fold(text: str) -> str:
+def fold(text: str) -> str:
     """Accents removed, case folded, punctuation turned into single spaces."""
     plain = unicodedata.normalize("NFKD", text)
     plain = "".join(ch for ch in plain if not unicodedata.combining(ch)).casefold()
@@ -22,7 +22,7 @@ def _fold(text: str) -> str:
 
 def company_key(name: str) -> str:
     """ "Contoso, Ltd", "CONTOSO" and "Contoso Inc." give "contoso"; "Contoso Labs" does not."""
-    words = _fold(name).split()
+    words = fold(name).split()
     while len(words) > 1 and words[-1] in LEGAL_FORMS:
         words.pop()
     return " ".join(words)
@@ -30,4 +30,4 @@ def company_key(name: str) -> str:
 
 def title_key(company: str, title: str) -> str:
     """Company and title, for a card that has no job id (UC-15)."""
-    return f"{company_key(company)}|{' '.join(_fold(title).split())}"
+    return f"{company_key(company)}|{' '.join(fold(title).split())}"

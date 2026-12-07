@@ -1,16 +1,29 @@
-"""The LLM gateway (spec #26: AC9, AC15, AC16, AC17, AC18)."""
+"""The LLM gateway (spec #26: AC9, AC15, AC16, AC17, AC18; spec #28: AC10)."""
 
+import asyncio
+import json
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
+from pydantic_ai import WebSearchTool
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelResponse,
+    NativeToolCallPart,
+    NativeToolReturnPart,
+    TextPart,
+)
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.openai import OpenAIResponsesModel
+from pydantic_ai.usage import RequestUsage
 
 from jobfinder.llm import gateway as gateway_module
 from jobfinder.llm.gateway import (
+    EMPLOYER_SEARCH,
     EXTRACT_PREVIEW,
     REGISTRY,
     BudgetExceeded,
@@ -165,6 +178,164 @@ async def test_ac18_logs_hold_no_prompt_text(caplog: pytest.LogCaptureFixture) -
         assert secret not in caplog.text
 
 
+def web_search_model(
+    answer: dict[str, Any], search_count: int, *, delay: float = 0.0
+) -> FunctionModel:
+    """A `FunctionModel` whose response carries `search_count` real `web_search` call/return pairs,
+    then the structured answer."""
+
+    async def respond(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        if delay:
+            await asyncio.sleep(delay)
+        parts: list[Any] = []
+        for i in range(search_count):
+            parts.append(
+                NativeToolCallPart(tool_name=WebSearchTool.kind, tool_call_id=f"c{i}", args={})
+            )
+            parts.append(
+                NativeToolReturnPart(
+                    tool_name=WebSearchTool.kind,
+                    tool_call_id=f"c{i}",
+                    content={
+                        "status": "completed",
+                        "sources": [{"type": "url", "url": f"https://example.com/{i}"}],
+                    },
+                )
+            )
+        # `run_with_tools` asks for NativeOutput: the answer is JSON text, not an output tool.
+        parts.append(TextPart(json.dumps(answer)))
+        return ModelResponse(parts=parts, usage=RequestUsage(input_tokens=10, output_tokens=5))
+
+    return FunctionModel(respond)
+
+
+@pytest.mark.parametrize("search_count", [0, 1, 2])
+async def test_ac10_the_hosted_tool_fee_is_charged_once_per_actual_web_search_part(
+    search_count: int,
+) -> None:
+    model = web_search_model({"name": "Alex"}, search_count)
+    ledger = InMemoryCostLedger()
+    gateway = LlmGateway(
+        ledger, InMemorySecretReader(), 10.0, clock=lambda: NOW, model_factory=lambda _s: model
+    )
+    result = await gateway.run_with_tools(
+        EMPLOYER_SEARCH, Answer, "inst", "prompt", [WebSearchTool()]
+    )
+    config = REGISTRY[EMPLOYER_SEARCH]
+    assert result.search_calls == search_count
+    assert result.search_urls == {f"https://example.com/{i}" for i in range(search_count)}
+    expected_cost = config.cost(10, 5, search_count)
+    assert ledger.entries[0]["cost"] == pytest.approx(expected_cost)
+    assert expected_cost == pytest.approx((10 * 0.10 + 5 * 0.50) / 1_000_000 + search_count * 0.01)
+
+
+async def test_ac10_run_gets_no_tools_and_counts_no_web_search_calls() -> None:
+    model = web_search_model({"name": "Alex"}, 2)  # parts present, but `run` offers no tool
+    gateway = LlmGateway(
+        InMemoryCostLedger(), InMemorySecretReader(), 10.0, model_factory=lambda _s: model
+    )
+    answer = await gateway.run(EMPLOYER_SEARCH, Answer, "inst", "prompt")
+    assert answer.name == "Alex"
+
+
+async def test_run_with_tools_budget_guard_refuses_and_makes_no_call() -> None:
+    config = REGISTRY[EMPLOYER_SEARCH]
+    model = web_search_model({"name": "Alex"}, 1)
+    ledger = InMemoryCostLedger()
+    ledger.add("2026-12", EMPLOYER_SEARCH, 0, 0, 10.0 - config.worst_case() + 0.001)
+    gateway = LlmGateway(
+        ledger, InMemorySecretReader(), 10.0, clock=lambda: NOW, model_factory=lambda _s: model
+    )
+    with pytest.raises(BudgetExceeded):
+        await gateway.run_with_tools(EMPLOYER_SEARCH, Answer, "inst", "prompt", [WebSearchTool()])
+
+
+async def test_run_with_tools_times_out_like_run() -> None:
+    model = web_search_model({"name": "Alex"}, 1, delay=1.0)
+    registry = {EMPLOYER_SEARCH: replace(REGISTRY[EMPLOYER_SEARCH], timeout_seconds=0.05)}
+    gateway = LlmGateway(
+        InMemoryCostLedger(),
+        InMemorySecretReader(),
+        10.0,
+        model_factory=lambda _s: model,
+        registry=registry,
+    )
+    with pytest.raises(LlmError) as info:
+        await gateway.run_with_tools(EMPLOYER_SEARCH, Answer, "inst", "prompt", [WebSearchTool()])
+    assert info.value.reason == "timeout"
+
+
+async def test_run_with_tools_charges_one_tool_fee_when_the_call_times_out() -> None:
+    """#28 R7: the provider's own search may already have run before the overall call timed
+    out; `max_tool_calls` caps it at one, so one fee is charged even without a `result`."""
+    model = web_search_model({"name": "Alex"}, 1, delay=1.0)
+    registry = {EMPLOYER_SEARCH: replace(REGISTRY[EMPLOYER_SEARCH], timeout_seconds=0.05)}
+    ledger = InMemoryCostLedger()
+    gateway = LlmGateway(
+        ledger,
+        InMemorySecretReader(),
+        10.0,
+        clock=lambda: NOW,
+        model_factory=lambda _s: model,
+        registry=registry,
+    )
+    with pytest.raises(LlmError):
+        await gateway.run_with_tools(EMPLOYER_SEARCH, Answer, "inst", "prompt", [WebSearchTool()])
+    assert ledger.entries[0]["cost"] == pytest.approx(REGISTRY[EMPLOYER_SEARCH].tool_fee_usd)
+
+
+async def test_run_with_tools_charges_one_tool_fee_when_the_model_call_fails() -> None:
+    scripted = ScriptedModel(fail=RuntimeError("boom"))
+    ledger = InMemoryCostLedger()
+    gateway = LlmGateway(
+        ledger,
+        InMemorySecretReader(),
+        10.0,
+        clock=lambda: NOW,
+        model_factory=lambda _s: scripted.model,
+    )
+    with pytest.raises(LlmError):
+        await gateway.run_with_tools(EMPLOYER_SEARCH, Answer, "inst", "prompt", [WebSearchTool()])
+    assert ledger.entries[0]["cost"] == pytest.approx(REGISTRY[EMPLOYER_SEARCH].tool_fee_usd)
+
+
+async def test_run_does_not_charge_a_tool_fee_when_a_toolless_call_fails() -> None:
+    """`run()` never passes native tools, so a failure there never charges a phantom fee."""
+    scripted = ScriptedModel(fail=RuntimeError("boom"))
+    gateway, ledger = make_gateway(scripted)
+    with pytest.raises(LlmError):
+        await call(gateway)
+    assert ledger.entries == []
+
+
+def test_worst_case_adds_the_tool_fee_for_a_step_that_has_one() -> None:
+    config = REGISTRY[EMPLOYER_SEARCH]
+    tokens_only = config.total_tokens_limit * config.output_price / 1_000_000
+    assert config.worst_case() == pytest.approx(tokens_only + config.tool_fee_usd)
+    assert CONFIG.worst_case() == pytest.approx(
+        CONFIG.total_tokens_limit * CONFIG.output_price / 1_000_000
+    )  # EXTRACT_PREVIEW has no tool fee: unchanged
+
+
+async def test_run_with_tools_passes_the_native_tool_as_a_capability(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = web_search_model({"name": "Alex"}, 1)
+    seen: dict[str, Any] = {}
+    real_agent = gateway_module.Agent
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return real_agent(*args, **kwargs)
+
+    monkeypatch.setattr(gateway_module, "Agent", spy)
+    gateway = LlmGateway(
+        InMemoryCostLedger(), InMemorySecretReader(), 10.0, model_factory=lambda _s: model
+    )
+    await gateway.run_with_tools(EMPLOYER_SEARCH, Answer, "inst", "prompt", [WebSearchTool()])
+    assert len(seen["capabilities"]) == 1
+
+
 async def test_the_default_clock_is_utc_so_the_ledger_month_is_a_utc_month() -> None:
     ledger = InMemoryCostLedger()
     gateway = LlmGateway(
@@ -173,3 +344,28 @@ async def test_the_default_clock_is_utc_so_the_ledger_month_is_a_utc_month() -> 
     assert gateway_module.utc_now().tzinfo is UTC
     await call(gateway)
     assert ledger.entries[0]["month"] == f"{datetime.now(UTC):%Y-%m}"
+
+
+async def test_a_validation_failure_logs_field_paths_and_types_never_values(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class Strict(BaseModel):
+        note: Annotated[str, StringConstraints(max_length=5)]
+
+    secret = "SECRET-VALUE-THAT-IS-TOO-LONG"  # noqa: S105
+    scripted = ScriptedModel({"note": secret})
+    registry = {EMPLOYER_SEARCH: replace(REGISTRY[EMPLOYER_SEARCH], request_limit=1)}
+    gateway = LlmGateway(
+        InMemoryCostLedger(),
+        InMemorySecretReader(),
+        10.0,
+        registry=registry,
+        model_factory=lambda _s: scripted.model,
+    )
+    caplog.set_level(logging.WARNING)
+    with pytest.raises(LlmError) as raised:
+        await gateway.run_with_tools(EMPLOYER_SEARCH, Strict, "inst", "prompt", [WebSearchTool()])
+    assert raised.value.reason == "limit"
+    assert "note: string_too_long" in caplog.text
+    assert "UsageLimitExceeded" in caplog.text
+    assert secret not in caplog.text

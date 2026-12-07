@@ -1,11 +1,12 @@
 """A scripted model for tests: answers an agent's output tool, records every call (NFR-M5)."""
 
 import asyncio
+import json
 from collections.abc import Callable
 from typing import Any
 
 from pydantic import BaseModel
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.usage import RequestUsage
 
@@ -43,9 +44,14 @@ class ScriptedModel:
             answer = answer(self.prompts[-1])
         elif isinstance(answer, BaseModel):
             answer = answer.model_dump(mode="json")
-        tool = info.output_tools[0]
+        # NativeOutput requests carry no output tool: the answer is JSON text.
+        part = (
+            ToolCallPart(info.output_tools[0].name, answer)
+            if info.output_tools
+            else TextPart(json.dumps(answer))
+        )
         return ModelResponse(
-            parts=[ToolCallPart(tool.name, answer)],
+            parts=[part],
             usage=RequestUsage(input_tokens=self.input_tokens, output_tokens=self.output_tokens),
         )
 
