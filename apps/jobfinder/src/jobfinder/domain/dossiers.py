@@ -172,19 +172,40 @@ def verify_sources(
     return [result for result in results if normalize_url(result.url) in normalized_sources]
 
 
+# Trailing words that name a corporate layer or a region, not the company ("LeoVegas Group",
+# "Acme Spain"); the guard ignores them. Words that say what the company does ("software",
+# "technologies") are not here: they stay part of the identity.
+_GENERIC_TRAILING = frozenset(
+    {"group", "holding", "holdings", "spain", "espana", "iberia", "europe", "emea", "international"}
+)
+
+
+def _guard_key(company: str) -> str:
+    """`company_key` minus trailing generic words (at least one word stays), spaces removed, so
+    "Leo Vegas" and "LeoVegas" compare equal. Only the guard uses this (dedupe: `company_key`)."""
+    words = company_key(company).split()
+    while len(words) > 1 and words[-1] in _GENERIC_TRAILING:
+        words.pop()
+    return "".join(words)
+
+
 def company_name_guard(results: Iterable[SearchResult], company: str) -> list[SearchResult]:
     """R5: drops a result whose title and snippet do not contain the company's key, folded the
     same way `company_key` itself is (accents, apostrophes, punctuation; R5a).
 
-    Matches the full normalised `company_key` (legal suffixes already stripped, every other word
-    kept), never just its first word: a result that names only "Acme" is dropped for "Acme
-    Software S.L." (`company_key` "acme software"), one that also says "software" is kept.
+    Matches the whole normalised `company_key` (legal suffixes stripped), never just its first
+    word: a result that names only "Acme" is dropped for "Acme Software S.L.", one that also says
+    "software" is kept. Trailing generic words ("Group", "Spain", ...) are dropped first and spaces
+    are ignored on both sides, so "Leo Vegas" matches "LeoVegas" and "Acme Spain" matches "Acme".
     """
-    key = company_key(company)
+    key = _guard_key(company)
     if not key:
         return list(results)
     return [
-        result for result in results if key in fold(result.title) or key in fold(result.snippet)
+        result
+        for result in results
+        if key in fold(result.title).replace(" ", "")
+        or key in fold(result.snippet).replace(" ", "")
     ]
 
 

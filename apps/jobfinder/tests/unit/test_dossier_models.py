@@ -141,6 +141,33 @@ def test_ac7_company_name_guard_folds_apostrophes_before_matching() -> None:
     assert company_name_guard(results, "McDonald's") == results
 
 
+@pytest.mark.parametrize(
+    ("company", "text"),
+    [
+        ("Leo Vegas", "LeoVegas reviews"),
+        ("LeoVegas", "Leo Vegas reviews"),
+        ("LeoVegas Group", "LeoVegas salaries"),
+        ("Acme Spain", "Acme interview questions"),
+        ("Acme Group Holdings", "Working at Acme"),
+    ],
+)
+def test_ac7_company_name_guard_ignores_spaces_and_trailing_generic_words(
+    company: str, text: str
+) -> None:
+    results = [result(title=text, snippet="n/a")]
+    assert company_name_guard(results, company) == results
+
+
+def test_ac7_company_name_guard_keeps_software_as_part_of_the_identity() -> None:
+    only_acme = result(title="Acme", snippet="Acme is a company")
+    assert company_name_guard([only_acme], "Acme Software S.L.") == []
+
+
+def test_ac7_company_name_guard_keeps_at_least_one_word() -> None:
+    results = [result(title="Group news", snippet="n/a")]
+    assert company_name_guard(results, "Group") == results
+
+
 def test_ac6_verify_dossier_drops_facts_and_clears_the_estimate_outside_the_verified_sources() -> (
     None
 ):
