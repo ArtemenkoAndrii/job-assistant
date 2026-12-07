@@ -8,7 +8,7 @@
     {% if v.dossier_note %}<p class="dossier-note">{{ v.dossier_note }}</p>{% endif %}
     {% if v.dossier %}
     <details class="dossier-disclosure">
-      <summary>Employer</summary>
+      <summary>Employer details</summary>
       <dl class="dossier">
         {% for label, lines in v.dossier.facets %}
         <dt>{{ label }}</dt>
