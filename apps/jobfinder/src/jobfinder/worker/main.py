@@ -29,6 +29,7 @@ from jobfinder.notify.notifier import (
     TestMessage,
 )
 from jobfinder.pipeline.search_run import SearchDeps, execute
+from jobfinder.storage.dossiers_repo import DossierRepository, InMemoryDossierRepository
 from jobfinder.storage.lease import RENEW_EVERY, Lease
 from jobfinder.storage.page_loads import PageLoadCounter
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository, ProfileRepository
@@ -64,6 +65,7 @@ class Dependencies:
     holder: str
     profiles: ProfileRepository = field(default_factory=InMemoryProfileRepository)
     vacancies: VacancyRepository = field(default_factory=InMemoryVacancyRepository)
+    dossiers: DossierRepository = field(default_factory=InMemoryDossierRepository)
     llm_factory: Callable[[], LlmGateway] | None = None
     public_url: str = ""
     clock: Callable[[], datetime] = _utcnow
@@ -253,6 +255,7 @@ def _search(deps: Dependencies, run: Run) -> Outcome:
             runs=deps.runs,
             profiles=deps.profiles,
             vacancies=deps.vacancies,
+            dossiers=deps.dossiers,
             browser=browser,
             llm=deps.llm_factory(),
             clock=deps.clock,

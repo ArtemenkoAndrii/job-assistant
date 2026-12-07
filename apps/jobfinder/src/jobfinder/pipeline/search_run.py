@@ -25,11 +25,18 @@ from jobfinder.browser.gateway import (
     NoPositionsError,
     StaleCardError,
 )
-from jobfinder.domain.filters import company_excluded, evaluate
-from jobfinder.domain.keys import title_key
-from jobfinder.domain.profiles import Profile
+from jobfinder.domain.dossiers import (
+    DOSSIER_RETENTION,
+    Dossier,
+    StoredDossier,
+    group_by_company,
+)
+from jobfinder.domain.filters import company_excluded, evaluate, refilter
+from jobfinder.domain.keys import company_key, title_key
+from jobfinder.domain.profiles import Profile, RequirementsFields
 from jobfinder.domain.runs import Reason, Run, RunStatus, retention_for
 from jobfinder.domain.vacancies import (
+    DossierStatus,
     FailReason,
     FitVerdict,
     FoundReason,
@@ -40,9 +47,11 @@ from jobfinder.domain.vacancies import (
     link_for,
     match_key_for,
 )
+from jobfinder.llm.dossier import research_company
 from jobfinder.llm.extraction import ExtractionError
-from jobfinder.llm.gateway import BudgetExceeded, LlmGateway
+from jobfinder.llm.gateway import BudgetExceeded, LlmError, LlmGateway
 from jobfinder.llm.vacancy_extraction import extract_search, extract_vacancy, judge_fit
+from jobfinder.storage.dossiers_repo import DossierRepository
 from jobfinder.storage.profiles_repo import ProfileRepository
 from jobfinder.storage.runs_repo import RunRepository
 from jobfinder.storage.vacancies_repo import VacancyRepository
@@ -52,6 +61,8 @@ log = logging.getLogger(__name__)
 SEARCH_PAGES = 2  # NFR-B2
 MAX_OPENED = 25  # NFR-B2
 MIN_ATTEMPTS_FOR_ALL_FAILED = 3
+EMPLOYER_LIMIT = 20  # NFR-B4, ADR-0016
+MIN_DOSSIER_FAILURES_FOR_RUN_FAILED = 2  # #28 R10
 COUNTERS = (
     "attempts",
     "pages_read",
@@ -62,6 +73,7 @@ COUNTERS = (
     "filtered",
     "failed",
     "not_opened",
+    "employers_researched",
 )
 _UNREADABLE = {"invalid_output", "too_long"}
 
@@ -77,6 +89,7 @@ class SearchDeps:
     runs: RunRepository
     profiles: ProfileRepository
     vacancies: VacancyRepository
+    dossiers: DossierRepository
     browser: BrowserGateway
     llm: LlmGateway
     clock: Callable[[], datetime]
@@ -90,6 +103,10 @@ class _SearchFailed(Exception):
     pass
 
 
+class _DossierFailed(Exception):
+    """Two employers could not be researched in this execution (#28 R10)."""
+
+
 class _Run:
     def __init__(self, deps: SearchDeps, run: Run) -> None:
         self.deps = deps
@@ -100,6 +117,7 @@ class _Run:
         self.known_ids: set[str] = set()
         self.again_by_title: dict[str, Vacancy] = {}
         self.again_by_id: dict[str, Vacancy] = {}
+        self.dossier_failures = 0  # this execution only
 
     def checkpoint(self) -> Profile:
         """Before each step: the run and its profile must still exist."""
@@ -291,6 +309,96 @@ class _Run:
         attempts = self.counters["attempts"]
         return attempts >= MIN_ATTEMPTS_FOR_ALL_FAILED and self.counters["failed"] >= attempts
 
+    def _stamp(
+        self, group: list[Vacancy], status: DossierStatus, dossier_id: str | None = None
+    ) -> None:
+        for vacancy in group:
+            vacancy.dossier_status = status
+            vacancy.dossier_id = dossier_id
+            self.deps.vacancies.update(vacancy)
+
+    def _refilter(
+        self, group: list[Vacancy], dossier: Dossier, requirements: RequirementsFields
+    ) -> None:
+        """R8: a vacancy with no stated salary of its own may now fall below the minimum."""
+        for vacancy in group:
+            if vacancy.fields is None:
+                continue
+            skipped = refilter(vacancy.fields, requirements, dossier)
+            if skipped is not None:
+                self._set(vacancy, VacancyStatus.SKIPPED_BY_FILTER, skipped.value)
+                self.counters["matched"] -= 1
+                self.counters["filtered"] += 1
+
+    async def research_employers(self) -> None:
+        """#28 R2, R8-R10: one dossier per company among this run's matched vacancies, the first
+        `EMPLOYER_LIMIT` companies in match order; the others are `skipped_limit`. A company
+        already stamped in an earlier execution (a resumed run) is not researched again. A
+        `BudgetExceeded` is not a dossier failure: it reaches `execute()` and ends the run
+        *stopped*."""
+        matched = [
+            v for v in self.deps.vacancies.by_run(self.run.id) if v.status == VacancyStatus.MATCHED
+        ]
+        for position, group in enumerate(group_by_company(matched)):
+            todo = [v for v in group if v.dossier_status is None]
+            if not todo:
+                continue
+            if position >= EMPLOYER_LIMIT:
+                self._stamp(todo, DossierStatus.SKIPPED_LIMIT)
+                continue
+            profile = self.checkpoint()
+            key = company_key(group[0].company)
+            stored = self.deps.dossiers.by_run_and_company(self.run.id, key)
+            if stored is None:
+                stored = await self._research(group, key, profile)
+                if stored is None:
+                    self._stamp(todo, DossierStatus.FAILED)
+                    if self.dossier_failures >= MIN_DOSSIER_FAILURES_FOR_RUN_FAILED:
+                        self.save()
+                        raise _DossierFailed
+                    continue
+            self._stamp(todo, DossierStatus.BUILT, stored.id)
+            self._refilter(todo, stored.dossier, profile.requirements)
+            self.save()
+
+    async def _research(
+        self, group: list[Vacancy], key: str, profile: Profile
+    ) -> StoredDossier | None:
+        first = group[0]
+        fields = first.fields
+        salary_known = any(
+            v.fields is not None
+            and (v.fields.salary.min is not None or v.fields.salary.max is not None)
+            for v in group
+        )
+        try:
+            dossier = await research_company(
+                self.deps.llm,
+                first.company,
+                (fields.title if fields else None) or first.title,
+                (fields.location if fields else None) or first.location,
+                salary_known=salary_known,
+            )
+        except LlmError:
+            self.dossier_failures += 1
+            log.warning(
+                "run %s: an employer dossier failed (%d)", self.run.id, self.dossier_failures
+            )
+            return None
+        now = self.deps.clock()
+        stored = StoredDossier(
+            id=uuid.uuid4().hex,
+            run_id=self.run.id,
+            profile_id=profile.id,
+            company_key=key,
+            dossier=dossier,
+            created_at=now,
+            expire_at=now + DOSSIER_RETENTION,
+        )
+        self.deps.dossiers.add(stored)
+        self.counters["employers_researched"] += 1
+        return stored
+
     def count_not_opened(self) -> None:
         found = self.deps.vacancies.by_run(self.run.id)
         self.counters["not_opened"] = sum(v.status == VacancyStatus.FOUND for v in found)
@@ -334,6 +442,7 @@ async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
             batch = state.deduplicate(cards, profile, page)
             pending += batch
             await state.open_all(batch)
+        await state.research_employers()
         outcome = SearchOutcome(RunStatus.COMPLETED)
         if state.all_failed():
             outcome = SearchOutcome(RunStatus.FAILED, Reason.ALL_VACANCIES_FAILED)
@@ -350,6 +459,8 @@ async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
         outcome = SearchOutcome(RunStatus.STOPPED, Reason.BUDGET)
     except _SearchFailed:
         outcome = SearchOutcome(RunStatus.FAILED, Reason.INTERNAL_ERROR)
+    except _DossierFailed:
+        outcome = SearchOutcome(RunStatus.FAILED, Reason.DOSSIER_FAILED)
     state.count_not_opened()
     try:
         state.save()

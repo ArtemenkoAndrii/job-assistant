@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm
 
 from jobfinder.config import Settings
+from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
 from jobfinder.storage.file_store import InMemoryFileStore
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
 from jobfinder.storage.runs_repo import InMemoryRunRepository
@@ -121,6 +122,11 @@ def vacancies_repo() -> InMemoryVacancyRepository:
 
 
 @pytest.fixture
+def dossiers_repo() -> InMemoryDossierRepository:
+    return InMemoryDossierRepository()
+
+
+@pytest.fixture
 def profiles_repo() -> InMemoryProfileRepository:
     return InMemoryProfileRepository()
 
@@ -144,6 +150,7 @@ def make_client(
     profiles_repo: InMemoryProfileRepository,
     file_store: InMemoryFileStore,
     vacancies_repo: InMemoryVacancyRepository,
+    dossiers_repo: InMemoryDossierRepository,
 ) -> Callable[..., TestClient]:
     def make(gateway: Any = None, **overrides: Any) -> TestClient:
         values: dict[str, Any] = {
@@ -162,6 +169,7 @@ def make_client(
             files=file_store,
             gateway=gateway,
             vacancies_repo=vacancies_repo,
+            dossiers_repo=dossiers_repo,
         )
         return TestClient(app, base_url=f"https://{HOST}", follow_redirects=False)
 

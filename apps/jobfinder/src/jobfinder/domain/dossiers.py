@@ -6,7 +6,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -108,12 +108,7 @@ class EmployerSearch(_Model):
         return value[:MAX_RESULTS] if isinstance(value, list) else value
 
 
-class DossierStatus(StrEnum):
-    """A matched vacancy's dossier state (R2, R10); `None` on `Vacancy` means not yet reached."""
-
-    BUILT = "built"
-    SKIPPED_LIMIT = "skipped_limit"
-    FAILED = "failed"
+DOSSIER_RETENTION = timedelta(days=90)  # NFR-P3; independent of the run's 12 months (R11)
 
 
 @dataclass

@@ -14,6 +14,7 @@ def build_dev() -> Dependencies:
     from jobfinder.browser.mcp_session import HttpMcpSession
     from jobfinder.llm.gateway import LlmGateway
     from jobfinder.notify.email_channel import EmailChannel
+    from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
     from jobfinder.storage.lease import InMemoryLease
     from jobfinder.storage.ledger import InMemoryCostLedger
     from jobfinder.storage.page_loads import InMemoryPageLoadCounter
@@ -34,6 +35,7 @@ def build_dev() -> Dependencies:
         holder=uuid.uuid4().hex,
         profiles=InMemoryProfileRepository(),
         vacancies=InMemoryVacancyRepository(),
+        dossiers=InMemoryDossierRepository(),
         llm_factory=lambda: LlmGateway(
             InMemoryCostLedger(), InMemorySecretReader(), get_settings().llm_monthly_cap_usd
         ),
@@ -45,6 +47,7 @@ def build() -> Dependencies:
     from jobfinder.browser.mcp_session import HttpMcpSession
     from jobfinder.llm.gateway import LlmGateway
     from jobfinder.notify.email_channel import EmailChannel
+    from jobfinder.storage.dossiers_repo import FirestoreDossierRepository
     from jobfinder.storage.lease import FirestoreLease
     from jobfinder.storage.ledger import FirestoreCostLedger
     from jobfinder.storage.page_loads import FirestorePageLoadCounter
@@ -66,6 +69,7 @@ def build() -> Dependencies:
         holder=os.environ.get("CLOUD_RUN_EXECUTION") or uuid.uuid4().hex,
         profiles=FirestoreProfileRepository(),
         vacancies=FirestoreVacancyRepository(),
+        dossiers=FirestoreDossierRepository(),
         llm_factory=lambda: LlmGateway(
             FirestoreCostLedger(),
             SecretManagerReader(settings.project_number),

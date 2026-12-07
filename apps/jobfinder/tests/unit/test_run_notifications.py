@@ -7,6 +7,7 @@ from email import message_from_bytes
 from typing import Any
 
 import httpx
+import pytest
 
 from jobfinder.domain.profiles import Profile, RequirementsFields, ResumeFields
 from jobfinder.domain.runs import Reason, RunStatus
@@ -224,5 +225,26 @@ def test_a_run_where_every_vacancy_failed_emails_the_owner() -> None:
     h = Harness([page])
     h.go()
     assert (h.stored.status, h.stored.reason) == (RunStatus.FAILED, Reason.ALL_VACANCIES_FAILED)
+    assert len(h.channel.sent) == 1
+    assert h.stored.delivery and h.stored.delivery["ok"] is True
+
+
+def test_a_run_where_two_employers_could_not_be_researched_emails_the_owner_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import jobfinder.pipeline.search_run as search_run
+    from jobfinder.llm.gateway import LlmError
+
+    async def failing(*_args: Any, **_kwargs: Any) -> Any:
+        raise LlmError("model_error")
+
+    monkeypatch.setattr(search_run, "research_company", failing)
+    pages = [
+        [FakeCard("Job A", "First Co", job_id="9000000001")],
+        [FakeCard("Job B", "Second Co", job_id="9000000002")],
+    ]
+    h = Harness(pages)
+    h.go()
+    assert (h.stored.status, h.stored.reason) == (RunStatus.FAILED, Reason.DOSSIER_FAILED)
     assert len(h.channel.sent) == 1
     assert h.stored.delivery and h.stored.delivery["ok"] is True
