@@ -264,3 +264,24 @@ def test_ac23_open_disclosure_has_no_horizontal_scroll_and_no_axe_violations(
           .filter(m => m.w < 44 || m.h < 44)"""
     )
     assert small == [], small
+
+
+def test_the_closed_disclosure_shows_a_marker_at_360_px_and_prints_open(
+    browser: Any, live: Live
+) -> None:
+    page = open_page(browser, *VIEWPORTS["360"])
+    dossier_state(page, live)
+    marker = page.evaluate(
+        f"getComputedStyle(document.querySelector('{DISCLOSURE} summary'), '::before').content"
+    )
+    assert "\u25b8" in marker, marker
+    assert page.locator(f"{DISCLOSURE} summary").inner_text().strip() == "Employer details"
+    page.locator(f"{DISCLOSURE} summary").click()
+    opened = page.evaluate(
+        f"getComputedStyle(document.querySelector('{DISCLOSURE} summary'), '::before').content"
+    )
+    assert "\u25be" in opened, opened
+    page.locator(f"{DISCLOSURE} summary").click()
+    page.emulate_media(media="print")
+    assert page.evaluate(f"document.querySelector('{DISCLOSURE}').open") is False
+    assert page.locator(f"{DISCLOSURE} dd").first.is_visible()

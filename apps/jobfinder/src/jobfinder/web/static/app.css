@@ -85,13 +85,15 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .dossier-note { font-style: italic; }
 .dossier-disclosure { margin: 0 0 0.75rem; }
 .dossier-disclosure summary { display: flex; align-items: center; min-height: 44px; min-width: 44px; font-weight: 600; cursor: pointer; }
+.dossier-disclosure summary::before { content: "\25B8" / ""; flex: none; width: 1.25rem; }
+.dossier-disclosure[open] summary::before { content: "\25BE" / ""; }
 .dossier-disclosure summary:focus-visible, .dossier a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .dossier { display: grid; gap: 0.25rem; margin: 0; }
 .dossier dt { margin-top: 0.5rem; font-weight: 600; }
 .dossier dd { margin: 0; overflow-wrap: anywhere; }
 .dossier a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
-@media (min-width: 80rem) {
-  /* Read inline, with no tap and no JavaScript: show the content of a closed disclosure. */
+@media (min-width: 80rem), print {
+  /* Read inline, with no tap and no JavaScript, and in a saved PDF: show the content of a closed disclosure. */
   .dossier-disclosure::details-content { content-visibility: visible; display: block; }
 }
 .tick { display: flex; align-items: center; gap: 0.75rem; min-height: 44px; }
