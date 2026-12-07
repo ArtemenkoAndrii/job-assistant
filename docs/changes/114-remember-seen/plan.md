@@ -18,7 +18,7 @@ All paths under `apps/jobfinder/` unless noted.
 | `src/jobfinder/domain/profiles.py` | `Profile.remember_seen: bool = True` (R1). |
 | `src/jobfinder/domain/runs.py` | `Run.remember_seen: bool = True` (R7). |
 | `src/jobfinder/storage/profiles_repo.py` | `set_remember_seen(profile_id, value) -> bool` in the Protocol, the in-memory repo (like `set_active`, `model_copy`) and the Firestore repo (`update`, `NotFound` → False). Documents without the field load as on via the model default. |
-| `src/jobfinder/storage/runs_repo.py` | `create_search_run(profile_id, now, remember_seen=True)` in the Protocol and both repos; `_new_run` sets it; Firestore create writes `remember_seen`; `_to_run` reads `data.get("remember_seen", True)`. |
+| `src/jobfinder/storage/runs_repo.py` | `create_search_run(profile_id, now, *, remember_seen: bool)` (required keyword, no default, so a future caller such as the #31 scheduler must pass the profile's value) in the Protocol and both repos; `_new_run` sets it; Firestore create writes `remember_seen`; `_to_run` reads `data.get("remember_seen", True)`. |
 | `src/jobfinder/web/runs.py` | `run_now` passes `profile.remember_seen` to `create_search_run`. `_view` unchanged. |
 | `src/jobfinder/web/profiles.py` | `create_profile` takes `remember_seen: str = Form("")` and stores `bool(remember_seen)`; new `POST /profiles/{id}/remember-seen` (form field `value` = `on`/`off`, anything else → 400, unknown profile → 404, 303 to `/profiles`), next to `activate`/`deactivate`, same CSRF/Origin middleware (no new auth code). |
 | `src/jobfinder/web/templates/profile_new.html` | Labelled checkbox `remember_seen`, checked by default, with the one-line cost hint (UX). Re-render on error keeps the user's choice (pass it into `_form_page`). |
