@@ -8,7 +8,13 @@ typed filter fields and no description or page text (NFR-P1).
 import threading
 from typing import Any, Protocol
 
-from jobfinder.domain.vacancies import FailReason, Vacancy, VacancyFields, VacancyStatus
+from jobfinder.domain.vacancies import (
+    DossierStatus,
+    FailReason,
+    Vacancy,
+    VacancyFields,
+    VacancyStatus,
+)
 
 COLLECTION = "vacancies"
 
@@ -109,6 +115,8 @@ def _to_doc(vacancy: Vacancy) -> dict[str, Any]:
         "created_at": vacancy.created_at,
         "expire_at": vacancy.expire_at,
         "page": vacancy.page,
+        "dossier_id": vacancy.dossier_id,
+        "dossier_status": vacancy.dossier_status.value if vacancy.dossier_status else None,
     }
     if vacancy.fields is not None:
         fields = vacancy.fields.model_dump(mode="json")
@@ -158,6 +166,10 @@ def _from_doc(doc_id: str, data: dict[str, Any]) -> Vacancy:
         link=data.get("link"),
         fields=fields,
         page=data.get("page"),
+        dossier_id=data.get("dossier_id"),
+        dossier_status=DossierStatus(data["dossier_status"])
+        if data.get("dossier_status")
+        else None,
     )
 
 

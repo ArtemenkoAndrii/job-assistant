@@ -6,9 +6,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from jobfinder.domain.dossiers import DOSSIER_RETENTION, Dossier, StoredDossier
 from jobfinder.domain.keys import title_key
 from jobfinder.domain.runs import RETENTION_SEARCH, RunStatus
 from jobfinder.domain.vacancies import Vacancy, VacancyStatus
+from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
 from jobfinder.storage.file_store import InMemoryFileStore
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
 from jobfinder.storage.runs_repo import InMemoryRunRepository
@@ -36,6 +38,73 @@ def vacancy(n: int, profile: str, run: str) -> Vacancy:
         created_at=NOW,
         expire_at=NOW + RETENTION_SEARCH,
     )
+
+
+def dossier(n: int, profile: str, run: str) -> StoredDossier:
+    return StoredDossier(
+        id=f"d{n}",
+        run_id=run,
+        profile_id=profile,
+        company_key="acme",
+        dossier=Dossier(),
+        created_at=NOW,
+        expire_at=NOW + DOSSIER_RETENTION,
+    )
+
+
+def test_ac18_the_delete_removes_the_profiles_dossiers_with_its_runs_and_vacancies(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    file_store: InMemoryFileStore,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    dossiers_repo: InMemoryDossierRepository,
+) -> None:
+    for n in range(2):
+        profiles_repo.create(make_profile(n))
+        file_store.put(f"profiles/id{n}/resume.txt", b"r")
+        file_store.put(f"profiles/id{n}/requirements.md", b"q")
+    mine, _ = runs_repo.create_search_run("id0", NOW)
+    other, _ = runs_repo.create_search_run("id1", NOW)
+    vacancies_repo.add(vacancy(1, "id0", mine.id))
+    vacancies_repo.add(vacancy(2, "id1", other.id))
+    dossiers_repo.add(dossier(1, "id0", mine.id))
+    dossiers_repo.add(dossier(2, "id1", other.id))
+
+    response = client.post("/profiles/id0/delete", headers=post_headers(owner_headers))
+    assert response.status_code == 303
+    assert set(dossiers_repo.dossiers) == {"d2"}
+
+
+def test_ac18_a_second_delete_after_a_failure_still_removes_the_dossiers(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    file_store: InMemoryFileStore,
+    runs_repo: InMemoryRunRepository,
+    dossiers_repo: InMemoryDossierRepository,
+) -> None:
+    profiles_repo.create(make_profile(0))
+    file_store.put("profiles/id0/resume.txt", b"r")
+    file_store.put("profiles/id0/requirements.md", b"q")
+    run, _ = runs_repo.create_search_run("id0", NOW)
+    dossiers_repo.add(dossier(1, "id0", run.id))
+    real = dossiers_repo.delete_for_profile
+    failing = {"on": True}
+
+    def flaky(profile_id: str) -> int:
+        if failing["on"]:
+            raise OSError("firestore down")
+        return real(profile_id)
+
+    dossiers_repo.delete_for_profile = flaky  # type: ignore[method-assign]
+    headers = post_headers(owner_headers)
+    assert client.post("/profiles/id0/delete", headers=headers).status_code == 500
+    assert profiles_repo.list() != []  # the profile stays until everything is gone
+    failing["on"] = False
+    assert client.post("/profiles/id0/delete", headers=headers).status_code == 303
+    assert dossiers_repo.dossiers == {} and profiles_repo.list() == []
 
 
 def test_ac49_the_delete_removes_runs_and_vacancies_of_that_profile_only(

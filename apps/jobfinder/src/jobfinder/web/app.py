@@ -12,6 +12,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from jobfinder import __version__
 from jobfinder.config import Settings, check_startup, get_settings
 from jobfinder.llm.gateway import LlmGateway
+from jobfinder.storage.dossiers_repo import (
+    DossierRepository,
+    FirestoreDossierRepository,
+    InMemoryDossierRepository,
+)
 from jobfinder.storage.file_store import CloudStorageFileStore, FileStore, InMemoryFileStore
 from jobfinder.storage.ledger import FirestoreCostLedger, InMemoryCostLedger
 from jobfinder.storage.profiles_repo import (
@@ -75,6 +80,7 @@ def create_app(
     files: FileStore | None = None,
     gateway: LlmGateway | None = None,
     vacancies_repo: VacancyRepository | None = None,
+    dossiers_repo: DossierRepository | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     check_startup(settings)
@@ -92,6 +98,9 @@ def create_app(
     )
     app.state.vacancies = vacancies_repo or (
         InMemoryVacancyRepository() if settings.is_dev else FirestoreVacancyRepository()
+    )
+    app.state.dossiers = dossiers_repo or (
+        InMemoryDossierRepository() if settings.is_dev else FirestoreDossierRepository()
     )
     app.state.job_starter = job_starter or (
         NoopJobStarter()

@@ -114,6 +114,15 @@ class FailReason(StrEnum):
     DETAILS_NOT_FOUND = "details_not_found"  # the details pane was not in the page: tried again
 
 
+class DossierStatus(StrEnum):
+    """A matched vacancy's dossier state (#28 R2, R10); `None` on `Vacancy` means not yet reached.
+    Defined here, not in `dossiers.py`, which imports `Vacancy`."""
+
+    BUILT = "built"
+    SKIPPED_LIMIT = "skipped_limit"
+    FAILED = "failed"
+
+
 class FoundReason(StrEnum):
     LIMIT = "limit"
     BLOCKED = "blocked"
@@ -159,6 +168,8 @@ class Vacancy:
     link: str | None = None
     fields: VacancyFields | None = None
     page: int | None = None  # the search page (0 or 1) its card was read on, to find it again
+    dossier_id: str | None = None  # the stored dossier of its company in this run (#28 R11)
+    dossier_status: DossierStatus | None = None  # `None`: the employer was not reached
 
     @property
     def match_key(self) -> str | None:

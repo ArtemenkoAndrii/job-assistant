@@ -9,13 +9,24 @@ from typing import Any
 
 import pytest
 
+import jobfinder.pipeline.search_run as search_run_module
 from jobfinder.browser.gateway import BrowserGateway
-from jobfinder.domain.keys import title_key
+from jobfinder.domain.dossiers import Dossier, DossierFact, SalaryBasis, SalaryEstimate
+from jobfinder.domain.keys import company_key, title_key
 from jobfinder.domain.profiles import Profile, RequirementsFields, ResumeFields
 from jobfinder.domain.runs import RETENTION_SEARCH, Reason, Run, RunStatus
-from jobfinder.domain.vacancies import FailReason, FoundReason, Vacancy, VacancyStatus
-from jobfinder.llm.gateway import LlmGateway
-from jobfinder.pipeline.search_run import MAX_OPENED, SearchDeps, execute
+from jobfinder.domain.vacancies import (
+    DossierStatus,
+    FailReason,
+    FoundReason,
+    SalaryPeriod,
+    Vacancy,
+    VacancySalary,
+    VacancyStatus,
+)
+from jobfinder.llm.gateway import BudgetExceeded, LlmError, LlmGateway
+from jobfinder.pipeline.search_run import EMPLOYER_LIMIT, MAX_OPENED, SearchDeps, execute
+from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
 from jobfinder.storage.ledger import InMemoryCostLedger
 from jobfinder.storage.page_loads import InMemoryPageLoadCounter
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
@@ -28,6 +39,39 @@ from tests.unit.linkedin_fakes import FakeCard, FakeLinkedIn, fake_answers
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 PHONE = "+34 600 123 456"
 EMAIL = "alex.private@example.com"
+
+
+class FakeResearch:
+    """Stands in for `research_company`: records each call, answers a canned dossier per company
+    and raises on demand. `research_company` itself is tested in test_dossier_llm."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, str | None, bool]] = []
+        self.dossiers: dict[str, Dossier] = {}
+        self.errors: dict[str, Exception] = {}
+
+    async def __call__(
+        self,
+        _gateway: LlmGateway,
+        company: str,
+        title: str,
+        location: str | None,
+        *,
+        salary_known: bool,
+    ) -> Dossier:
+        self.calls.append((company, title, location, salary_known))
+        if company in self.errors:
+            raise self.errors[company]
+        return self.dossiers.get(
+            company, Dossier(business=[DossierFact(text="Does things.", url="https://e.com/a")])
+        )
+
+
+@pytest.fixture(autouse=True)
+def research(monkeypatch: pytest.MonkeyPatch) -> FakeResearch:
+    fake = FakeResearch()
+    monkeypatch.setattr(search_run_module, "research_company", fake)
+    return fake
 
 
 @dataclass
@@ -112,7 +156,9 @@ def setup(
         clock=lambda: NOW,
         redact_values=("Profile One", EMAIL),
     )
-    deps = SearchDeps(runs, profiles, vacancies, browser, llm, lambda: NOW)
+    deps = SearchDeps(
+        runs, profiles, vacancies, InMemoryDossierRepository(), browser, llm, lambda: NOW
+    )
     return Setup(deps, run, fake, model, ledger, profile)
 
 
@@ -431,3 +477,157 @@ def test_two_failed_attempts_or_one_success_do_not_end_the_run_failed() -> None:
     assert setup([cards("A", "B", clickable=False)]).go().status == RunStatus.COMPLETED
     mixed = cards("A", "B", clickable=False) + cards("C")
     assert setup([mixed]).go().status == RunStatus.COMPLETED
+
+
+# -- #28 PR2b: the employer-research phase (R2, R8-R11; AC15-AC17) ---------------------------
+
+
+def by_company(companies: list[str], *, per_page: int = 13, **change: Any) -> list[list[FakeCard]]:
+    """One vacancy per company, split over two search pages, with unique titles and ids."""
+    made = [
+        FakeCard(f"Job {n}", name, job_id=str(9_100_000_000 + n), **change)
+        for n, name in enumerate(companies)
+    ]
+    return [made[:per_page], made[per_page:]]
+
+
+def test_ac15_only_the_first_employer_limit_companies_are_researched(
+    research: FakeResearch,
+) -> None:
+    companies = [f"Company{n}" for n in range(25)]  # 25 vacancies, 25 distinct companies
+    s = setup(by_company(companies))
+    result = s.go()
+    assert result.status == RunStatus.COMPLETED
+    assert [c[0] for c in research.calls] == companies[:EMPLOYER_LIMIT]
+    vacancies = s.deps.vacancies.by_run(s.run.id)  # type: ignore[attr-defined]
+    assert len(vacancies) == 25
+    in_limit = [v for v in vacancies if v.company in companies[:EMPLOYER_LIMIT]]
+    over = [v for v in vacancies if v.company not in companies[:EMPLOYER_LIMIT]]
+    assert all(v.dossier_status == DossierStatus.BUILT and v.dossier_id for v in in_limit)
+    assert all(
+        v.dossier_status == DossierStatus.SKIPPED_LIMIT
+        and v.dossier_id is None
+        and v.status == VacancyStatus.MATCHED
+        for v in over
+    )
+    assert len(over) == 5
+    assert s.deps.runs.get(s.run.id).counters["employers_researched"] == EMPLOYER_LIMIT  # type: ignore[union-attr]
+    assert len(s.deps.dossiers.by_run(s.run.id)) == EMPLOYER_LIMIT
+
+
+def test_ac16_two_vacancies_of_one_company_share_one_dossier(research: FakeResearch) -> None:
+    s = setup([cards("A1", "A2", company="Acme Software S.L."), cards("B1", company="Other")])
+    s.go()
+    assert [c[0] for c in research.calls] == ["Acme Software S.L.", "Other"]  # one call per company
+    first, second = s.vacancies["A1"], s.vacancies["A2"]
+    assert first.dossier_id is not None and first.dossier_id == second.dossier_id
+    stored = s.deps.dossiers.by_run_and_company(s.run.id, company_key("Acme Software S.L."))
+    assert stored is not None and stored.id == first.dossier_id
+    assert s.vacancies["B1"].dossier_id != first.dossier_id
+
+
+def test_the_first_matched_vacancys_title_and_location_are_the_search_input(
+    research: FakeResearch,
+) -> None:
+    s = setup([cards("A1", "A2", company="Acme", location="Málaga (Remote)")])
+    s.go()
+    assert research.calls == [("Acme", "A1", "Málaga (Remote)", False)]
+
+
+def test_a_vacancy_stating_its_own_salary_tells_research_the_salary_is_known(
+    research: FakeResearch,
+) -> None:
+    pages = [cards("A1", company="Acme", answer={"salary": {"min": 60000, "currency": "EUR"}})]
+    s = setup(pages)
+    s.go()
+    assert research.calls[-1][3] is True
+
+
+def test_ac17_a_first_failure_continues_with_the_next_company(research: FakeResearch) -> None:
+    research.errors["Acme"] = LlmError("model_error")
+    s = setup([cards("A1", "A2", company="Acme"), cards("B1", company="Other")])
+    result = s.go()
+    assert result.status == RunStatus.COMPLETED
+    for title in ("A1", "A2"):
+        v = s.vacancies[title]
+        assert (v.status, v.dossier_status, v.dossier_id) == (
+            VacancyStatus.MATCHED,
+            DossierStatus.FAILED,
+            None,
+        )
+    assert s.vacancies["B1"].dossier_status == DossierStatus.BUILT
+    assert len(s.deps.dossiers.by_run(s.run.id)) == 1
+
+
+def test_ac17_a_second_failure_ends_the_run_failed_and_keeps_what_was_stored(
+    research: FakeResearch,
+) -> None:
+    research.errors["Bad1"] = LlmError("model_error")
+    research.errors["Bad2"] = LlmError("timeout")
+    s = setup(by_company(["Good", "Bad1", "Bad2"], per_page=2))
+    result = s.go()
+    assert (result.status, result.reason) == (RunStatus.FAILED, Reason.DOSSIER_FAILED)
+    assert s.vacancies["Job 0"].dossier_status == DossierStatus.BUILT
+    assert s.vacancies["Job 1"].dossier_status == DossierStatus.FAILED
+    assert s.vacancies["Job 2"].dossier_status == DossierStatus.FAILED
+    assert len(s.deps.dossiers.by_run(s.run.id)) == 1  # nothing already stored is lost
+    assert all(v.status == VacancyStatus.MATCHED for v in s.vacancies.values())
+
+
+def test_a_budget_stop_in_research_is_not_a_dossier_failure(research: FakeResearch) -> None:
+    research.errors["Acme"] = BudgetExceeded("employer-search")
+    s = setup([cards("A1", company="Acme"), cards("B1", company="Other")])
+    result = s.go()
+    assert (result.status, result.reason) == (RunStatus.STOPPED, Reason.BUDGET)
+    assert s.vacancies["A1"].status == VacancyStatus.MATCHED
+    assert s.vacancies["A1"].dossier_status is None  # not reached: a later run takes it again
+
+
+def test_a_vacancy_already_researched_is_not_researched_again_on_a_resume(
+    research: FakeResearch,
+) -> None:
+    s = setup([cards("A1", company="Acme")])
+    s.go()
+    s.go_resumed()
+    assert [c[0] for c in research.calls] == ["Acme"]
+    assert len(s.deps.dossiers.by_run(s.run.id)) == 1
+
+
+def test_r8_a_low_salary_estimate_skips_the_vacancy_by_filter(research: FakeResearch) -> None:
+    research.dossiers["Acme"] = Dossier(
+        salary_estimate=SalaryEstimate(
+            salary=VacancySalary(min=20000, max=30000, currency="EUR", period=SalaryPeriod.YEAR),
+            basis=SalaryBasis.COMPANY_LEVEL,
+            url="https://e.com/a",
+        )
+    )
+    requirements = {"salary": {"min": 50000, "currency": "EUR"}}
+    s = setup([cards("A1", company="Acme"), cards("B1", company="Other")], requirements)
+    s.go()
+    low = s.vacancies["A1"]
+    assert (low.status, low.reason) == (VacancyStatus.SKIPPED_BY_FILTER, "salary")
+    assert low.dossier_status == DossierStatus.BUILT and low.dossier_id  # still has its dossier
+    assert s.vacancies["B1"].status == VacancyStatus.MATCHED
+    counters = s.deps.runs.get(s.run.id).counters  # type: ignore[union-attr]
+    assert (counters["matched"], counters["filtered"]) == (1, 1)
+
+
+def test_r8_a_vacancy_stating_its_own_salary_is_never_refiltered(research: FakeResearch) -> None:
+    research.dossiers["Acme"] = Dossier(
+        salary_estimate=SalaryEstimate(
+            salary=VacancySalary(min=1000, max=2000, currency="EUR", period=SalaryPeriod.YEAR),
+            basis=SalaryBasis.ROLE_SPECIFIC,
+            url="https://e.com/a",
+        )
+    )
+    requirements = {"salary": {"min": 50000, "currency": "EUR"}}
+    answer = {"salary": {"min": 60000, "max": 70000, "currency": "EUR", "period": "year"}}
+    s = setup([cards("A1", company="Acme", answer=answer)], requirements)
+    s.go()
+    assert s.vacancies["A1"].status == VacancyStatus.MATCHED
+
+
+def test_the_run_without_matched_vacancies_researches_nobody(research: FakeResearch) -> None:
+    s = setup([cards("A1", company="Acme")], {"excluded_companies": ["Acme"]})
+    s.go()
+    assert research.calls == []
