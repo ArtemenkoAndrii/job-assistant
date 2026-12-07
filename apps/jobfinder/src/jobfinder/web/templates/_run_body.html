@@ -5,6 +5,21 @@
     <h3>{{ v.title }}</h3>
     <p>{{ v.company }}{% if v.location %} · {{ v.location }}{% endif %}</p>
     <p><span class="badge">{{ v.status }}</span>{% if v.reason %} {{ v.reason }}{% endif %}</p>
+    {% if v.dossier_note %}<p class="dossier-note">{{ v.dossier_note }}</p>{% endif %}
+    {% if v.dossier %}
+    <details class="dossier-disclosure">
+      <summary>Employer</summary>
+      <dl class="dossier">
+        {% for label, lines in v.dossier.facets %}
+        <dt>{{ label }}</dt>
+        {% if lines %}
+        {% for f in lines %}<dd>{{ f.text }}{% if f.link %} <a href="{{ f.link }}" rel="noopener noreferrer" target="_blank">Source<span class="visually-hidden">: {{ label }}, {{ v.title }}</span></a>{% endif %}</dd>
+        {% endfor %}
+        {% else %}<dd class="empty">Nothing found</dd>{% endif %}
+        {% endfor %}
+      </dl>
+    </details>
+    {% endif %}
     {% if v.link %}<a class="button button-link secondary" href="{{ v.link }}" rel="noopener noreferrer" target="_blank">Open on LinkedIn<span class="visually-hidden">: {{ v.title }}</span></a>{% endif %}
   </li>
   {% endfor %}

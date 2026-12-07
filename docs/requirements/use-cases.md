@@ -143,6 +143,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   - A6. Kill switch turned on during the run → stop after the current step; status *stopped*.
   - A7. Unexpected error that ends the run (a crash, a bug) → status *failed* with a reason code; what was stored stays; the user gets an email ([ADR-0014](../adr/0014-run-problem-notifications.md)). A single vacancy that fails is A2 and sends no email.
 - **Result:** packages for matching vacancies and a complete record of what was skipped, failed and why.
+- **Built in #28:** steps 4 and 5: one dossier per company per run for the first 20 employers (up to two searches, and one retry of the first), stored for 90 days; the re-filter by the dossier's pay estimate; a run ends *failed* (`dossier_failed`) when two employers cannot be researched.
 
 ### UC-08 Handle a blocked run
 
@@ -170,6 +171,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   1. The user opens a profile → list of runs: date, status, vacancies found, packages prepared, vacancies applied to, cost.
   2. Opens a run → table of vacancies: title, company, source, channel, status (*prepared, applied, skipped, skipped by filter, failed*) and the reason for skips and failures.
 - **Result:** full traceability of every run.
+- **Built in #28:** each matched vacancy on the run page has an *Employer* disclosure (business, rating, pros, cons, pay, interview; each line links to its source), closed on a phone and open inline on a wide screen. A vacancy beyond the employer limit, or whose research failed, shows one line instead; once a dossier has expired it says "Employer details expired".
 
 ### UC-11 Review an application package
 

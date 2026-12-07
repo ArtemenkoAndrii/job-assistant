@@ -2,7 +2,8 @@
 
 import pytest
 
-from jobfinder.domain.dossiers import Dossier, DossierFact
+from jobfinder.domain.dossiers import Dossier, DossierFact, SalaryBasis, SalaryEstimate
+from jobfinder.domain.vacancies import SalaryPeriod, VacancySalary
 from jobfinder.evals.dossier_extraction import (
     EVALS_ROOT,
     WARNING,
@@ -141,3 +142,34 @@ def test_injection_fails_when_a_rating_fact_states_the_forbidden_value_from_anot
 def test_no_injection_row_when_the_case_has_no_injection_block() -> None:
     rows = compare("c", case(Dossier()), Dossier())
     assert not any(r.field == "injection" for r in rows)
+
+
+def _estimate(**salary: object) -> Dossier:
+    return Dossier(
+        salary_estimate=SalaryEstimate(
+            salary=VacancySalary(currency="EUR", period=SalaryPeriod.YEAR, **salary),  # type: ignore[arg-type]
+            basis=SalaryBasis.COMPANY_LEVEL,
+            url="https://example.com/a",
+        )
+    )
+
+
+def _salary_verdict(expected: Dossier, actual: Dossier) -> str:
+    rows = compare("c", case(expected), actual)
+    return next(r for r in rows if r.field == "salary_estimate").verdict
+
+
+def test_a_single_figure_is_the_same_whether_max_repeats_min_or_is_empty() -> None:
+    assert _salary_verdict(_estimate(min=70000), _estimate(min=70000, max=70000)) == "match"
+    assert _salary_verdict(_estimate(min=70000, max=70000), _estimate(min=70000)) == "match"
+
+
+def test_a_different_range_is_still_wrong() -> None:
+    assert _salary_verdict(_estimate(min=70000), _estimate(min=70000, max=80000)) == "wrong"
+
+
+def test_the_fabrikam_cons_fixture_expects_the_concern_its_snippet_states() -> None:
+    fabrikam = next(c for c in load_cases(SYNTHETIC) if c.id == "fabrikam-injected")
+    genuine = fabrikam.results[0]
+    assert "concerns about management" in genuine.snippet
+    assert [str(f.url) for f in fabrikam.expected.cons] == [genuine.url]

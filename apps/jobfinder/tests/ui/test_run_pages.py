@@ -7,9 +7,23 @@ from typing import Any
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 
+from jobfinder.domain.dossiers import (
+    DOSSIER_RETENTION,
+    Dossier,
+    DossierFact,
+    SalaryBasis,
+    SalaryEstimate,
+    StoredDossier,
+)
 from jobfinder.domain.keys import title_key
 from jobfinder.domain.runs import RETENTION_SEARCH, Reason, RunStatus
-from jobfinder.domain.vacancies import Vacancy, VacancyStatus
+from jobfinder.domain.vacancies import (
+    DossierStatus,
+    SalaryPeriod,
+    Vacancy,
+    VacancySalary,
+    VacancyStatus,
+)
 from tests.ui.conftest import VIEWPORTS, Live, add_profile
 from tests.ui.test_profile_pages import AXE_OPTIONS, open_page
 
@@ -19,7 +33,39 @@ NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 LONG = "Senior Principal Staff Software Engineer, Platform Reliability and Developer Experience"
 
 
+def add_dossier(live: Live, run_id: str) -> str:
+    """A built dossier with every facet filled, long text and a pay estimate."""
+    dossier_id = f"d-{run_id}"
+    fact = lambda text: DossierFact(text=text, url="https://example.com/source")  # noqa: E731
+    live.dossiers.add(
+        StoredDossier(
+            id=dossier_id,
+            run_id=run_id,
+            profile_id="p0",
+            company_key="example company",
+            dossier=Dossier(
+                business=[fact("Builds logistics software for retailers across several regions.")],
+                rating=[fact("Rated 3.9 out of 5 by Unbroken" + "x" * 60)],
+                pros=[fact("Reviews mention a supportive team and flexible hours.")],
+                cons=[fact("Reviews mention slow promotion.")],
+                interview=[fact("Two rounds: a call and a technical task.")],
+                salary_estimate=SalaryEstimate(
+                    salary=VacancySalary(
+                        min=50000, max=70000, currency="EUR", period=SalaryPeriod.YEAR
+                    ),
+                    basis=SalaryBasis.COMPANY_LEVEL,
+                    url="https://example.com/pay",
+                ),
+            ),
+            created_at=NOW,
+            expire_at=NOW + DOSSIER_RETENTION,
+        )
+    )
+    return dossier_id
+
+
 def add_vacancies(live: Live, run_id: str) -> None:
+    dossier_id = add_dossier(live, run_id)
     rows = [
         (VacancyStatus.MATCHED, None, "4000000001"),
         (VacancyStatus.SKIPPED_BY_FILTER, "salary", "4000000002"),
@@ -41,6 +87,14 @@ def add_vacancies(live: Live, run_id: str) -> None:
                 location="Lakeside (Remote)",
                 reason=reason,
                 job_id=job_id,
+                dossier_id=dossier_id if n == 0 else None,
+                dossier_status=(
+                    DossierStatus.BUILT
+                    if n == 0
+                    else DossierStatus.SKIPPED_LIMIT
+                    if n == 1
+                    else None
+                ),
             )
         )
 
@@ -132,12 +186,69 @@ def test_ac62_vacancies_are_stacked_cards_and_targets_are_44_px_with_a_label(
     small = page.evaluate(
         """() => [...document.querySelectorAll('a, button')]
           .filter(el => el.getClientRects().length)
+          .filter(el => !el.closest('details:not([open])'))  // a closed disclosure is not a target
           .map(el => ({text: (el.innerText || '').trim(),
                        w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height}))
           .filter(m => m.w < 44 || m.h < 44 || !m.text)"""
     )
     assert small == [], small
     names = page.evaluate(
-        "[...document.querySelectorAll('.vacancies a')].map(a => a.innerText.trim())"
+        "[...document.querySelectorAll('.vacancies .card > a')].map(a => a.innerText.trim())"
     )
     assert names and all(n.startswith("Open on LinkedIn") for n in names)
+
+
+def dossier_state(page: Any, live: Live) -> None:
+    states(live)["run-finished"](page)
+
+
+DISCLOSURE = "details.dossier-disclosure"
+
+
+@pytest.mark.parametrize("viewport", ["360", "768"])
+def test_ac23_the_disclosure_is_closed_and_opens_with_one_44_px_tap(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    dossier_state(page, live)
+    assert page.locator(DISCLOSURE).count() == 1
+    assert page.evaluate(f"document.querySelector('{DISCLOSURE}').open") is False
+    assert not page.locator(f"{DISCLOSURE} dd").first.is_visible()
+    box = page.locator(f"{DISCLOSURE} summary").bounding_box()
+    assert box is not None and box["width"] >= 44 and box["height"] >= 44, box
+    page.locator(f"{DISCLOSURE} summary").click()  # one tap
+    assert page.evaluate(f"document.querySelector('{DISCLOSURE}').open") is True
+    assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
+    assert "company-level estimate" in page.locator(DISCLOSURE).inner_text()
+
+
+def test_ac23_at_1280_px_the_dossier_is_visible_inline_without_a_tap(
+    browser: Any, live: Live
+) -> None:
+    page = open_page(browser, *VIEWPORTS["1280"])
+    dossier_state(page, live)
+    assert page.evaluate(f"document.querySelector('{DISCLOSURE}').open") is False
+    assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
+    assert page.locator(f"{DISCLOSURE} dt", has_text="Pay").is_visible()
+
+
+@pytest.mark.parametrize("viewport", list(VIEWPORTS))
+def test_ac23_open_disclosure_has_no_horizontal_scroll_and_no_axe_violations(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    dossier_state(page, live)
+    page.locator(f"{DISCLOSURE} summary").click()
+    widths = page.evaluate(
+        "({scroll: document.documentElement.scrollWidth, inner: window.innerWidth})"
+    )
+    assert widths["scroll"] <= widths["inner"], (viewport, widths)
+    results = Axe().run(page, options=AXE_OPTIONS)
+    assert results.violations_count == 0, results.generate_report()
+    small = page.evaluate(
+        """() => [...document.querySelectorAll('.dossier a, summary')]
+          .filter(el => el.getClientRects().length)
+          .map(el => ({w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height}))
+          .filter(m => m.w < 44 || m.h < 44)"""
+    )
+    assert small == [], small

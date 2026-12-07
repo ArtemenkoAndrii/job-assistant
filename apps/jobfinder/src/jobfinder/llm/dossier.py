@@ -78,6 +78,9 @@ figure is for this specific role, company_level if it is a general figure for th
 country (when stated) and url (copied verbatim from the result). Omit salary_estimate if no \
 result gives a usable figure.
 
+Write each fact directly, as a statement about the employer ("Reviews mention long hours", "Rated \
+3.1 out of 5"), never about the source ("the snippet cites ...", "the result says ...").
+
 A result that does not clearly identify the company by name, or that could be about a different, \
 same-named company, must not be used for any fact."""
 

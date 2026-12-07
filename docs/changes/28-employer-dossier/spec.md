@@ -105,7 +105,7 @@ No other contradiction with an accepted ADR was found.
 
 **Pipeline**
 
-- **AC15** *(PR2b, unit)* — Given 25 matched vacancies at 12 distinct companies and the employer limit in force (8 until ADR-0016 is accepted), when research runs, then the first 8 distinct companies in match order are researched and the other companies' vacancies stay *matched* with `dossier_status = skipped_limit` and no dossier.
+- **AC15** *(PR2b, unit)* — Given 25 matched vacancies at 25 distinct companies and the employer limit of 20 (ADR-0016), when research runs, then the first 20 distinct companies in match order are researched and the other companies' vacancies stay *matched* with `dossier_status = skipped_limit` and no dossier.
 - **AC16** *(PR2b, unit)* — Given two matched vacancies of the same company in one run, when research runs, then at most two `employer-search` requests and one or two `dossier-synthesis` calls are made for that company (R9), and both vacancies reference the same stored dossier.
 - **AC17** *(PR2b, unit)* — Given a request 1 `employer-search` or first `dossier-synthesis` failure for one company, when it happens the first time in a run, then the run continues with the next company and that company's vacancies are *matched* with `dossier_status = failed`; given a second such failure in the same run, then the run ends *failed* with reason `dossier_failed`, nothing already stored is lost, and the owner is emailed once. Given a **request 2 or second `dossier-synthesis` failure** instead, then that company's dossier stays `dossier_status = built` from request 1, without a `salary_estimate`, and this does **not** count toward the two-failure rule.
 

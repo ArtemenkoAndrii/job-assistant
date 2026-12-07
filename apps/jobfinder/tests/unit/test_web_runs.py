@@ -7,13 +7,29 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from jobfinder.domain.dossiers import (
+    DOSSIER_RETENTION,
+    Dossier,
+    DossierFact,
+    SalaryBasis,
+    SalaryEstimate,
+    StoredDossier,
+)
 from jobfinder.domain.keys import title_key
 from jobfinder.domain.profiles import RequirementsFields
 from jobfinder.domain.runs import RETENTION_SEARCH, Reason, RunStatus
-from jobfinder.domain.vacancies import Vacancy, VacancyStatus
+from jobfinder.domain.vacancies import (
+    DossierStatus,
+    SalaryPeriod,
+    Vacancy,
+    VacancySalary,
+    VacancyStatus,
+)
+from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
 from jobfinder.storage.runs_repo import InMemoryRunRepository
 from jobfinder.storage.vacancies_repo import InMemoryVacancyRepository
+from jobfinder.web.run_view import estimate_row
 from tests.conftest import FakeJobStarter
 from tests.unit.test_web_profiles import make_profile
 from tests.unit.web_helpers import post_headers
@@ -282,3 +298,236 @@ def test_a_stale_card_is_shown_in_the_not_opened_group(
         "The browser lost the card; the next run tries again"
         in html.partition("Not opened</h2>")[2]
     )
+
+
+# -- #28 PR3: the employer dossier on the run page (AC19 to AC24) ----------------------------
+
+
+def stored_dossier(n: int, run: str, dossier: Dossier) -> StoredDossier:
+    return StoredDossier(
+        id=f"d{n}",
+        run_id=run,
+        profile_id="id0",
+        company_key="acme",
+        dossier=dossier,
+        created_at=NOW,
+        expire_at=NOW + DOSSIER_RETENTION,
+    )
+
+
+def run_with(runs_repo: InMemoryRunRepository, profiles_repo: InMemoryProfileRepository) -> str:
+    profiles_repo.create(make_profile(0))
+    run, _ = runs_repo.create_search_run("id0", NOW)
+    runs_repo.finish(run.id, RunStatus.COMPLETED, NOW)
+    return run.id
+
+
+def fact(text: str, url: str = "https://example.com/a") -> DossierFact:
+    return DossierFact(text=text, url=url)
+
+
+def test_ac19_a_built_dossier_is_a_disclosure_with_every_facet_and_source_links(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    dossiers_repo: InMemoryDossierRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    dossiers_repo.add(
+        stored_dossier(
+            1,
+            run_id,
+            Dossier(
+                business=[fact("Makes widgets.", "https://example.com/biz")],
+                rating=[fact("Rated 4.1 out of 5.")],
+                pros=[fact("Good team.")],
+                interview=[fact("Two rounds.")],
+            ),
+        )
+    )
+    vacancies_repo.add(
+        vacancy(
+            1, run_id, VacancyStatus.MATCHED, dossier_id="d1", dossier_status=DossierStatus.BUILT
+        )
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert (
+        '<details class="dossier-disclosure">' in html
+        and '<details class="dossier-disclosure" open' not in html
+    )
+    for label in ("Business", "Rating", "Pros", "Cons", "Pay", "Interview"):
+        assert f"<dt>{label}</dt>" in html
+    assert 'href="https://example.com/biz"' in html and "Makes widgets." in html
+    # A facet with nothing found says so, in one line, naming no site.
+    assert html.count('<dd class="empty">Nothing found</dd>') == 2  # cons and pay
+    assert "Employers researched" in html
+
+
+def test_the_pay_facet_shows_the_estimate_even_when_salary_notes_are_empty(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    dossiers_repo: InMemoryDossierRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    estimate = SalaryEstimate(
+        salary=VacancySalary(min=50000, max=70000, currency="EUR", period=SalaryPeriod.YEAR),
+        basis=SalaryBasis.COMPANY_LEVEL,
+        url="https://example.com/pay",
+    )
+    dossiers_repo.add(stored_dossier(1, run_id, Dossier(salary_estimate=estimate)))
+    vacancies_repo.add(
+        vacancy(
+            1, run_id, VacancyStatus.MATCHED, dossier_id="d1", dossier_status=DossierStatus.BUILT
+        )
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert "Estimated pay: 50,000 to 70,000 EUR per year (company-level estimate)" in html
+    assert 'href="https://example.com/pay"' in html
+    assert html.count('<dd class="empty">Nothing found</dd>') == 5  # every facet but Pay
+
+
+def test_a_role_specific_estimate_is_not_called_company_level() -> None:
+    estimate = SalaryEstimate(
+        salary=VacancySalary(min=60000, currency="EUR", period=SalaryPeriod.YEAR),
+        basis=SalaryBasis.ROLE_SPECIFIC,
+        url="https://example.com/pay",
+    )
+    row = estimate_row(estimate)
+    assert row is not None and row.text == "Estimated pay: from 60,000 EUR per year"
+
+
+def test_an_estimate_with_no_amount_adds_no_pay_line() -> None:
+    estimate = SalaryEstimate(
+        salary=VacancySalary(currency="EUR"),
+        basis=SalaryBasis.COMPANY_LEVEL,
+        url="https://example.com/pay",
+    )
+    assert estimate_row(estimate) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "text"),
+    [
+        (DossierStatus.SKIPPED_LIMIT, "Not researched this run"),
+        (DossierStatus.FAILED, "Employer research could not be completed"),
+    ],
+)
+def test_ac20_a_skipped_or_failed_dossier_is_one_line_and_no_content(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    status: DossierStatus,
+    text: str,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    vacancies_repo.add(vacancy(1, run_id, VacancyStatus.MATCHED, dossier_status=status))
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert text in html and "dossier-disclosure" not in html
+
+
+def test_a_vacancy_never_reached_shows_no_dossier_line(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    vacancies_repo.add(vacancy(1, run_id, VacancyStatus.MATCHED))
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert "dossier-note" not in html and "dossier-disclosure" not in html
+
+
+def test_a_dossier_that_expired_shows_one_line_not_an_error(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    vacancies_repo.add(
+        vacancy(
+            1,
+            run_id,
+            VacancyStatus.MATCHED,
+            dossier_id="gone",
+            dossier_status=DossierStatus.BUILT,
+        )
+    )
+    response = client.get(f"/runs/{run_id}", headers=owner_headers)
+    assert response.status_code == 200
+    assert "Employer details expired" in response.text
+    assert "dossier-disclosure" not in response.text
+
+
+def test_ac21_a_refiltered_vacancy_reads_like_a_hard_salary_skip(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    dossiers_repo: InMemoryDossierRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    dossiers_repo.add(stored_dossier(1, run_id, Dossier(business=[fact("Makes widgets.")])))
+    vacancies_repo.add(
+        vacancy(
+            1,
+            run_id,
+            VacancyStatus.SKIPPED_BY_FILTER,
+            reason="salary",
+            dossier_id="d1",
+            dossier_status=DossierStatus.BUILT,
+        )
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert "Salary below your minimum" in html and "Skipped" in html
+
+
+def test_ac22_dossier_text_is_escaped_and_only_https_sources_are_links(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    dossiers_repo: InMemoryDossierRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    dossiers_repo.add(
+        stored_dossier(
+            1,
+            run_id,
+            Dossier(
+                business=[fact("<script>alert(1)</script>", "javascript:alert(1)")],
+                pros=[fact('"><img src=x>', "http://example.com/plain")],
+                rating=[fact("ok", "https://example.com/ok")],
+            ),
+        )
+    )
+    vacancies_repo.add(
+        vacancy(
+            1, run_id, VacancyStatus.MATCHED, dossier_id="d1", dossier_status=DossierStatus.BUILT
+        )
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert "<script>" not in html and "<img" not in html
+    assert "&lt;script&gt;" in html
+    assert "javascript:" not in html and "http://example.com" not in html
+    assert 'href="https://example.com/ok"' in html
+
+
+def test_ac24_the_dossier_page_makes_no_network_call() -> None:
+    import socket
+
+    from tests.conftest import NetworkBlockedError
+
+    with socket.socket() as sock, pytest.raises(NetworkBlockedError):
+        sock.connect(("example.com", 443))  # the autouse guard is on for every test in this file

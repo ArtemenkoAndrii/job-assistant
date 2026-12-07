@@ -158,9 +158,11 @@ def _salary_tuple(dossier: Dossier) -> tuple[Any, ...] | None:
     if estimate is None:
         return None
     salary = estimate.salary
+    # {min: X, max: X} and {min: X, max: null} state the same pay: a single figure.
+    high = None if salary.max == salary.min else salary.max
     return (
         salary.min,
-        salary.max,
+        high,
         _norm(salary.currency),
         _norm(salary.period.value if salary.period else None),
         estimate.basis.value,
