@@ -117,6 +117,7 @@ class Run:
     start_error: bool = False
     trigger: str = TRIGGER_VALIDATION
     profile_id: str | None = None  # search runs only
+    remember_seen: bool = True  # the profile's setting when the run was created (#114)
     counters: dict[str, int] = field(default_factory=dict)
     cost_by_step: dict[str, float] = field(default_factory=dict)
     delivery: dict[str, object] | None = None  # the run-level email (PR3b)

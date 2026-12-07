@@ -10,6 +10,7 @@ from jobfinder.domain.profiles import Profile, RequirementsFields, ResumeFields
 from jobfinder.storage.file_store import InMemoryFileStore
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
 from tests.unit.web_helpers import (
+    HOST,
     REQUIREMENT_FIELDS,
     RESUME_FIELDS,
     gateway_for,
@@ -245,3 +246,74 @@ def test_ac44_a_failed_file_delete_keeps_the_document_and_a_retry_completes(
     failing["on"] = False
     assert client.post("/profiles/id0/delete", headers=headers).status_code == 303
     assert profiles_repo.list() == [] and file_store.files == {}
+
+
+def test_114_ac1_a_profile_stored_without_the_setting_reads_as_on() -> None:
+    document = make_profile(0).model_dump(mode="json")
+    document.pop("remember_seen")
+    assert Profile.model_validate(document).remember_seen is True
+
+
+def test_114_ac2_the_form_offers_a_checked_box_and_the_save_stores_the_choice(
+    client: TestClient, owner_headers: dict[str, str], profiles_repo: InMemoryProfileRepository
+) -> None:
+    form = client.get("/profiles/new", headers=owner_headers).text
+    assert 'name="remember_seen"' in form and "checked" in form
+    assert "Remember already seen" in form
+    payload = payload_of(preview(client, owner_headers))
+    save(client, owner_headers, payload)  # the box is not sent: off
+    save(client, owner_headers, payload, name="Kept", extra={"remember_seen": "on"})
+    by_name = {p.name: p for p in profiles_repo.list()}
+    assert by_name["Backend roles"].remember_seen is False
+    assert by_name["Kept"].remember_seen is True
+
+
+def test_114_ac2_a_refused_save_keeps_the_choice_in_the_form(
+    client: TestClient, owner_headers: dict[str, str]
+) -> None:
+    refused = client.post(
+        "/profiles",
+        data={"name": "", "fields": ""},
+        files={"resume": ("resume.txt", b"x"), "requirements": ("requirements.md", b"y")},
+        headers=post_headers(owner_headers),
+    )
+    assert (
+        refused.status_code == 400 and " checked" not in refused.text.split("remember_seen")[1][:80]
+    )
+
+
+def test_114_ac3_ac16_the_card_control_flips_the_setting_and_shows_the_hint(
+    client: TestClient, owner_headers: dict[str, str], profiles_repo: InMemoryProfileRepository
+) -> None:
+    profiles_repo.create(make_profile(0))
+    profiles_repo.create(make_profile(1))
+    headers = post_headers(owner_headers)
+    body = client.get("/profiles", headers=owner_headers).text
+    assert "Re-opens already-seen vacancies" not in body and "Re-open seen vacancies" in body
+    off = client.post("/profiles/id0/remember-seen", data={"value": "off"}, headers=headers)
+    assert off.status_code == 303
+    body = client.get("/profiles", headers=owner_headers).text
+    assert body.count("Re-opens already-seen vacancies") == 1  # only Profile 0
+    assert "Stop re-opening" in body and profiles_repo.get("id0").remember_seen is False  # type: ignore[union-attr]
+    assert profiles_repo.get("id1").remember_seen is True  # type: ignore[union-attr]
+    client.post("/profiles/id0/remember-seen", data={"value": "on"}, headers=headers)
+    assert (
+        "Re-opens already-seen vacancies" not in client.get("/profiles", headers=owner_headers).text
+    )
+
+
+def test_114_ac4_the_toggle_is_refused_without_the_owner_or_a_good_origin_and_for_bad_input(
+    client: TestClient, owner_headers: dict[str, str], profiles_repo: InMemoryProfileRepository
+) -> None:
+    profiles_repo.create(make_profile(0))
+    path, data = "/profiles/id0/remember-seen", {"value": "off"}
+    foreign = {**owner_headers, "origin": "https://evil.example.com"}
+    assert client.post(path, data=data, headers=foreign).status_code == 403
+    assert client.post(path, data=data, headers=owner_headers).status_code == 403
+    assert client.post(path, data=data, headers={"origin": f"https://{HOST}"}).status_code == 401
+    assert profiles_repo.get("id0").remember_seen is True  # type: ignore[union-attr]
+    headers = post_headers(owner_headers)
+    assert (
+        client.post("/profiles/nope/remember-seen", data=data, headers=headers).status_code == 404
+    )
+    assert client.post(path, data={"value": "maybe"}, headers=headers).status_code == 400

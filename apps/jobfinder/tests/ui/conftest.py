@@ -37,11 +37,12 @@ class Live:
     dossiers: InMemoryDossierRepository
 
 
-def add_profile(live: Live, n: int, *, active: bool = False) -> str:
+def add_profile(live: Live, n: int, *, active: bool = False, remember_seen: bool = True) -> str:
     profile = Profile(
         id=f"p{n}",
         name=f"Backend roles {n}",
         active=active,
+        remember_seen=remember_seen,
         created_at=datetime(2026, 12, 1 + n, tzinfo=UTC),
         resume_path=f"profiles/p{n}/resume.txt",
         requirements_path=f"profiles/p{n}/requirements.md",

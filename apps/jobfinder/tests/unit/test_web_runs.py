@@ -132,7 +132,7 @@ def test_ac55_a_finished_run_shows_counts_cost_rows_and_a_separate_not_opened_gr
     vacancies_repo: InMemoryVacancyRepository,
 ) -> None:
     profiles_repo.create(make_profile(0))
-    run, _ = runs_repo.create_search_run("id0", NOW)
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     runs_repo.mark_running(run.id, NOW)
     runs_repo.save_progress(
         run.id,
@@ -182,7 +182,7 @@ def test_ac56_only_a_blocked_run_offers_resume_with_what_to_do(
     job_starter: FakeJobStarter,
 ) -> None:
     profiles_repo.create(make_profile(0))
-    run, _ = runs_repo.create_search_run("id0", NOW)
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     runs_repo.finish(run.id, RunStatus.BLOCKED, NOW, reason=Reason.LOGIN_WALL)
     html = client.get(f"/runs/{run.id}", headers=owner_headers).text
     assert "Sign in to A-1" in html and "then resume the run" in html and "Resume run" in html
@@ -205,7 +205,7 @@ def test_ac57_values_are_escaped_and_only_digit_ids_become_links(
     vacancies_repo: InMemoryVacancyRepository,
 ) -> None:
     profiles_repo.create(make_profile(0))
-    run, _ = runs_repo.create_search_run("id0", NOW)
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     runs_repo.finish(run.id, RunStatus.COMPLETED, NOW)
     vacancies_repo.add(
         vacancy(
@@ -240,7 +240,9 @@ def test_ac58_the_list_is_empty_or_holds_the_latest_twenty_newest_first(
     assert "No runs yet" in client.get("/runs", headers=owner_headers).text
     profiles_repo.create(make_profile(0))
     for n in range(22):
-        run, _ = runs_repo.create_search_run("id0", NOW.replace(day=1 + n // 2, hour=n % 2))
+        run, _ = runs_repo.create_search_run(
+            "id0", NOW.replace(day=1 + n // 2, hour=n % 2), remember_seen=True
+        )
         runs_repo.finish(run.id, RunStatus.COMPLETED, NOW)
     html = client.get("/runs", headers=owner_headers).text
     assert html.count('class="card"') == 20 and "Profile 0" in html and "Completed" in html
@@ -269,7 +271,7 @@ def test_ac60_a_missing_run_is_404_and_the_fragment_is_the_body_only(
 ) -> None:
     assert client.get("/runs/nope", headers=owner_headers).status_code == 404
     profiles_repo.create(make_profile(0))
-    run, _ = runs_repo.create_search_run("id0", NOW)
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     fragment = client.get(f"/runs/{run.id}", headers={**owner_headers, "hx-request": "true"})
     assert "<html" not in fragment.text and 'id="run"' in fragment.text
     assert fragment.headers["cache-control"] == "no-store"
@@ -290,7 +292,7 @@ def test_a_stale_card_is_shown_in_the_not_opened_group(
     vacancies_repo: InMemoryVacancyRepository,
 ) -> None:
     profiles_repo.create(make_profile(0))
-    run, _ = runs_repo.create_search_run("id0", NOW)
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     runs_repo.finish(run.id, RunStatus.COMPLETED, NOW)
     vacancies_repo.add(vacancy(1, run.id, VacancyStatus.FOUND, reason="stale_card"))
     html = client.get(f"/runs/{run.id}", headers=owner_headers).text
@@ -317,7 +319,7 @@ def stored_dossier(n: int, run: str, dossier: Dossier) -> StoredDossier:
 
 def run_with(runs_repo: InMemoryRunRepository, profiles_repo: InMemoryProfileRepository) -> str:
     profiles_repo.create(make_profile(0))
-    run, _ = runs_repo.create_search_run("id0", NOW)
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     runs_repo.finish(run.id, RunStatus.COMPLETED, NOW)
     return run.id
 
@@ -531,3 +533,22 @@ def test_ac24_the_dossier_page_makes_no_network_call() -> None:
 
     with socket.socket() as sock, pytest.raises(NetworkBlockedError):
         sock.connect(("example.com", 443))  # the autouse guard is on for every test in this file
+
+
+def test_114_run_now_copies_the_setting_and_the_page_shows_the_line_only_when_off(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+) -> None:
+    line = "Already-seen vacancies were opened again (profile setting)"
+    profiles_repo.create(make_profile(0))
+    profiles_repo.set_remember_seen("id0", False)
+    client.post("/profiles/id0/runs", headers=post_headers(owner_headers))
+    (run,) = runs_repo.runs.values()
+    assert run.remember_seen is False
+    assert line in client.get(f"/runs/{run.id}", headers=owner_headers).text
+    profiles_repo.set_remember_seen("id0", True)  # a later change does not change the run
+    assert line in client.get(f"/runs/{run.id}", headers=owner_headers).text
+    on, _ = runs_repo.create_search_run("id1", NOW, remember_seen=True)
+    assert line not in client.get(f"/runs/{on.id}", headers=owner_headers).text

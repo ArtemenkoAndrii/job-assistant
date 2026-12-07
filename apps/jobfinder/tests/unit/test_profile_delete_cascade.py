@@ -65,8 +65,8 @@ def test_ac18_the_delete_removes_the_profiles_dossiers_with_its_runs_and_vacanci
         profiles_repo.create(make_profile(n))
         file_store.put(f"profiles/id{n}/resume.txt", b"r")
         file_store.put(f"profiles/id{n}/requirements.md", b"q")
-    mine, _ = runs_repo.create_search_run("id0", NOW)
-    other, _ = runs_repo.create_search_run("id1", NOW)
+    mine, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
+    other, _ = runs_repo.create_search_run("id1", NOW, remember_seen=True)
     vacancies_repo.add(vacancy(1, "id0", mine.id))
     vacancies_repo.add(vacancy(2, "id1", other.id))
     dossiers_repo.add(dossier(1, "id0", mine.id))
@@ -88,7 +88,7 @@ def test_ac18_a_second_delete_after_a_failure_still_removes_the_dossiers(
     profiles_repo.create(make_profile(0))
     file_store.put("profiles/id0/resume.txt", b"r")
     file_store.put("profiles/id0/requirements.md", b"q")
-    run, _ = runs_repo.create_search_run("id0", NOW)
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     dossiers_repo.add(dossier(1, "id0", run.id))
     real = dossiers_repo.delete_for_profile
     failing = {"on": True}
@@ -119,11 +119,11 @@ def test_ac49_the_delete_removes_runs_and_vacancies_of_that_profile_only(
         profiles_repo.create(make_profile(n))
         file_store.put(f"profiles/id{n}/resume.txt", b"r")
         file_store.put(f"profiles/id{n}/requirements.md", b"q")
-    done, _ = runs_repo.create_search_run("id0", NOW)
+    done, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     runs_repo.finish(done.id, RunStatus.COMPLETED, NOW)
-    active, _ = runs_repo.create_search_run("id0", NOW + timedelta(days=7))
+    active, _ = runs_repo.create_search_run("id0", NOW + timedelta(days=7), remember_seen=True)
     runs_repo.mark_running(active.id, NOW)
-    other, _ = runs_repo.create_search_run("id1", NOW)
+    other, _ = runs_repo.create_search_run("id1", NOW, remember_seen=True)
     vacancies_repo.add(vacancy(1, "id0", done.id))
     vacancies_repo.add(vacancy(2, "id0", active.id))
     vacancies_repo.add(vacancy(3, "id1", other.id))
@@ -146,7 +146,7 @@ def test_ac49_a_second_delete_after_a_failure_completes(
     profiles_repo.create(make_profile(0))
     file_store.put("profiles/id0/resume.txt", b"r")
     file_store.put("profiles/id0/requirements.md", b"q")
-    run, _ = runs_repo.create_search_run("id0", NOW)
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
     vacancies_repo.add(vacancy(1, "id0", run.id))
     real = file_store.delete
     failing = {"on": True}

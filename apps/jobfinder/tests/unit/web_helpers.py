@@ -96,10 +96,11 @@ def save(
     payload: str,
     name: str = "Backend roles",
     files: dict[str, tuple[str, bytes]] | None = None,
+    extra: dict[str, str] | None = None,
 ) -> Any:
     return client.post(
         "/profiles",
-        data={"name": name, "fields": payload},
+        data={"name": name, "fields": payload, **(extra or {})},
         files=files or uploads(),
         headers=post_headers(headers),
     )

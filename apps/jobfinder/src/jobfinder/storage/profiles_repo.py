@@ -31,6 +31,10 @@ class ProfileRepository(Protocol):
         """False if there is no such profile."""
         ...
 
+    def set_remember_seen(self, profile_id: str, value: bool) -> bool:
+        """False if there is no such profile."""
+        ...
+
     def delete(self, profile_id: str) -> None:
         """Remove the document; a missing one is not an error."""
         ...
@@ -63,6 +67,14 @@ class InMemoryProfileRepository:
             if current is None:
                 return False
             self.profiles[profile_id] = current.model_copy(update={"active": active})
+            return True
+
+    def set_remember_seen(self, profile_id: str, value: bool) -> bool:
+        with self._lock:
+            current = self.profiles.get(profile_id)
+            if current is None:
+                return False
+            self.profiles[profile_id] = current.model_copy(update={"remember_seen": value})
             return True
 
     def delete(self, profile_id: str) -> None:
@@ -125,6 +137,15 @@ class FirestoreProfileRepository:
 
         try:
             self._collection().document(profile_id).update({"active": active})
+        except NotFound:
+            return False
+        return True
+
+    def set_remember_seen(self, profile_id: str, value: bool) -> bool:
+        from google.api_core.exceptions import NotFound
+
+        try:
+            self._collection().document(profile_id).update({"remember_seen": value})
         except NotFound:
             return False
         return True

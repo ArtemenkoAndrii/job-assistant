@@ -50,6 +50,12 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
         add_profile(live, 1)
         page.goto(f"{live.base}/profiles")
 
+    def off(page: Any) -> None:
+        add_profile(live, 0, remember_seen=False)
+        add_profile(live, 1)
+        page.goto(f"{live.base}/profiles")
+        assert page.locator("text=Re-opens already-seen vacancies").count() == 1
+
     def full(page: Any) -> None:
         for n in range(3):
             add_profile(live, n)
@@ -80,6 +86,7 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
     return {
         "profiles-empty": empty,
         "profiles-two": two,
+        "profiles-off": off,
         "profiles-full": full,
         "new-empty": new_empty,
         "new-error": new_error,
@@ -92,6 +99,7 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
 STATE_NAMES = [
     "profiles-empty",
     "profiles-two",
+    "profiles-off",
     "profiles-full",
     "new-empty",
     "new-error",

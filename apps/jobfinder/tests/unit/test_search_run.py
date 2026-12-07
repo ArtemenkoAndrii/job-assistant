@@ -115,6 +115,7 @@ def setup(
     answer: Any = None,
     fake: FakeLinkedIn | None = None,
     spent: float = 0.0,
+    remember_seen: bool = True,
 ) -> Setup:
     runs, profiles, vacancies = (
         InMemoryRunRepository(),
@@ -135,7 +136,7 @@ def setup(
         ),
     )
     profiles.create(profile)
-    run, _ = runs.create_search_run(profile.id, NOW)
+    run, _ = runs.create_search_run(profile.id, NOW, remember_seen=remember_seen)
     fake = fake or FakeLinkedIn(pages)
     model = ScriptedModel(answer or fake_answers(pages, fit))
     ledger = InMemoryCostLedger()
@@ -631,3 +632,104 @@ def test_the_run_without_matched_vacancies_researches_nobody(research: FakeResea
     s = setup([cards("A1", company="Acme")], {"excluded_companies": ["Acme"]})
     s.go()
     assert research.calls == []
+
+
+# --- #114: the profile setting "remember already seen" ---------------------------------------
+
+
+def _already_seen(s: Setup) -> int:
+    run = s.deps.runs.get(s.run.id)
+    assert run is not None
+    return run.counters.get("already_seen", 0)
+
+
+def test_114_ac6_off_matched_and_skipped_vacancies_of_earlier_runs_are_opened_again() -> None:
+    s = setup([cards("M", "S")], remember_seen=False)
+    stored(s, "M", VacancyStatus.MATCHED)
+    stored(s, "S", VacancyStatus.SKIPPED_BY_FILTER, "salary")
+    s.go()
+    assert len(s.fake.clicks) == 2 and _already_seen(s) == 0
+    assert {v.status for v in s.vacancies.values()} == {VacancyStatus.MATCHED}
+
+
+def test_114_ac7_off_an_unreadable_page_stays_seen() -> None:
+    s = setup([cards("P")], remember_seen=False)
+    stored(s, "P", VacancyStatus.FAILED, FailReason.PAGE_UNREADABLE.value)
+    s.go()
+    assert s.fake.clicks == [] and s.vacancies == {} and _already_seen(s) == 1
+
+
+def test_114_ac8_off_an_excluded_company_gets_a_new_skipped_record_without_opening() -> None:
+    s = setup(
+        [[FakeCard("Role", "Contoso Inc.")]],
+        {"excluded_companies": ["Contoso"]},
+        remember_seen=False,
+    )
+    stored(s, "Role", VacancyStatus.SKIPPED_BY_FILTER, "excluded_company", company="Contoso Inc.")
+    s.go()
+    assert s.fake.clicks == []
+    assert s.vacancies["Role"].status == VacancyStatus.SKIPPED_BY_FILTER
+    assert len(s.deps.vacancies.vacancies) == 2  # type: ignore[attr-defined]
+
+
+def test_114_ac9_off_the_limit_still_bounds_the_run() -> None:
+    first, second = cards(*[f"A{i}" for i in range(15)]), cards(*[f"B{i}" for i in range(15)])
+    s = setup([first, second], remember_seen=False)
+    for card in first + second:
+        stored(s, card.title, VacancyStatus.MATCHED)
+    s.go()
+    states = [v.status for v in s.vacancies.values()]
+    assert len(s.fake.clicks) == MAX_OPENED and states.count(VacancyStatus.FOUND) == 5
+    assert {v.reason for v in s.vacancies.values() if v.status == VacancyStatus.FOUND} == {"limit"}
+
+
+def test_114_ac10_off_a_repeat_within_the_run_is_dropped() -> None:
+    by_id = [
+        FakeCard("Same", "Acme Inc.", job_id="9000000001"),
+        FakeCard("Same", "ACME", job_id="9000000001"),
+    ]
+    no_id = [FakeCard("Role", "Acme"), FakeCard("Role", "Acme Inc.")]
+    for page in (by_id, no_id):
+        s = setup([page], remember_seen=False)
+        s.go()
+        assert len(s.fake.clicks) == 1 and _already_seen(s) == 1
+
+
+def test_114_ac11_ac12_off_a_new_record_per_run_leaves_the_old_one_alone(
+    research: FakeResearch,
+) -> None:
+    s = setup([cards("M")], remember_seen=False)
+    stored(s, "M", VacancyStatus.MATCHED)
+    s.go()
+    old = s.deps.vacancies.vacancies["old-M"]  # type: ignore[attr-defined]
+    assert old.run_id == "old-run" and old.status == VacancyStatus.MATCHED
+    new = s.vacancies["M"]
+    assert new.id != old.id and new.status == VacancyStatus.MATCHED
+    assert new.dossier_status is not None and old.dossier_status is None
+    assert [c[0] for c in research.calls] == ["Acme"]
+
+
+def test_114_ac13_the_setting_is_fixed_when_the_run_is_created() -> None:
+    s = setup([cards("M")], remember_seen=True)
+    stored(s, "M", VacancyStatus.MATCHED)
+    s.deps.profiles.set_remember_seen("p1", False)
+    s.go()
+    assert s.fake.clicks == [] and _already_seen(s) == 1
+    nxt, _ = s.deps.runs.create_search_run("p2", NOW, remember_seen=False)
+    assert nxt.remember_seen is False and s.run.remember_seen is True
+
+
+def test_114_ac14_ac17_off_a_resumed_run_does_not_open_its_own_decided_vacancies() -> None:
+    pages = [cards("X", "Y", "Z")]
+    s = setup(pages, fake=BlockingLinkedIn(pages, block_on_click=2), remember_seen=False)
+    stored(s, "X", VacancyStatus.MATCHED)  # an earlier run's record
+    assert s.go().status == RunStatus.BLOCKED
+    assert s.vacancies["X"].status == VacancyStatus.MATCHED
+    s.deps.profiles.set_remember_seen("p1", True)
+    clicks_before = len(s.fake.clicks)
+    s.go_resumed()
+    own_x = [v for v in s.deps.vacancies.by_run(s.run.id) if v.title == "X"]  # type: ignore[attr-defined]
+    assert len(own_x) == 1
+    assert len(s.fake.clicks) - clicks_before == 2  # only Y and Z; X is not opened again
+    run = s.deps.runs.get(s.run.id)
+    assert run is not None and run.remember_seen is False

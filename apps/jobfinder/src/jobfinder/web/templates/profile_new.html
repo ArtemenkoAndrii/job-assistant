@@ -21,6 +21,12 @@
     {% if errors[key] %}<p class="error" id="{{ key }}-error" role="alert">{{ errors[key] }}</p>{% endif %}
   </div>
   {% endfor %}
+  <div class="field">
+    <label class="tick" for="remember_seen"><input id="remember_seen" name="remember_seen" type="checkbox" value="on"
+           aria-describedby="remember-hint"{% if remember_seen %} checked{% endif %}>
+      Remember already seen</label>
+    <p class="hint" id="remember-hint">Off: runs open vacancies this profile has already decided on again, which costs more.</p>
+  </div>
   <button class="button" type="submit" hx-post="/profiles/preview" hx-target="#preview"
           hx-encoding="multipart/form-data" hx-disabled-elt="this" hx-indicator="#loading">Preview</button>
   <p id="loading" class="htmx-indicator muted" role="status">Reading files…</p>

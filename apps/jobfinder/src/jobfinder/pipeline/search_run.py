@@ -153,6 +153,11 @@ class _Run:
     def load_history(self, profile: Profile) -> None:
         """One read of the profile's stored vacancies, compared in memory (spec Design, Data)."""
         seen = self.deps.vacancies.seen(profile.id)
+        if not self.run.remember_seen:
+            # #114: ignore matched and skipped records of other runs. This run's own records stay
+            # seen, so a resumed run does not open a vacancy it already decided; `page_unreadable`
+            # failures (the only failed records in `seen`) stay seen too.
+            seen = [v for v in seen if v.run_id == self.run.id or v.status == VacancyStatus.FAILED]
         self.known_ids = {v.match_key for v in seen if v.match_key}
         self.known_titles = {v.title_key for v in seen}
         again = self.deps.vacancies.reopenable(profile.id)

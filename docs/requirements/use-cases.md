@@ -79,7 +79,8 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
      - work permit / visa sponsorship, notice period, relocation willingness;
      - optional tailoring notes (e.g. "emphasize Kotlin") and overrides (e.g. years with a technology).
   4. The system extracts both files and shows a short preview — contacts from the resume; positions, salary, location and exclusions from the requirements — so the user can see they were read correctly.
-  5. The user saves; the profile is created **inactive**.
+  5. The user may clear **Remember already seen** (on by default, #114). The setting is explained under UC-04.
+  6. The user saves; the profile is created **inactive**.
 - **Alternative flows:**
   - A1. Already 3 profiles → "New profile" is disabled with an explanation.
   - A2. Unsupported format, empty or unreadable file (e.g. scanned PDF) → error, nothing saved.
@@ -91,6 +92,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 
 - **Actor:** User.
 - **Main flow (activate):** the user activates a profile → it is included in scheduled runs (UC-06).
+- **Remember already seen (#114):** a profile attribute, on by default. While on, a run does not open a vacancy the profile has already decided on (*matched*, *skipped by filter*, *failed: page unreadable*). The user can turn it off on the profile's card; while off, the card says so, runs open *matched* and *skipped by filter* vacancies again (within the run limits; each run keeps its own records) and the run page says so. It stays off until the user turns it on.
 - **Alternative flows:**
   - A1. Deactivate → no new scheduled runs; history and packages stay.
   - A2. Replace the resume or requirements file → applies to future runs only; existing packages keep the resume they were built with.
@@ -125,7 +127,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   1. **Search** LinkedIn and Glassdoor with the profile's criteria, within the browsing limits.
   2. **Deduplicate**:
      - drop vacancies listed in the **applied registry** (UC-15) within the re-apply period — for every profile, not only the one that applied;
-     - drop vacancies already processed for this profile in earlier runs;
+     - drop vacancies already processed for this profile in earlier runs, unless the profile's **Remember already seen** setting is off (UC-04, #114): then *matched* and *skipped by filter* vacancies are processed again and only *failed: page unreadable* stays dropped;
      - merge the same vacancy found on both sources.
   3. **Hard-filter**: salary, location, work type, stack, excluded companies. Rejected vacancies are kept with the reason (*skipped by filter*).
   4. **Research** each remaining employer, up to the employer limit (NFR-B4): one dossier per company per run, built entirely through the LLM provider's hosted web search — at most two search requests per company ([ADR-0016](../adr/0016-employer-research-web-search.md)). LinkedIn, Glassdoor, the company's own website, news, salary and review sites are reached only as search results, never browsed directly. Every fact keeps a link to the search result it came from.
