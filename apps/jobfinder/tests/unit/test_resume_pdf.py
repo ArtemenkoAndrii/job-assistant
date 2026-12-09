@@ -238,3 +238,26 @@ def test_stored_strings_stay_literal_and_trigger_no_fetch(monkeypatch: pytest.Mo
     text = flat(text_of(_pdf(resume)))
     assert "<img src='https://example.com/x.png'>" in text and "file:///etc/passwd" in text
     assert all(url.startswith("file:") for url in attempted)  # fonts only, nothing from the text
+
+
+def test_ac10_the_font_check_fails_when_a_system_font_is_embedded_instead_of_inter() -> None:
+    """The negative case: the bug that once shipped DejaVu must not pass AC10 or the smoke check."""
+    from weasyprint import HTML
+
+    fallback = HTML(string="<p>Hello world, no @font-face here</p>").write_pdf()
+    assert fallback is not None
+    fonts = inter_fonts(reader(fallback))
+    assert fonts and not any(fonts.values()), fonts
+
+
+def test_ac10_a_stylesheet_loaded_without_the_shared_font_configuration_is_caught() -> None:
+    """The fifth pitfall: `@font-face` is ignored unless the same FontConfiguration goes to both
+    `CSS(...)` and `write_pdf(...)`; the PDF then silently falls back to a system font."""
+    from weasyprint import CSS, HTML
+
+    sheet = CSS(filename=str(PACKAGE_DIR / "modern.css"))  # no font_config: the bug
+    document = HTML(string="<body><p>Hello</p></body>", base_url=f"{PACKAGE_DIR.as_uri()}/")
+    broken = document.write_pdf(stylesheets=[sheet])
+    assert broken is not None
+    assert not all(inter_fonts(reader(broken)).values())
+    assert all(inter_fonts(reader(_pdf())).values())  # the real renderer is not affected

@@ -78,9 +78,17 @@ def _sample() -> StoredResume:
 
 
 def main() -> int:
+    sample = _sample()
     started = time.monotonic()
-    data = render_resume_pdf(_sample())
-    seconds = time.monotonic() - started
+    import weasyprint  # noqa: F401  # the first download pays this: the renderer imports it lazily
+
+    import_seconds = time.monotonic() - started
+    started = time.monotonic()
+    data = render_resume_pdf(sample)  # first render: fonts loaded, caches cold
+    first_seconds = time.monotonic() - started
+    started = time.monotonic()
+    render_resume_pdf(sample)  # second render: what a later download costs
+    second_seconds = time.monotonic() - started
     peak_mib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # KiB on Linux
     reader = pypdf.PdfReader(io.BytesIO(data))
     text = " ".join(page.extract_text() for page in reader.pages)
@@ -95,7 +103,11 @@ def main() -> int:
             problems.append(f"text is missing {needle!r}")
     if not fonts or not all(fonts.values()):
         problems.append(f"fonts are not all embedded Inter programs: {fonts}")
-    print(f"pdf bytes={len(data)} render_seconds={seconds:.2f} peak_rss_mib={peak_mib:.0f}")
+    print(
+        f"pdf bytes={len(data)} import_seconds={import_seconds:.2f} "
+        f"first_render_seconds={first_seconds:.2f} second_render_seconds={second_seconds:.2f} "
+        f"peak_rss_mib={peak_mib:.0f}"
+    )
     for problem in problems:
         print(f"FAIL: {problem}", file=sys.stderr)
     return 1 if problems else 0
