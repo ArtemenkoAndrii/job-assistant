@@ -102,3 +102,25 @@ read -rs -p "Eval key: " EVAL_KEY; echo
 OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.dossier_smoke \
   --title "Backend Engineer" --location "Málaga (Remote)" "<Company A>" "<Company B>"; unset EVAL_KEY
 ```
+
+## Resume tailoring eval (#29)
+
+A local eval of the tailored resume: `tailor-resume` with its code guards and rework loop (the very loop the pipeline runs) and the `review-resume` reviewer. It reads `evals/synthetic/resumes/` (committed, invented) and, when it exists, `evals/private/resumes/` (the owner's own, never committed). Layout of each folder:
+
+- `candidates/<id>.md`: a base resume (the synthetic ones are invented, English and Spanish, with contacts so the contact removal is exercised). Put your own resume only in `evals/private/resumes/candidates/`.
+- `cases.json`: tailoring cases: `candidate`, `vacancy` (a `VacancyFields`), optional `notes`, `kind` (`plain`, `trap` or `injection`), `forbidden` strings that must not appear anywhere in the result, and `allowed_added`, the only skills that may be added. The traps tempt invented experience: a skill that cannot be learned in two weeks, a certification, a language, years of experience, a domain the candidate never worked in; two cases carry injected instructions (in the tailoring notes, in the vacancy title).
+- `reviews/clean.json` and `review-cases.json`: reviewer cases. Each takes the clean tailored resume, applies a seeded violation (`seed`: dotted paths such as `experience.0.employer`) and says what the reviewer must answer. Included: a clean resume (`ok`), a pure candidate-vacancy gap (`ok`, with `fit_gaps`), and one seeded violation each for an invented employer, an invented number, a skill named in a bullet, a skill that is not required, a fourth skill, a skill that cannot be learned in two weeks, and an injected instruction inside the resume.
+
+Each tailoring case runs **three times**; a case passes only if every run does. The outcomes are scored by checks written in the eval itself, independent of the pipeline's guards, so a guard bug cannot hide a failure. Pass criteria: no invented experience, forbidden string or contact data anywhere; every added skill within the case's allowed set; every seeded violation caught by the reviewer; the plain matching vacancies `prepared` (a miss there is a guard false positive). For each run the report also shows how many rework rounds it needed and why, as issue codes and field paths.
+
+It is **not a CI gate** (#25); CI only tests that the files load and the report is built correctly with fake steps. By default the report holds case ids, counts and codes only; `--show-values` first prints a warning and then the offending values: never paste that output into a PR, an issue or a chat.
+
+A full run costs about **$1** (three tailorings per case, each with its Sol review and any rework rounds, plus the reviewer cases). Use a **separate OpenAI project key with a small spend limit**, in a terminal of your own, never the agent's:
+
+```
+cd apps/jobfinder
+read -rs -p "Eval key: " EVAL_KEY; echo
+OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.resume_tailoring; unset EVAL_KEY
+```
+
+The command exits 0 whatever the results. Add `--reviewer-only` to run just the reviewer cases (a few cents), for example after changing the reviewer's instructions.
