@@ -213,6 +213,20 @@ def test_ac56_only_a_blocked_run_offers_resume_with_what_to_do(
     assert missing.status_code == 404
 
 
+def test_a_browser_tool_error_run_page_shows_the_message_and_the_hint(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+) -> None:
+    profiles_repo.create(make_profile(0))
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
+    runs_repo.finish(run.id, RunStatus.BLOCKED, NOW, reason=Reason.BROWSER_TOOL_ERROR)
+    html = client.get(f"/runs/{run.id}", headers=owner_headers).text
+    assert "A-1 answered with an error from a browser tool." in html
+    assert "Check A-1&#39;s logs, then resume the run." in html and "Resume run" in html
+
+
 def test_ac57_values_are_escaped_and_only_digit_ids_become_links(
     client: TestClient,
     owner_headers: dict[str, str],

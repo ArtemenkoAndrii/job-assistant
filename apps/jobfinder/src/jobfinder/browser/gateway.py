@@ -6,6 +6,7 @@ tool allowlist, https and host check, daily page-load limit, pause between actio
 triggers after every result.
 """
 
+import logging
 import random
 import re
 import time
@@ -56,6 +57,16 @@ DENIED_CLICK_WORDS = re.compile(
 
 _URL_LINE = re.compile(r"^\s*-?\s*Page URL:\s*(\S+)", re.MULTILINE)
 _TITLE_LINE = re.compile(r"^\s*-?\s*Page Title:\s*(.*)$", re.MULTILINE)
+
+
+log = logging.getLogger(__name__)
+
+
+def _tool_error(tool: str) -> BrowserBlockedError:
+    """A tool answered with an error. Log the tool and the reason only: the tool's error text can
+    hold page content (NFR-P6)."""
+    log.warning("browser tool %s returned an error: %s", tool, Reason.BROWSER_TOOL_ERROR.value)
+    return BrowserBlockedError(Reason.BROWSER_TOOL_ERROR)
 
 
 class BrowserBlockedError(Exception):
@@ -260,7 +271,7 @@ class BrowserGateway:
         if result.is_error:
             if STALE_REF.search(result.text):
                 raise StaleCardError
-            raise BrowserBlockedError(Reason.A1_UNREACHABLE)  # an unknown tool error
+            raise _tool_error("browser_click")  # an unknown tool error
         return result
 
     def _load(self, url: str) -> None:
@@ -280,7 +291,7 @@ class BrowserGateway:
         except McpUnreachableError:
             raise BrowserBlockedError(Reason.A1_UNREACHABLE) from None
         if result.is_error:
-            raise BrowserBlockedError(Reason.A1_UNREACHABLE)
+            raise _tool_error(tool)
         return result
 
     def _inspect(self, result: ToolResult, *, fallback_url: str) -> str:

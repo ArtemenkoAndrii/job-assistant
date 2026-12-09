@@ -328,7 +328,7 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` outp
 ### A-1 click schema (after the owner's re-check, Refs #27)
 
 - `browser_click` is called with `target` (the ref) and `element`, as A-1's schema says; the fake rejects `ref` and unknown parameters.
-- A click error saying the ref was not found: one fresh snapshot, the card resolved again, one more click; a second failure leaves the vacancy *found* with the new reason `stale_card` (not "seen"). Other tool errors stay `a1_unreachable`. The run page text for `stale_card` is in `web/run_view.py` (`VACANCY_REASON_TEXT`), with a test.
+- A click error saying the ref was not found: one fresh snapshot, the card resolved again, one more click; a second failure leaves the vacancy *found* with the new reason `stale_card` (not "seen"). Other tool errors are `browser_tool_error` (`a1_unreachable` before #121; it stays for transport errors). The run page text for `stale_card` is in `web/run_view.py` (`VACANCY_REASON_TEXT`), with a test.
 - `docs/spikes/linkedin-search-validation.md`: the open items are closed with the owner's numbers.
 
 ### AI-search cards (after the first real run, Refs #27)

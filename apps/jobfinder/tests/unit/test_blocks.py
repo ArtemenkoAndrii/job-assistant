@@ -86,6 +86,19 @@ def test_ac36_a1_unreachable_or_refusing_the_token_blocks_the_run_with_one_call(
     assert len(fake.calls) == 1  # no retry loop
 
 
+def test_a_tool_error_result_blocks_the_run_as_browser_tool_error() -> None:
+    class Erroring(FakeLinkedIn):
+        def call_tool(self, name: str, arguments: dict[str, Any]) -> ToolResult:
+            self.calls.append((name, arguments))
+            return ToolResult("page text", is_error=True)
+
+    pages = [cards("A")]
+    fake = Erroring(pages)
+    result = setup(pages, fake=fake).go()
+    assert (result.status, result.reason) == (RunStatus.BLOCKED, Reason.BROWSER_TOOL_ERROR)
+    assert len(fake.calls) == 1
+
+
 def test_ac37_the_daily_limit_blocks_a_run_before_any_page_is_loaded() -> None:
     s = setup([cards("A")])
     counter = InMemoryPageLoadCounter()

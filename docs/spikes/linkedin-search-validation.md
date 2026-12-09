@@ -53,7 +53,7 @@ Numbers and yes/no only.
 What the code does with it:
 
 - The gateway clicks with `{"target": <ref>, "element": "job card"}`; the test fake follows this schema (target required, unknown parameters rejected).
-- A click error that says the ref was not found: one fresh snapshot, the card is resolved again, one more click. A second failure leaves the vacancy *found* with reason `stale_card` (taken again next run, not "seen"). Transport errors and any other tool error stay `a1_unreachable`.
+- A click error that says the ref was not found: one fresh snapshot, the card is resolved again, one more click. A second failure leaves the vacancy *found* with reason `stale_card` (taken again next run, not "seen"). Transport errors stay `a1_unreachable`; any other tool error is `browser_tool_error` (#121).
 
 ## Open
 

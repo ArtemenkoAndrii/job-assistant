@@ -5,7 +5,7 @@ import logging
 import pytest
 
 from jobfinder.domain.runs import Reason
-from jobfinder.notify.notifier import ChannelError, Event, Notifier, TestMessage
+from jobfinder.notify.notifier import ChannelError, Event, Notifier, RunBlocked, TestMessage
 
 
 class FakeChannel:
@@ -41,3 +41,9 @@ def test_a_failing_channel_does_not_stop_the_others(caplog: pytest.LogCaptureFix
     assert len(good.sent) == 1
     assert "me@example.test" not in caplog.text
     assert "secret detail" not in caplog.text
+
+
+def test_the_email_for_a_browser_tool_error_has_the_message_and_the_hint() -> None:
+    body = RunBlocked("Profile", "r1", Reason.BROWSER_TOOL_ERROR).body
+    assert "What happened: A-1 answered with an error from a browser tool." in body
+    assert "What to do: Check A-1's logs, then resume the run." in body
