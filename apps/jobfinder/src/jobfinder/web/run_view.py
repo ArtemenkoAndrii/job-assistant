@@ -10,11 +10,13 @@ from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 from jobfinder.domain.dossiers import DossierFact, SalaryBasis, SalaryEstimate, StoredDossier
+from jobfinder.domain.resumes import StoredResume, TailoredResume, normalize_text
 from jobfinder.domain.runs import ACTION_TEXT, DEFAULT_ACTION, REASON_TEXT, Reason, Run, RunStatus
 from jobfinder.domain.vacancies import (
     DossierStatus,
     FailReason,
     FoundReason,
+    ResumeStatus,
     SkipReason,
     Vacancy,
     VacancySalary,
@@ -66,6 +68,15 @@ DOSSIER_STATUS_TEXT = {
 DOSSIER_EXPIRED_TEXT = "Employer details expired"  # a dossier lives 90 days, a vacancy 12 months
 NOTHING_FOUND = "Nothing found"
 
+RESUME_STATUS_TEXT = {
+    ResumeStatus.FAILED: "Resume could not be completed",
+    ResumeStatus.SKIPPED_LIMIT: "Resume not prepared this run",
+}
+RESUME_NOT_REACHED_TEXT = "Resume not prepared this run"  # no status on a finished run
+RESUME_EXPIRED_TEXT = "Tailored resume expired"  # a resume lives 90 days, a vacancy 12 months
+NOT_TRUTHFUL_TEXT = "Resume could not be made truthful"
+RESUME_NOTES_TEXT = "Resume prepared; the reviewer left notes"
+
 COUNTS = (
     ("cards", "Cards read"),
     ("already_seen", "Already seen"),
@@ -75,6 +86,8 @@ COUNTS = (
     ("failed", "Failed"),
     ("not_opened", "Not opened"),
     ("employers_researched", "Employers researched"),
+    ("resumes_prepared", "Resumes prepared"),
+    ("resumes_not_truthful", "Resumes not made truthful"),
 )
 
 
@@ -92,6 +105,37 @@ class DossierView:
 
 
 @dataclass(frozen=True)
+class AddedSkillRow:
+    skill: str
+    why_needed: str
+    what_to_learn: str
+
+
+@dataclass(frozen=True)
+class ExperienceRow:
+    heading: str  # "Role, Employer"
+    detail: str  # "Period · Location"
+    bullets: list[str]
+
+
+@dataclass(frozen=True)
+class ResumeView:
+    """A prepared resume as plain text for the page: every value is escaped by the template. The
+    header contacts are text, never links (AC45)."""
+
+    name: str | None
+    contacts: list[str]
+    headline: str | None
+    summary: str | None
+    skills: list[tuple[str, list[str]]]  # group label, the items that were in the base resume
+    added: list[AddedSkillRow]
+    experience: list[ExperienceRow]
+    education: list[str]
+    other: list[tuple[str, list[str]]]
+    notes: list[str]  # the reviewer's remaining issues, one sentence each
+
+
+@dataclass(frozen=True)
 class VacancyRow:
     title: str
     company: str
@@ -101,6 +145,9 @@ class VacancyRow:
     link: str | None
     dossier: DossierView | None = None
     dossier_note: str | None = None
+    resume: ResumeView | None = None
+    resume_note: str | None = None  # one plain line instead of a disclosure
+    resume_warning: str | None = None  # visible when the disclosure is closed
 
 
 @dataclass(frozen=True)
@@ -196,12 +243,73 @@ def _dossier_parts(
     return dossier_view(stored), None
 
 
-def row(vacancy: Vacancy, dossiers: dict[str, StoredDossier] | None = None) -> VacancyRow:
+def resume_view(stored: StoredResume, resume: TailoredResume) -> ResumeView:
+    added_keys = {normalize_text(a.skill) for a in resume.added_skills}
+    skills = [
+        (g.label, [i for i in g.items if normalize_text(i) not in added_keys])
+        for g in resume.skills
+    ]
+    education = [
+        " · ".join(p for p in (e.qualification, e.institution, e.period) if p)
+        for e in resume.education
+    ]
+    return ResumeView(
+        name=resume.name,
+        contacts=[c.text for c in stored.contacts],
+        headline=resume.headline,
+        summary=resume.summary,
+        skills=[(label, items) for label, items in skills if items],
+        added=[AddedSkillRow(a.skill, a.why_needed, a.what_to_learn) for a in resume.added_skills],
+        experience=[
+            ExperienceRow(
+                ", ".join(p for p in (e.role, e.employer) if p),
+                " · ".join(p for p in (e.period, e.location) if p),
+                list(e.bullets),
+            )
+            for e in resume.experience
+        ],
+        education=[e for e in education if e],
+        other=[(o.title, list(o.items)) for o in resume.other_sections],
+        notes=[i.note for i in stored.issues if i.note],
+    )
+
+
+def _resume_parts(
+    vacancy: Vacancy, resumes: dict[str, StoredResume], run_active: bool
+) -> tuple[ResumeView | None, str | None, str | None]:
+    """The disclosure, the one-line note and the closed-state warning of a matched vacancy."""
+    if vacancy.status != VacancyStatus.MATCHED:
+        return None, None, None
+    status = vacancy.resume_status
+    if status is None:
+        return None, (None if run_active else RESUME_NOT_REACHED_TEXT), None
+    if status in RESUME_STATUS_TEXT:
+        return None, RESUME_STATUS_TEXT[status], None
+    stored = resumes.get(vacancy.resume_id or "")
+    if stored is None:
+        return None, RESUME_EXPIRED_TEXT, None  # expired and removed: a line, not an error
+    if status == ResumeStatus.NOT_TRUTHFUL or stored.resume is None:
+        codes = "; ".join(i.code for i in stored.issues)
+        return None, f"{NOT_TRUTHFUL_TEXT}: {codes}" if codes else NOT_TRUTHFUL_TEXT, None
+    view = resume_view(stored, stored.resume)
+    return view, None, RESUME_NOTES_TEXT if view.notes else None
+
+
+def row(
+    vacancy: Vacancy,
+    dossiers: dict[str, StoredDossier] | None = None,
+    resumes: dict[str, StoredResume] | None = None,
+    run_active: bool = False,
+) -> VacancyRow:
     reason = VACANCY_REASON_TEXT.get(vacancy.reason or "")
     dossier, note = _dossier_parts(vacancy, dossiers or {})
+    resume, resume_note, resume_warning = _resume_parts(vacancy, resumes or {}, run_active)
     return VacancyRow(
         dossier=dossier,
         dossier_note=note,
+        resume=resume,
+        resume_note=resume_note,
+        resume_warning=resume_warning,
         title=vacancy.title,
         company=vacancy.company,
         location=vacancy.location,
@@ -220,8 +328,10 @@ def run_view(
     profile_name: str | None,
     vacancies: list[Vacancy],
     dossiers: list[StoredDossier] | None = None,
+    resumes: list[StoredResume] | None = None,
 ) -> RunView:
     by_id = {d.id: d for d in dossiers or []}
+    resumes_by_id = {r.id: r for r in resumes or []}
     ordered = sorted(vacancies, key=lambda v: v.created_at)
     reason = run.reason
     reason_text = REASON_TEXT.get(reason) if reason and run.status != RunStatus.COMPLETED else None
@@ -245,6 +355,14 @@ def run_view(
         start_error=run.start_error and run.status == RunStatus.QUEUED,
         remember_seen=run.remember_seen,
         can_resume=run.status == RunStatus.BLOCKED,
-        opened=[row(v, by_id) for v in ordered if v.status != VacancyStatus.FOUND],
-        not_opened=[row(v, by_id) for v in ordered if v.status == VacancyStatus.FOUND],
+        opened=[
+            row(v, by_id, resumes_by_id, run.active)
+            for v in ordered
+            if v.status != VacancyStatus.FOUND
+        ],
+        not_opened=[
+            row(v, by_id, resumes_by_id, run.active)
+            for v in ordered
+            if v.status == VacancyStatus.FOUND
+        ],
     )

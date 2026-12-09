@@ -16,9 +16,23 @@ from jobfinder.domain.dossiers import (
     StoredDossier,
 )
 from jobfinder.domain.keys import title_key
+from jobfinder.domain.resumes import (
+    RESUME_RETENTION,
+    AddedSkill,
+    ContactItem,
+    ContactKind,
+    EducationEntry,
+    ExperienceEntry,
+    IssueKind,
+    ReviewIssue,
+    SkillGroup,
+    StoredResume,
+    TailoredResume,
+)
 from jobfinder.domain.runs import RETENTION_SEARCH, Reason, RunStatus
 from jobfinder.domain.vacancies import (
     DossierStatus,
+    ResumeStatus,
     SalaryPeriod,
     Vacancy,
     VacancySalary,
@@ -64,8 +78,57 @@ def add_dossier(live: Live, run_id: str) -> str:
     return dossier_id
 
 
+LONG_URL = "https://www.linkedin.com/in/" + "a-very-long-profile-name-" * 6 + "example"
+LONG_EMAIL = "a.very.long.email.address.for.a.test@a-very-long-example-domain-name.example.com"
+
+
+def add_resume(live: Live, run_id: str) -> str:
+    """A prepared resume with a long header, long bullets, one added skill and one note."""
+    bullet = "Reduced the nightly billing run from three hours to forty minutes " * 3
+    resume = TailoredResume(
+        name="Jane Example",
+        headline=LONG,
+        summary="Backend engineer " * 40,
+        skills=[SkillGroup(label="Tools", items=["Python", "Docker", "Kubernetes"])],
+        experience=[
+            ExperienceEntry(
+                employer="Example Company with a Rather Long Name Ltd",
+                role=LONG,
+                period="2019 - 2023",
+                location="Lakeside (Remote)",
+                bullets=[bullet] * 6,
+            )
+        ],
+        education=[EducationEntry(institution="State University", qualification="BSc")],
+        added_skills=[
+            AddedSkill(skill="Kubernetes", why_needed="Required.", what_to_learn="Pods " * 20)
+        ],
+    )
+    live.resumes.add(
+        StoredResume(
+            id=f"s-{run_id}",
+            run_id=run_id,
+            profile_id="p0",
+            vacancy_id="v0",
+            truthful=True,
+            resume=resume,
+            contacts=[
+                ContactItem(ContactKind.EMAIL, LONG_EMAIL),
+                ContactItem(ContactKind.PHONE, "+34 600 000 000"),
+                ContactItem(ContactKind.URL, LONG_URL),
+            ],
+            issues=[ReviewIssue(kind=IssueKind.QUALITY, note="The summary is a little long.")],
+            rounds=1,
+            created_at=NOW,
+            expire_at=NOW + RESUME_RETENTION,
+        )
+    )
+    return f"s-{run_id}"
+
+
 def add_vacancies(live: Live, run_id: str) -> None:
     dossier_id = add_dossier(live, run_id)
+    resume_id = add_resume(live, run_id)
     rows = [
         (VacancyStatus.MATCHED, None, "4000000001"),
         (VacancyStatus.SKIPPED_BY_FILTER, "salary", "4000000002"),
@@ -87,6 +150,8 @@ def add_vacancies(live: Live, run_id: str) -> None:
                 location="Lakeside (Remote)",
                 reason=reason,
                 job_id=job_id,
+                resume_id=resume_id if n == 0 else None,
+                resume_status=ResumeStatus.PREPARED if n == 0 else None,
                 dossier_id=dossier_id if n == 0 else None,
                 dossier_status=(
                     DossierStatus.BUILT
@@ -285,3 +350,79 @@ def test_the_closed_disclosure_shows_a_marker_at_360_px_and_prints_open(
     page.emulate_media(media="print")
     assert page.evaluate(f"document.querySelector('{DISCLOSURE}').open") is False
     assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
+
+
+RESUME = "details.resume-disclosure"
+
+
+@pytest.mark.parametrize("viewport", list(VIEWPORTS))
+def test_ac33_the_resume_disclosure_is_closed_at_every_width_and_opens_with_one_tap(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    dossier_state(page, live)
+    assert page.locator(RESUME).count() == 1
+    assert page.evaluate(f"document.querySelector('{RESUME}').open") is False
+    assert not page.locator(f"{RESUME} .resume").is_visible()  # not forced open, even at 1280 px
+    assert page.locator("text=Resume prepared; the reviewer left notes").is_visible()
+    box = page.locator(f"{RESUME} summary").bounding_box()
+    assert box is not None and box["width"] >= 44 and box["height"] >= 44, box
+    page.locator(f"{RESUME} summary").click()
+    assert page.locator(f"{RESUME} .resume").is_visible()
+    text = page.locator(RESUME).inner_text()
+    assert "Added" in text and "To learn:" in text and "Reviewer notes" in text
+
+
+@pytest.mark.parametrize("viewport", list(VIEWPORTS))
+def test_ac45_the_header_shows_the_contacts_as_text_and_wraps_without_scrolling(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    dossier_state(page, live)
+    page.locator(f"{RESUME} summary").click()
+    header = page.locator(f"{RESUME} .resume-header")
+    shown = header.inner_text()
+    for contact in (LONG_EMAIL, "+34 600 000 000", LONG_URL):
+        assert contact in shown
+    assert "Jane Example" in shown
+    assert header.locator("a").count() == 0  # text, not active links
+    widths = page.evaluate(
+        "({scroll: document.documentElement.scrollWidth, inner: window.innerWidth})"
+    )
+    assert widths["scroll"] <= widths["inner"], (viewport, widths)
+
+
+@pytest.mark.parametrize("viewport", list(VIEWPORTS))
+def test_ac36_an_open_long_resume_has_no_scroll_44_px_summary_and_no_axe_violations(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    dossier_state(page, live)
+    page.locator(f"{RESUME} summary").click()
+    page.locator(f"{DISCLOSURE} summary").click()  # the dossier too: the whole row is open
+    widths = page.evaluate(
+        "({scroll: document.documentElement.scrollWidth, inner: window.innerWidth})"
+    )
+    assert widths["scroll"] <= widths["inner"], (viewport, widths)
+    results = Axe().run(page, options=AXE_OPTIONS)
+    assert results.violations_count == 0, results.generate_report()
+    height = page.locator(f"{RESUME} summary").bounding_box()
+    assert height is not None and height["height"] >= 44
+    # An added skill is told apart without colour: the word "Added" and a border.
+    mark = page.locator(f"{RESUME} mark.added-skill")
+    assert "Added" in mark.inner_text()
+    assert mark.evaluate("el => getComputedStyle(el).borderTopWidth") != "0px"
+    if viewport == "1280":
+        line = page.locator(f"{RESUME} .resume").bounding_box()
+        assert line is not None and line["width"] < 1000  # a readable line length
+
+
+def test_ac38_the_employer_details_disclosure_still_works_beside_the_resume(
+    browser: Any, live: Live
+) -> None:
+    page = open_page(browser, *VIEWPORTS["360"])
+    dossier_state(page, live)
+    page.locator(f"{DISCLOSURE} summary").click()
+    assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
+    assert page.evaluate(f"document.querySelector('{RESUME}').open") is False
+    assert page.locator(f"{RESUME} button, {RESUME} form").count() == 0

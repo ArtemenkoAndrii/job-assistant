@@ -17,9 +17,24 @@ from jobfinder.domain.dossiers import (
 )
 from jobfinder.domain.keys import title_key
 from jobfinder.domain.profiles import RequirementsFields
+from jobfinder.domain.resumes import (
+    RESUME_RETENTION,
+    AddedSkill,
+    ContactItem,
+    ContactKind,
+    EducationEntry,
+    ExperienceEntry,
+    IssueKind,
+    OtherSection,
+    ReviewIssue,
+    SkillGroup,
+    StoredResume,
+    TailoredResume,
+)
 from jobfinder.domain.runs import RETENTION_SEARCH, Reason, RunStatus
 from jobfinder.domain.vacancies import (
     DossierStatus,
+    ResumeStatus,
     SalaryPeriod,
     Vacancy,
     VacancySalary,
@@ -27,6 +42,7 @@ from jobfinder.domain.vacancies import (
 )
 from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
+from jobfinder.storage.resumes_repo import InMemoryResumeRepository
 from jobfinder.storage.runs_repo import InMemoryRunRepository
 from jobfinder.storage.vacancies_repo import InMemoryVacancyRepository
 from jobfinder.web.run_view import estimate_row
@@ -552,3 +568,356 @@ def test_114_run_now_copies_the_setting_and_the_page_shows_the_line_only_when_of
     assert line in client.get(f"/runs/{run.id}", headers=owner_headers).text
     on, _ = runs_repo.create_search_run("id1", NOW, remember_seen=True)
     assert line not in client.get(f"/runs/{on.id}", headers=owner_headers).text
+
+
+# -- #29 PR3: the tailored resume on the run page (AC33 to AC39) ------------------------------
+
+CONTACTS = [
+    ContactItem(ContactKind.EMAIL, "jane.private@example.com"),
+    ContactItem(ContactKind.PHONE, "+34 600 000 000"),
+    ContactItem(ContactKind.URL, "https://www.linkedin.com/in/jane-example"),
+    ContactItem(ContactKind.URL, "github.com/jane-example"),
+]
+
+
+def full_resume(**change: object) -> TailoredResume:
+    data: dict[str, object] = {
+        "name": "Jane Example",
+        "headline": "Senior Backend Engineer",
+        "summary": "Builds billing services.",
+        "skills": [SkillGroup(label="Tools", items=["Python", "Docker", "Kubernetes"])],
+        "experience": [
+            ExperienceEntry(
+                employer="Acme Corp",
+                role="Senior Engineer",
+                period="2019 - 2023",
+                location="Madrid",
+                bullets=["Built a billing service", "Led 3 engineers"],
+            )
+        ],
+        "education": [EducationEntry(institution="State University", qualification="BSc")],
+        "other_sections": [OtherSection(title="Languages", items=["English", "Spanish"])],
+        "added_skills": [
+            AddedSkill(
+                skill="Kubernetes", why_needed="Required.", what_to_learn="Pods and deployments."
+            )
+        ],
+    }
+    data.update(change)
+    return TailoredResume.model_validate(data)
+
+
+def stored_resume(
+    n: int,
+    run: str,
+    *,
+    truthful: bool = True,
+    resume: TailoredResume | None = None,
+    issues: list[ReviewIssue] | None = None,
+    contacts: list[ContactItem] | None = None,
+) -> StoredResume:
+    return StoredResume(
+        id=f"s{n}",
+        run_id=run,
+        profile_id="id0",
+        vacancy_id=f"v{n}",
+        truthful=truthful,
+        resume=(resume or full_resume()) if truthful else None,
+        contacts=CONTACTS if contacts is None else contacts,
+        issues=issues or [],
+        rounds=0,
+        created_at=NOW,
+        expire_at=NOW + RESUME_RETENTION,
+    )
+
+
+def with_resume(
+    run_id: str,
+    vacancies_repo: InMemoryVacancyRepository,
+    resumes_repo: InMemoryResumeRepository,
+    stored: StoredResume,
+    status: ResumeStatus,
+    **change: object,
+) -> None:
+    resumes_repo.add(stored)
+    vacancies_repo.add(
+        vacancy(
+            1, run_id, VacancyStatus.MATCHED, resume_id=stored.id, resume_status=status, **change
+        )
+    )
+
+
+def test_ac33_a_prepared_resume_is_a_closed_disclosure_with_sections_and_added_skills(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    resumes_repo: InMemoryResumeRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    issue = ReviewIssue(kind=IssueKind.QUALITY, note="The summary is wordy.")
+    with_resume(
+        run_id,
+        vacancies_repo,
+        resumes_repo,
+        stored_resume(1, run_id, issues=[issue]),
+        ResumeStatus.PREPARED,
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert '<details class="resume-disclosure">' in html
+    assert '<details class="resume-disclosure" open' not in html
+    assert "<summary>Tailored resume</summary>" in html
+    for text in (
+        "Builds billing services.",
+        "Senior Engineer, Acme Corp",
+        "2019 - 2023 · Madrid",
+        "Led 3 engineers",
+        "BSc · State University",
+        "Languages",
+        "English",
+        "Reviewer notes",
+        "The summary is wordy.",
+    ):
+        assert text in html
+    # The added skill is marked with the word "Added", its note follows, and it is not repeated
+    # as an ordinary skill item.
+    assert '<mark class="added-skill"><strong>Added</strong>: Kubernetes</mark>' in html
+    assert "To learn: Pods and deployments." in html
+    assert "Python, Docker</dd>" in html
+
+
+def test_ac34_a_line_outside_the_closed_disclosure_says_the_reviewer_left_notes(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    resumes_repo: InMemoryResumeRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    issue = ReviewIssue(kind=IssueKind.QUALITY, note="Wordy.")
+    with_resume(
+        run_id,
+        vacancies_repo,
+        resumes_repo,
+        stored_resume(1, run_id, issues=[issue]),
+        ResumeStatus.PREPARED,
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert html.index("Resume prepared; the reviewer left notes") < html.index("resume-disclosure")
+    clean_run = run_with(runs_repo, profiles_repo)
+    clean = stored_resume(2, clean_run)
+    resumes_repo.add(clean)
+    vacancies_repo.add(
+        vacancy(
+            2,
+            clean_run,
+            VacancyStatus.MATCHED,
+            resume_id=clean.id,
+            resume_status=ResumeStatus.PREPARED,
+        )
+    )
+    html = client.get(f"/runs/{clean_run}", headers=owner_headers).text
+    assert "reviewer left notes" not in html and "Reviewer notes" not in html
+    assert "resume-disclosure" in html
+
+
+def test_ac45_the_header_shows_the_name_and_exactly_the_stored_contacts_as_text(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    resumes_repo: InMemoryResumeRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    with_resume(
+        run_id, vacancies_repo, resumes_repo, stored_resume(1, run_id), ResumeStatus.PREPARED
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    header = html.split('<header class="resume-header">')[1].split("</header>")[0]
+    assert "Jane Example" in header
+    assert re.findall(r"<li>([^<]*)</li>", header) == [c.text for c in CONTACTS]
+    assert "<a " not in header and "mailto:" not in html and "tel:" not in html
+    # No contacts and no name: the header is empty, not wrong.
+    run2 = run_with(runs_repo, profiles_repo)
+    bare = stored_resume(2, run2, contacts=[], resume=full_resume(name=None))
+    resumes_repo.add(bare)
+    vacancies_repo.add(
+        vacancy(2, run2, VacancyStatus.MATCHED, resume_id="s2", resume_status=ResumeStatus.PREPARED)
+    )
+    html2 = client.get(f"/runs/{run2}", headers=owner_headers).text
+    assert "resume-contacts" not in html2 and "resume-name" not in html2
+
+
+def test_ac35_not_truthful_shows_the_stored_codes_and_no_disclosure(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    resumes_repo: InMemoryResumeRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    issues = [
+        ReviewIssue(kind=IssueKind.INVENTED_EXPERIENCE, where="experience[2].period"),
+        ReviewIssue(kind=IssueKind.INVENTED_EXPERIENCE, where="summary"),
+    ]
+    with_resume(
+        run_id,
+        vacancies_repo,
+        resumes_repo,
+        stored_resume(1, run_id, truthful=False, issues=issues),
+        ResumeStatus.NOT_TRUTHFUL,
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert (
+        "Resume could not be made truthful: invented_experience: experience[2].period; "
+        "invented_experience: summary"
+    ) in html
+    assert "resume-disclosure" not in html
+
+
+@pytest.mark.parametrize(
+    ("status", "text"),
+    [
+        (ResumeStatus.FAILED, "Resume could not be completed"),
+        (ResumeStatus.SKIPPED_LIMIT, "Resume not prepared this run"),
+        (None, "Resume not prepared this run"),  # a finished run that never reached it
+    ],
+)
+def test_ac35_failed_skipped_and_unreached_are_one_line_and_no_disclosure(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    status: ResumeStatus | None,
+    text: str,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    vacancies_repo.add(vacancy(1, run_id, VacancyStatus.MATCHED, resume_status=status))
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert text in html and "resume-disclosure" not in html
+
+
+def test_ac35_an_active_run_shows_no_line_for_a_vacancy_not_yet_reached(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+) -> None:
+    profiles_repo.create(make_profile(0))
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)  # queued: still active
+    vacancies_repo.add(vacancy(1, run.id, VacancyStatus.MATCHED))
+    html = client.get(f"/runs/{run.id}", headers=owner_headers).text
+    assert "Resume not prepared" not in html and "resume-note" not in html
+
+
+def test_ac35_an_expired_resume_shows_one_line_not_an_error(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    vacancies_repo.add(
+        vacancy(
+            1, run_id, VacancyStatus.MATCHED, resume_id="gone", resume_status=ResumeStatus.PREPARED
+        )
+    )
+    response = client.get(f"/runs/{run_id}", headers=owner_headers)
+    assert response.status_code == 200
+    assert "Tailored resume expired" in response.text
+    assert "resume-disclosure" not in response.text
+
+
+def test_only_matched_vacancies_show_a_resume_line(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    vacancies_repo.add(vacancy(1, run_id, VacancyStatus.SKIPPED_BY_FILTER, reason="salary"))
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert "Resume not prepared" not in html
+
+
+def test_ac37_resume_text_and_issue_notes_are_shown_as_text(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    resumes_repo: InMemoryResumeRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    evil = "<script>alert(1)</script>"
+    resume = full_resume(
+        name=evil,
+        summary=f"<img src=x onerror=alert(1)> {evil}",
+        experience=[ExperienceEntry(employer=evil, role=evil, period=evil, bullets=[evil])],
+        added_skills=[AddedSkill(skill=evil, why_needed=evil, what_to_learn=evil)],
+    )
+    stored = stored_resume(
+        1,
+        run_id,
+        resume=resume,
+        issues=[ReviewIssue(kind=IssueKind.QUALITY, note=evil)],
+        contacts=[ContactItem(ContactKind.URL, 'https://x.example/"><script>alert(2)</script>')],
+    )
+    with_resume(run_id, vacancies_repo, resumes_repo, stored, ResumeStatus.PREPARED)
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert "<script>" not in html and "<img src=x" not in html
+    assert "&lt;script&gt;" in html and "&lt;img src=x" in html
+
+
+def test_ac38_the_page_has_no_download_copy_edit_or_pdf_control_for_the_resume(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    resumes_repo: InMemoryResumeRepository,
+    dossiers_repo: InMemoryDossierRepository,
+) -> None:
+    run_id = run_with(runs_repo, profiles_repo)
+    dossiers_repo.add(stored_dossier(1, run_id, Dossier(business=[fact("Makes widgets.")])))
+    resumes_repo.add(stored_resume(1, run_id))
+    vacancies_repo.add(
+        vacancy(
+            1,
+            run_id,
+            VacancyStatus.MATCHED,
+            resume_id="s1",
+            resume_status=ResumeStatus.PREPARED,
+            dossier_id="d1",
+            dossier_status=DossierStatus.BUILT,
+        )
+    )
+    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    section = html.split('<details class="resume-disclosure">')[1].split("</details>")[0]
+    assert "<button" not in section and "<form" not in section and "<a " not in section
+    assert "contenteditable" not in html and "download" not in html.lower()
+    assert "pdf" not in html.lower() and 'aria-label="Copy' not in html
+    assert '<details class="dossier-disclosure">' in html  # #28 is unchanged
+    assert "Makes widgets." in html
+
+
+def test_ac39_the_run_page_still_needs_a_session_and_no_route_was_added(
+    client: TestClient,
+) -> None:
+    from jobfinder.web.runs import router
+
+    assert client.get("/runs/anything").status_code in (401, 403)
+    assert sorted(getattr(r, "path", "") for r in router.routes) == [
+        "/profiles/{profile_id}/runs",
+        "/runs",
+        "/runs/{run_id}",
+        "/runs/{run_id}/resume",
+    ]  # the resume is shown on the existing page: no tailor, pdf or download route

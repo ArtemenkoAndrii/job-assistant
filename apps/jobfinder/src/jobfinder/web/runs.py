@@ -46,7 +46,8 @@ def _view(request: Request, run: Run) -> RunView:
     profile = request.app.state.profiles.get(run.profile_id) if run.profile_id else None
     vacancies = request.app.state.vacancies.by_run(run.id)
     dossiers = request.app.state.dossiers.by_run(run.id)
-    return run_view(run, profile.name if profile else None, vacancies, dossiers)
+    resumes = request.app.state.resumes.by_run(run.id)
+    return run_view(run, profile.name if profile else None, vacancies, dossiers, resumes)
 
 
 @router.post("/profiles/{profile_id}/runs")
