@@ -19,13 +19,13 @@ Reused as is: `LlmGateway` with `StepConfig`/`REGISTRY` and `run()` (`llm/gatewa
 
 ## Findings that shape the plan
 
-- **The worker cannot read files today, and has no bucket setting.** `FileStore` has only `put` and `delete` (`storage/file_store.py`: "nothing here reads a file back"); the worker's `Dependencies` has no file store; and `infra/app/cloud_run_worker.tf` sets no `JOBFINDER_FILES_BUCKET` (only the web service does). The worker's service account **already has** `roles/storage.objectUser` on the files bucket (`infra/platform/iam.tf`), so no platform change and no owner apply are needed. PR2b adds `FileStore.get`, a `files` dependency, and one `env` block in `infra/app` (`var.files_bucket`, already declared), applied by CI. **This contradicts the spec's line "No new Terraform"**: see Owner actions.
+- **The worker cannot read files today, and has no bucket setting.** `FileStore` has only `put` and `delete` (`storage/file_store.py`: "nothing here reads a file back"); the worker's `Dependencies` has no file store; and `infra/app/cloud_run_worker.tf` sets no `JOBFINDER_FILES_BUCKET` (only the web service does). The worker's service account **already has** `roles/storage.objectUser` on the files bucket (`infra/platform/iam.tf`), so no platform change and no owner apply are needed. PR2b adds `FileStore.get`, a `files` dependency, and one `env` block in `infra/app` (`var.files_bucket`, already declared), applied by CI. **This contradicts the spec's line "No new Terraform"**; the owner confirmed the correction, made in PR1.
 - **The base resume is read lazily, once.** Only after the phase has picked at least one vacancy to tailor, and only then, so a broken or missing file cannot fail a run that matched nothing, or one whose vacancies are all over the limit (owner's instruction). An unreadable file then ends the run `resume_failed` (R9).
 - **The loop is its own module.** `search_run.py` is already 475 lines. The per-vacancy loop, the best-version choice and the post-processing go in `pipeline/resume_phase.py` as functions over a gateway; `_Run.tailor_resumes()` is a thin caller. The eval calls the same loop, so rework rounds and their reasons are measured on the real code path (AC43).
 - **`BudgetExceeded` and `LlmError` stay distinct** (the #28 lesson): the tailor and reviewer wrappers do not map either into a third exception. `LlmError` counts toward the two-failure rule; `BudgetExceeded` reaches `execute()`'s existing handler and ends the run *stopped: budget*.
 - **Lenient output models, unlike the closed `_Model`s of #27/#28.** `TailoredResume`, `AddedSkill`, `ReviewVerdict` and `ReviewIssue` use `extra="ignore"` and `mode="before"` validators that trim over-long text and cut over-long lists (as `SearchResult` does). Only a response with no usable `TailoredResume` is an `LlmError` (AC1, AC42).
 - **A vacancy has no description text** (#27, NFR-P1), so the prompts carry the stored `VacancyFields` as JSON inside delimiters (spec F1, resolved by the owner).
-- **`ReviewVerdict` edge cases the spec leaves open**, fixed below: `rework` with no listed issue becomes one `quality` issue; `ok` with issues keeps them as remaining issues and does not start a rework.
+- **`ReviewVerdict` edge cases the spec leaves open**, fixed below (owner's review): `rework` with no listed issue becomes one `quality` issue; an `invented_experience` or `added_skill_rule` issue starts a rework **whatever the verdict says**, so only `quality` (and `contact_data`, which code removes) issues can stay on a prepared resume.
 - **No `resume_status` for a vacancy that is not matched.** The phase selects `VacancyStatus.MATCHED` vacancies after the re-filter, so a vacancy the dossier re-filter dropped is never tailored.
 - **Costs of the guard's rework input:** the issues passed back to the tailor are codes, field paths and the reviewer's one-sentence notes only, never copied resume values (R7, Guard details).
 
@@ -39,11 +39,11 @@ Reused as is: `LlmGateway` with `StepConfig`/`REGISTRY` and `run()` (`llm/gatewa
 | Registry, `review-resume` | gpt-6.2-sol, effort medium, request_limit 3, total_tokens_limit 30,000, timeout 90 s, prices 2.00 / 10.00. The budget guard's worst case is therefore ~$0.30 per review call, as ADR-0004's table says; reviews are refused only within $0.30 of the cap |
 | Model field caps (trim, never reject) | headline 200; summary 1,200; skill groups ≤ 12 (label 80, ≤ 40 items of 80); experience ≤ 15 entries (employer, role, location 200; period 100; ≤ 12 bullets of 500); education ≤ 8; other sections ≤ 8 (title 100, ≤ 20 items of 300); `added_skills` kept ≤ 10 so the guard, not the parser, reports more than 3; `why_needed`, `what_to_learn` 300 |
 | Review output caps | ≤ 10 issues (note 300, `where` ≤ 80 chars matching `^[a-z_]+(\[\d+\])?(\.[a-z_]+)*$`, else dropped), ≤ 10 `fit_gaps` of 300 (not stored) |
-| Contact patterns (`strip_contacts`) | email: `local@domain.tld`; URL: scheme (`https?://`), `www.`, or a bare host from a short list (`linkedin.com`, `github.com`, `gitlab.com`, `bitbucket.org`, `x.com`, `twitter.com`) with a path; phone: optional `+`, digits with spaces, dots, dashes or brackets, **at least 7 digits in all**, not a year range or a decimal |
+| Contact patterns (`strip_contacts`) | email: `local@domain.tld`; URL: scheme (`https?://`), `www.`, or a bare host from a short list (`linkedin.com`, `github.com`, `gitlab.com`, `bitbucket.org`, `x.com`, `twitter.com`) with a path; **phone, strict so that figures are never taken for phones**: at least 7 digits, written with a leading `+`, or with a bracketed area code, or with dash or dot grouping, or as 9 or more digits in space-separated groups; **never** a phone: a digit run followed (after an optional space) by `%`, `k`, `m` or a letter-word (users, customers, …), a run preceded by a currency sign (`€ $ £`), a run grouped with commas, a year range or a decimal; the exceptions: a run with a leading `+`, or one directly after a label (`tel`, `phone`, `mobile`, `móvil`), is always a phone |
 | Normalisation (`normalize_text`) | NFKD, accents dropped, case-folded, punctuation removed, whitespace collapsed; skill and employer comparisons run on it |
 | Number guard | digit runs with an optional `%`, `+`, `k`, `m` suffix in the summary, headline and bullets; each compared as its digit string against the digit runs of the cleaned base text |
 | Best version | sort key `(invented_experience count, added_skill_rule count, contact_data count, other count)`, ties to the later round |
-| `ok` with issues | stored as `prepared` with those issues; no rework |
+| Rework triggers (the loop continues) | a guard issue; a `rework` verdict; **any `invented_experience` or `added_skill_rule` issue the reviewer lists, even with verdict `ok`**. A verdict `ok` whose issues are only `quality` or `contact_data` ends the loop: the resume is `prepared` with those issues (code removes any contact data before storing, R8). After the last round the outcome follows R8: an `invented_experience` issue left → `not_truthful`; an `added_skill_rule` issue left → `prepared` with the issue as a warning (the owner's decision 3) |
 | `rework` with no issues | one synthetic `quality` issue, `where=None`, note "The reviewer asked for rework without naming an issue." |
 | Not-truthful code line | `f"{kind}: {where}"`, or just `kind` when `where` is empty; at most 10 shown and stored, in round order |
 | Eval layout | `evals/synthetic/resumes/candidates/*.md` (invented résumés: English and Spanish), `cases.json` (tailoring), `review-cases.json` (reviewer); same under `evals/private/resumes/` |
@@ -59,7 +59,7 @@ Reused as is: `LlmGateway` with `StepConfig`/`REGISTRY` and `run()` (`llm/gatewa
 | `docs/requirements/nfr.md` | NFR-C5: "~$0.31–0.53 per run" → "~$0.48–1.05 per run → ~$1.9–4.2/month"; new **NFR-C6** "Resumes tailored per run ≤ 5, counter per run" |
 | `docs/requirements/use-cases.md` | UC-07 steps 6–7 and UC-10 gain a "Built in #29" line (the run page shows the resume; added skills highlighted; PDF is #30) |
 | `docs/architecture.md` | components: the worker's pipeline row mentions the tailor/review phase; the LLM-gateway row lists the two steps; data table: new `resumes` row (resume content, 90 days); sequence note for steps 6–7 |
-| `docs/changes/29-tailored-resume/spec.md` | one line, only with the owner's confirmation (Owner actions): "No new Terraform" → "one `env` entry on the worker job" |
+| `docs/changes/29-tailored-resume/spec.md` | one line, confirmed by the owner: "No new Terraform" → "one `env` entry on the worker job (`infra/app`, applied by CI)" |
 | `evals/README.md` | not here; it lands in PR2a with the eval |
 
 ### PR2a — models, guards, steps, evals
@@ -73,7 +73,7 @@ Reused as is: `LlmGateway` with `StepConfig`/`REGISTRY` and `run()` (`llm/gatewa
 | `src/jobfinder/evals/resume_tailoring.py` | new, `python -m jobfinder.evals.resume_tailoring [--show-values]`: runs `run_loop` over `cases.json` ×3, scores with **its own** checks (forbidden strings, allowed added skills, employers/roles/periods/numbers/name against the base, contacts), reports per case outcome, rework rounds and issue codes (AC43), and runs `review_resume` over `review-cases.json`; report holds ids, counts, codes, never values unless `--show-values` (after a warning); exit 0 always, 2 when it cannot run |
 | `evals/synthetic/resumes/…` | new: two invented candidates (English, Spanish) with contacts and a name; `cases.json` (plain match, a required skill the candidate cannot learn in two weeks, a required certification, a required language, required years, a required domain, a learnable adjacent skill, two injection cases) each with `forbidden` and `allowed_added`; `review-cases.json` (one seeded violation each: invented employer, invented number, added skill in a bullet, added skill not required, fourth skill, unlearnable skill; a clean resume; a gap-only case) |
 | `evals/README.md` | "Resume tailoring eval" section: how to run it, the key rule, ~$1 per full run |
-| `tests/unit/test_resume_models.py` | new: AC1, AC2–AC9, AC12, AC23, AC40, AC41, AC42, AC46 |
+| `tests/unit/test_resume_models.py` | new: AC1, AC2–AC9, AC12, AC23, AC40 (the contact formats, plus figures that must be kept: `1 200 000 users`, `€2 500 000`, `2,500,000`, `99.9%`, `2019–2021`; and `redact_contacts` never removes them from a tailored text), AC41, AC42, AC46 |
 | `tests/unit/test_resume_llm.py` | new: AC10, AC11, AC13 (prompt contents with `ScriptedModel` spies; registry check) |
 | `tests/unit/test_resume_eval.py` | new: the eval's loader, scoring and report with a fake model (a seeded failure is reported; values hidden by default) |
 
@@ -91,7 +91,7 @@ Reused as is: `LlmGateway` with `StepConfig`/`REGISTRY` and `run()` (`llm/gatewa
 | `src/jobfinder/web/profiles.py` | `delete_profile` cascade gains `resumes.delete_for_profile` (after dossiers) |
 | `src/jobfinder/web/app.py`, `src/jobfinder/worker/main.py`, `src/jobfinder/worker/__main__.py` | wire `resumes` (and, for the worker, `files`: `CloudStorageFileStore(settings.files_bucket)`; `InMemoryFileStore` in `build_dev`) |
 | `infra/app/cloud_run_worker.tf` | one `env { name = "JOBFINDER_FILES_BUCKET" value = var.files_bucket }` on the worker job |
-| `tests/unit/test_resume_loop.py` | new: AC20, AC21, AC22, AC23 (fake tailor and reviewer) |
+| `tests/unit/test_resume_loop.py` | new: AC20, AC21, AC22, AC23 (fake tailor and reviewer); a reviewer that returns `ok` with an `invented_experience` issue starts a rework, and if the issue is still there after the last round the vacancy is `not_truthful`; `ok` with an `added_skill_rule` issue starts a rework too; `ok` with only a `quality` issue ends the loop `prepared` with that issue |
 | `tests/unit/test_search_run.py` (extended) | AC19, AC24, AC25 (incl. the lazy read: a run that matched nothing, or whose vacancies are all over the limit, does not touch the file), AC26, AC27, AC30, AC31, AC32, AC44 (a spy on every prompt of the whole phase) |
 | `tests/unit/test_resumes_repo.py` | new: AC28 (in-memory and Firestore fake, `expire_at`, no content for `not_truthful`) |
 | `tests/unit/test_profile_delete_cascade.py` (extended) | AC29 |
@@ -113,7 +113,7 @@ Reused as is: `LlmGateway` with `StepConfig`/`REGISTRY` and `run()` (`llm/gatewa
 
 ### PR1
 1. Branch `29-tailored-resume` (in use); confirm intent, spec and this plan are committed (plan Draft).
-2. Update NFR-C5, add NFR-C6, UC-07/UC-10 notes, architecture; apply the spec's Terraform line only if the owner confirms.
+2. Update NFR-C5, add NFR-C6, UC-07/UC-10 notes, architecture; correct the spec's Terraform line (confirmed by the owner).
 3. `scripts/lint.sh`; verifier; open the PR.
 
 ### PR2a
@@ -142,7 +142,7 @@ Reused as is: `LlmGateway` with `StepConfig`/`REGISTRY` and `run()` (`llm/gatewa
 
 | When | Action | How |
 |---|---|---|
-| **Before PR1 merges** | Confirm one correction to the Accepted spec | The spec says "No new Terraform", but the worker job has no `JOBFINDER_FILES_BUCKET` and cannot read the resume file. The fix is one `env` entry in `infra/app/cloud_run_worker.tf`, applied by CI; the worker's IAM already allows it, so nothing for you to apply. PR1 changes that spec line to say so, if you agree |
+| ~~Before PR1 merges~~ **Done** | ~~Confirm one correction to the spec~~ Confirmed by the owner | The spec's "No new Terraform" becomes "one `env` entry on the worker job (`infra/app`, applied by CI)"; the worker's IAM already allows reading the bucket, so there is nothing for the owner to apply. PR1 makes the edit |
 | **Before PR2a merges** | Run the tailoring eval and read the report | Separate terminal, separate low-spend key: `OPENAI_API_KEY=... uv run python -m jobfinder.evals.resume_tailoring [--show-values]`. **A full run costs about $1** (3 tailorings per case, with the Sol review and any rework rounds, plus the reviewer cases). `--show-values` output is never pasted anywhere. Pass criteria: 0 invented, 100% added skills within the rules, the plain matching vacancy `prepared` (AC14, AC16, AC17, AC43) |
 | **Optional, before the eval** | Put your own resume in `evals/private/resumes/` | By hand, local only, never committed (NFR-P7) |
 | **After PR2b merges** | Watch the CI app-layer apply | It adds the worker's bucket variable |
@@ -155,7 +155,7 @@ Reused as is: `LlmGateway` with `StepConfig`/`REGISTRY` and `run()` (`llm/gatewa
 |---|---|
 | R1. The guards flag correct resumes (false positives): `Node.js` vs `NodeJS`, a rephrased period, a number the model rounds. Each costs a rework round or a `not_truthful`. | Normalisation (Fixed table); AC43 and the eval report show rounds and codes on the plain matching vacancy; fix in the prompts ("copy employers, roles and periods as written") before relaxing a guard |
 | R2. A guard false negative lets an invented claim through (a made-up project in a bullet has no number or employer). | The guards are a floor (spec R5); the Sol reviewer and the eval's independent checks cover the rest; any miss in the owner's first runs is a defect |
-| R3. Contact patterns miss an item (an unusual phone format) or remove too much (a long number). | Best effort, stated in the spec; AC40 covers common formats and non-contacts; a miss reaches the model once and stays in the text |
+| R3. Contact patterns miss an item (an unusual phone format) or remove too much (a large figure taken for a phone). | The phone rule is strict (Fixed table): figures with a unit, a currency sign or comma grouping are never phones; AC40 tests the formats and the figures; a miss lets one phone number reach the model once, a false removal loses resume content, so the rule leans to keeping |
 | R4. Real cost is higher than the estimate (Sol at medium effort, reasoning tokens). | The spec's figures are conservative; the ledger records both steps; the first real runs are compared with NFR-C5, and the limit of 5 is one constant |
 | R5. A long base resume (up to 30,000 characters) plus a rework round nears the 30,000-token ceiling and fails with a `limit` error. | Counts as a vacancy failure (R9); typical resumes are 2–3k tokens; the ceiling is one registry value |
 | R6. `Reason.RESUME_FAILED` when the file is unreadable fails the run after the dossiers are stored. | Intended (R9): the dossiers and vacancies stay and the owner is emailed; the lazy read means a run with nothing to tailor never fails this way |
