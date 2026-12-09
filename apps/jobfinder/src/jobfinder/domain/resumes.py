@@ -14,6 +14,7 @@ pass back to the tailor as rework input (NFR-P6).
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Any
 
@@ -441,7 +442,7 @@ def check_added_skills(
 
 
 def check_experience(resume: TailoredResume, base: BaseIndex) -> list[ReviewIssue]:
-    """R5 (a), (b), (d): employers, roles, periods, institutions, numbers and the name."""
+    """R5 (a), (b), (d): employers, roles, periods, locations, institutions, numbers, the name."""
     issues: list[ReviewIssue] = []
 
     def missing(text: str) -> bool:
@@ -453,8 +454,8 @@ def check_experience(resume: TailoredResume, base: BaseIndex) -> list[ReviewIssu
     elif missing(resume.name):
         issues.append(_issue(IssueKind.INVENTED_EXPERIENCE, "name", "name_not_in_resume"))
     for e, entry in enumerate(resume.experience):
-        for part in ("employer", "role", "period"):
-            if missing(getattr(entry, part)):
+        for part in ("employer", "role", "period", "location"):
+            if missing(getattr(entry, part) or ""):
                 issues.append(
                     _issue(
                         IssueKind.INVENTED_EXPERIENCE,
@@ -564,3 +565,25 @@ def best_version(versions: list[Version]) -> Version:
         if _score(version) <= _score(best):
             best = version
     return best
+
+
+RESUME_RETENTION = timedelta(days=90)  # NFR-P3; independent of the run's 12 months (R11)
+
+
+@dataclass
+class StoredResume:
+    """One stored resume outcome per vacancy (R10, R11). A `prepared` one holds the resume, its
+    issues with their notes and the header contacts; a `not_truthful` one holds issue codes and
+    paths only (`resume` is `None`, every issue has an empty note). No base-resume text."""
+
+    id: str
+    run_id: str
+    profile_id: str
+    vacancy_id: str
+    truthful: bool
+    resume: TailoredResume | None
+    contacts: list[ContactItem]
+    issues: list[ReviewIssue]
+    rounds: int
+    created_at: datetime
+    expire_at: datetime

@@ -30,9 +30,11 @@ from jobfinder.notify.notifier import (
 )
 from jobfinder.pipeline.search_run import SearchDeps, execute
 from jobfinder.storage.dossiers_repo import DossierRepository, InMemoryDossierRepository
+from jobfinder.storage.file_store import FileStore, InMemoryFileStore
 from jobfinder.storage.lease import RENEW_EVERY, Lease
 from jobfinder.storage.page_loads import PageLoadCounter
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository, ProfileRepository
+from jobfinder.storage.resumes_repo import InMemoryResumeRepository, ResumeRepository
 from jobfinder.storage.runs_repo import RunRepository
 from jobfinder.storage.secret_reader import (
     A1_CLIENT_ID,
@@ -66,6 +68,8 @@ class Dependencies:
     profiles: ProfileRepository = field(default_factory=InMemoryProfileRepository)
     vacancies: VacancyRepository = field(default_factory=InMemoryVacancyRepository)
     dossiers: DossierRepository = field(default_factory=InMemoryDossierRepository)
+    resumes: ResumeRepository = field(default_factory=InMemoryResumeRepository)
+    files: FileStore = field(default_factory=InMemoryFileStore)
     llm_factory: Callable[[], LlmGateway] | None = None
     public_url: str = ""
     clock: Callable[[], datetime] = _utcnow
@@ -256,6 +260,8 @@ def _search(deps: Dependencies, run: Run) -> Outcome:
             profiles=deps.profiles,
             vacancies=deps.vacancies,
             dossiers=deps.dossiers,
+            resumes=deps.resumes,
+            files=deps.files,
             browser=browser,
             llm=deps.llm_factory(),
             clock=deps.clock,

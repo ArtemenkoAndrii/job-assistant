@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from jobfinder.domain.vacancies import (
     DossierStatus,
     FailReason,
+    ResumeStatus,
     Vacancy,
     VacancyFields,
     VacancyStatus,
@@ -117,6 +118,8 @@ def _to_doc(vacancy: Vacancy) -> dict[str, Any]:
         "page": vacancy.page,
         "dossier_id": vacancy.dossier_id,
         "dossier_status": vacancy.dossier_status.value if vacancy.dossier_status else None,
+        "resume_id": vacancy.resume_id,
+        "resume_status": vacancy.resume_status.value if vacancy.resume_status else None,
     }
     if vacancy.fields is not None:
         fields = vacancy.fields.model_dump(mode="json")
@@ -170,6 +173,8 @@ def _from_doc(doc_id: str, data: dict[str, Any]) -> Vacancy:
         dossier_status=DossierStatus(data["dossier_status"])
         if data.get("dossier_status")
         else None,
+        resume_id=data.get("resume_id"),
+        resume_status=ResumeStatus(data["resume_status"]) if data.get("resume_status") else None,
     )
 
 

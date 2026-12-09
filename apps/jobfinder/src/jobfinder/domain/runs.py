@@ -51,6 +51,7 @@ class Reason(StrEnum):
     NO_POSITIONS = "no_positions"
     ALL_VACANCIES_FAILED = "all_vacancies_failed"
     DOSSIER_FAILED = "dossier_failed"
+    RESUME_FAILED = "resume_failed"
 
 
 REASON_TEXT: dict[Reason, str] = {
@@ -74,6 +75,7 @@ REASON_TEXT: dict[Reason, str] = {
     Reason.NO_POSITIONS: "The profile has no position to search for.",
     Reason.ALL_VACANCIES_FAILED: "Every vacancy tried failed; the layout may have changed.",
     Reason.DOSSIER_FAILED: "Researching employers failed twice; the vacancies found are kept.",
+    Reason.RESUME_FAILED: "Preparing resumes failed; the vacancies found are kept.",
 }
 
 
@@ -89,6 +91,7 @@ ACTION_TEXT: dict[Reason, str] = {
     Reason.A1_AUTH: "Check the A-1 service token, then resume the run.",
     Reason.ALL_VACANCIES_FAILED: "Open the run page for the reasons, then start a new run.",
     Reason.DOSSIER_FAILED: "Open the run page for the vacancies found, then start a new run.",
+    Reason.RESUME_FAILED: "Open the run page for the vacancies found, then start a new run.",
     Reason.BUDGET: "The budget starts again next month; the run keeps what it found.",
 }
 DEFAULT_ACTION = "Open the run page for details, then start a new run."

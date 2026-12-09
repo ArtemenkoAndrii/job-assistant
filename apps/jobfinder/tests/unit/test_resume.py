@@ -13,6 +13,7 @@ from tests.unit.test_search_run import (
     cards,
     setup,
 )
+from tests.unit.test_search_run import tailoring as tailoring  # autouse: fakes the resume steps
 
 
 def reopened(s: object, fake: FakeLinkedIn) -> None:

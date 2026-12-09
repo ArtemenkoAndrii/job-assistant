@@ -27,6 +27,11 @@ resource "google_cloud_run_v2_job" "worker" {
           name  = "JOBFINDER_PROJECT_NUMBER"
           value = var.project_number
         }
+        # The worker reads the profile's base resume to tailor it (#29); the bucket is not a secret.
+        env {
+          name  = "JOBFINDER_FILES_BUCKET"
+          value = var.files_bucket
+        }
         # The link in a run-level email (ADR-0014): the web service's own address, not a secret.
         env {
           name  = "JOBFINDER_PUBLIC_URL"
