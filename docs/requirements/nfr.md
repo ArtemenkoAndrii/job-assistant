@@ -97,7 +97,7 @@ The MVP processes only the owner's own data, but it is built as if it had other 
 | NFR-U2 | Run page on a phone | Download the resume PDF with **one tap** (#30); copying answers from a package page is **deferred after the MVP** | Manual check on a phone |
 | NFR-U3 | Page speed | Main pages interactive in ≤ **3 s** on mobile 4G (excluding cold start) | Lighthouse in CI |
 | NFR-U4 | Accessibility | WCAG 2.2 AA for colour contrast, labels and keyboard use | Automated accessibility check in CI |
-| NFR-U5 | Language | UI in English. The tailored resume is in the language of the base resume | Test |
+| NFR-U5 | Language | UI in English. The tailored resume text is in the language of the base resume; the fixed section headings (Summary, Skills, Experience, Education) are always English, on the run page and in the PDF; English is the default language | Test |
 | NFR-U6 | User time per package (**Deferred after the MVP** (#30 simplified 2026-12-09)) | ≤ **5 min** to review and apply (vision metric) | Owner's tracking during the first month |
 
 ## 9. AI quality

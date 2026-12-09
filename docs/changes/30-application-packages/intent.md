@@ -21,6 +21,7 @@ From issue #30 (simplified by the owner on 2026-12-09): "the MVP is run (button 
 - the PDF is rendered on download from the stored tailored resume; nothing extra is stored. It uses the **Modern** template the owner chose: A4, single column, no background or images, open-licensed fonts shipped in the image;
 - the PDF holds exactly the tailored resume shown on the page: the header with name and contacts inserted by code verbatim, the sections in the same order, no other text. Added skills appear as ordinary skills, with no "Added" mark (the highlight is for the owner on the run page, vision §9, not for the employer), no "what to learn" notes and no reviewer notes;
 - the PDF is ≤ 2 MB with selectable text (NFR-F4), renders the characters of the base resume's language (Latin including Spanish, Cyrillic), and its extracted text keeps the reading order with every word intact (headings, contacts and URLs not split or merged);
+- Download PDF works for every stored prepared resume, including those from runs before #30;
 - it is available as long as the tailored resume is stored (90 days, NFR-P3); only the owner can download it (NFR-S1);
 - tests use synthetic resumes only (NFR-P7).
 
@@ -33,7 +34,7 @@ From issue #30 (simplified by the owner on 2026-12-09): "the MVP is run (button 
 ## Constraints
 
 - Vision §9 (never invent experience; added skills highlighted to the owner) and the `resume-rules` skill: the PDF adds no text of its own.
-- NFR-F4, NFR-U1 and NFR-U2 (download with one tap on a phone), NFR-U4, NFR-U5 (resume in the base resume's language), NFR-S1, NFR-P1, P3, P5, P6 (resume text is personal data, not logged), NFR-P7.
+- NFR-F4, NFR-U1 and NFR-U2 (download with one tap on a phone), NFR-U4, NFR-U5 (resume text in the base resume's language, fixed headings in English), NFR-S1, NFR-P1, P3, P5, P6 (resume text is personal data, not logged), NFR-P7.
 - ADR-0005 (one image, Python stack); ADR-0007 (retention); no new LLM call is expected (NFR-C2).
 - Depends on #29, which is merged.
 
@@ -48,12 +49,14 @@ To be ticketed separately when needed; the use cases and NFRs that describe them
 
 The budget stop (UC-07 A5) is already built in #27.
 
+## Decisions (owner)
+
+1. Section headings are always English (Summary, Skills, Experience, Education), on the run page and in the PDF; English is the default language. NFR-U5 is updated in this PR: the resume text is in the base resume's language, the fixed section headings are always English.
+2. Contacts: the only source is `StoredResume.contacts`. With no contacts the header shows the name and headline only; that is not an error.
+3. Fonts: accepted (Inter, ~2.4 MB in the image); the OFL licence text sits next to the font files in the repo.
+4. File name: `<Name> - <Company> - <YYYY-MM-DD>.pdf`, the date being the day the resume was prepared (`created_at`), so repeated downloads give the same name. It goes only into `Content-Disposition`, never into the URL or logs.
+5. WeasyPrint with its system packages in the image is acceptable.
+
 ## Open questions
 
-Carried from the issue's "Open points for the spec", for the owner to decide or hand to the spec:
-
-1. **Section headings** (Summary, Skills, Experience, Education) must be in the resume's language: a Spanish resume gets Spanish headings. Where do they come from: a fixed table per language, or the tailoring output?
-2. **Contacts** are items with text and an optional link (email as `mailto:`, URLs as `https://`), built by code from the contacts `strip_contacts` returned in #29, never by the model. Confirm that this is the only source, and what happens when the stored resume has no contacts.
-3. **Fonts and licence in the image:** 4 Inter files (~2.4 MB together; only the used glyphs are embedded in each PDF) plus the OFL licence text. Confirm, including the image-size effect and where the licence text is shown.
-4. The file name must hold no personal data beyond what the owner chooses. What should it be (for example company and position only)?
-5. The renderer library is the spec's choice; the issue's proof of concept used WeasyPrint. Is a library with system packages in the image acceptable, or must the image stay as it is?
+None at the moment.
