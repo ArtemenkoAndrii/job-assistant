@@ -1,4 +1,4 @@
-# Intent: Application packages for manual submission
+# Intent: Tailored resume as a downloadable PDF
 
 | | |
 |---|---|
@@ -11,46 +11,49 @@
 
 ## Problem
 
-From the vision (§2): application forms "ask the same questions again and again", and "it is easy to lose track of where and with which resume one has already applied". Today a run (#27–#29) finds vacancies, builds a dossier and a tailored resume, but the user still has to assemble everything by hand: there is no resume file to upload, no answers to screening questions, no cover note, no single page per vacancy, no email saying something is ready, and no record of what was applied to. Vacancies already applied to come back in later runs.
+From the vision (§2): "a generic resume performs worse than one adapted to the vacancy, but adapting it every time is tedious." Since #29 a run produces a tailored resume per vacancy, but it exists only as text on the run page. To apply, the user needs a file to upload, and today they would have to copy and format it by hand.
 
 ## Proposed outcome
 
-From issue #30: "For every vacancy that passes all filters, prepare an application package the user submits manually (decision in spike #4)." When this is done:
+From issue #30 (simplified by the owner on 2026-12-09): "the MVP is run (button or weekly schedule) → tailored resume PDF per vacancy that passed the filters → the user applies by hand." When this is done:
 
-- each such vacancy has a package: tailored resume PDF, employer dossier, answers to typical screening questions, a cover note, the link and the channel (UC-07 step 8);
-- a package page opens from the run table and from the summary email, usable on desktop and on a phone; the resume PDF downloads and each answer copies with one tap (UC-11, NFR-U2);
-- the user marks a vacancy *applied* or *skipped* (UC-13); *applied* adds it to one applied registry for all profiles (UC-15);
-- runs skip vacancies in the registry within the re-apply period, for every profile (UC-07 step 2); the period is set in Settings, default 90 days (UC-02);
-- after each run with packages the user gets a summary email (UC-09);
-- rejecting an added skill regenerates the resume and reviews it again (UC-12);
-- when the LLM budget cap is reached the run stops before the next LLM step (UC-07 A5, NFR-C4).
+- each vacancy with a *prepared* tailored resume has a **Download PDF** action on the run page, usable on desktop and on a phone; the user then applies through the existing "Open on LinkedIn" button;
+- the PDF is rendered on download from the stored tailored resume; nothing extra is stored. It uses the **Modern** template the owner chose: A4, single column, no background or images, open-licensed fonts shipped in the image;
+- the PDF holds exactly the tailored resume shown on the page: the header with name and contacts inserted by code verbatim, the sections in the same order, no other text. Added skills appear as ordinary skills, with no "Added" mark (the highlight is for the owner on the run page, vision §9, not for the employer), no "what to learn" notes and no reviewer notes;
+- the PDF is ≤ 2 MB with selectable text (NFR-F4), renders the characters of the base resume's language (Latin including Spanish, Cyrillic), and its extracted text keeps the reading order with every word intact (headings, contacts and URLs not split or merged);
+- it is available as long as the tailored resume is stored (90 days, NFR-P3); only the owner can download it (NFR-S1);
+- tests use synthetic resumes only (NFR-P7).
 
 ## Affected users and systems
 
 - Users: the owner (single-user MVP).
-- Systems: the worker (pipeline step 8, dedupe, summary), the LLM provider (answers, cover note, regeneration), the web app (package page, Settings, applied registry), storage of packages, PDFs and registry entries, the email channel.
-- Use cases: UC-02, UC-07 (steps 2, 8, 9; A5), UC-09, UC-10, UC-11, UC-12, UC-13, UC-15.
+- Systems: the web app (run page, a download route), a PDF renderer and its template and fonts in the image, the stored tailored resume (#29, read only).
+- Use cases: UC-10 (run page), UC-07 step 8 (reduced to the PDF).
 
 ## Constraints
 
-- Vision §5 and §9: the user always applies manually; never invent experience; added skills always highlighted; the rules of the `resume-rules` skill.
-- NFR-F4 (PDF ≤ 2 MB, text-selectable), NFR-U1–U5, NFR-R4–R5 (email ≤ 10 min after the run; packages stored before the email), NFR-C2–C6, NFR-Q1–Q2, NFR-P1, P3–P6.
-- ADR-0004 (LLM steps), ADR-0007 (storage; the applied registry and its packages are kept until the user deletes them), ADR-0010 (email via Gmail API), ADR-0014 (a run-level problem always emails).
-- Depends on #29 (tailored resume content), which is merged.
-- Tests and evals use fakes and anonymised fixtures only (NFR-P7, NFR-M5).
+- Vision §9 (never invent experience; added skills highlighted to the owner) and the `resume-rules` skill: the PDF adds no text of its own.
+- NFR-F4, NFR-U1 and NFR-U2 (download with one tap on a phone), NFR-U4, NFR-U5 (resume in the base resume's language), NFR-S1, NFR-P1, P3, P5, P6 (resume text is personal data, not logged), NFR-P7.
+- ADR-0005 (one image, Python stack); ADR-0007 (retention); no new LLM call is expected (NFR-C2).
+- Depends on #29, which is merged.
 
-## Out of scope
+## Out of scope (deferred after the MVP, by the owner, 2026-12-09)
 
-- Submitting applications on any channel (post-MVP, #32); reading the real questions of application forms.
-- Editing the resume inside the app.
-- Scheduler, run queue, kill switch, full run history (#31).
-- Shared eval harness and CI gate (#25).
+To be ticketed separately when needed; the use cases and NFRs that describe them are marked deferred in the same PR:
+
+- answers to typical screening questions and a cover note; a separate package page (UC-11);
+- the summary email after a run (UC-09);
+- marking a vacancy applied or skipped (UC-13), the applied registry and the re-apply period (UC-15, UC-02, UC-07 step 2);
+- rejecting an added skill and regenerating (UC-12).
+
+The budget stop (UC-07 A5) is already built in #27.
 
 ## Open questions
 
-1. #29 prepares tailored resumes for at most 5 matched vacancies per run (NFR-C6). Should packages follow the same limit, so a vacancy beyond it gets no package?
-2. A vacancy whose resume "could not be made truthful" (#29) gets no package and is not shown as prepared. Confirm?
-3. Should the cover note and the answers be in the language of the base resume, like the tailored resume (NFR-U5)?
-4. UC-12 A1 (reject the whole resume: regenerate once, then mark *skipped*) and UC-11 A1 (answers regenerated after the requirements file changes, without re-tailoring): in scope for #30, or only the single added-skill rejection from the issue's "Done when"?
-5. UC-13 A2 (undo *applied*, which removes the registry entry) and UC-15 A1 (remove an entry): in scope? The issue lists marking and the registry only.
-6. When the budget stops a run midway, vacancies that already have a tailored resume but no package: do they stay without a package and get listed in the email about the stop (ADR-0014)?
+Carried from the issue's "Open points for the spec", for the owner to decide or hand to the spec:
+
+1. **Section headings** (Summary, Skills, Experience, Education) must be in the resume's language: a Spanish resume gets Spanish headings. Where do they come from: a fixed table per language, or the tailoring output?
+2. **Contacts** are items with text and an optional link (email as `mailto:`, URLs as `https://`), built by code from the contacts `strip_contacts` returned in #29, never by the model. Confirm that this is the only source, and what happens when the stored resume has no contacts.
+3. **Fonts and licence in the image:** 4 Inter files (~2.4 MB together; only the used glyphs are embedded in each PDF) plus the OFL licence text. Confirm, including the image-size effect and where the licence text is shown.
+4. The file name must hold no personal data beyond what the owner chooses. What should it be (for example company and position only)?
+5. The renderer library is the spec's choice; the issue's proof of concept used WeasyPrint. Is a library with system packages in the image acceptable, or must the image stay as it is?
