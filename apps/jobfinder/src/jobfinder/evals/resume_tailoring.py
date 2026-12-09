@@ -41,7 +41,6 @@ from jobfinder.domain.resumes import (
     ReviewVerdict,
     TailoredResume,
     Verdict,
-    base_index,
     strip_contacts,
 )
 from jobfinder.domain.vacancies import VacancyFields
@@ -298,14 +297,19 @@ async def run_tailoring(
             except LlmError:
                 runs.append(RunResult("error"))
                 continue
-            outcome = finish(result, base_index(cleaned), case.vacancy)
+            outcome = await finish(gateway, result, cleaned, case.vacancy, review=review)
             violations: list[Violation] = []
             if outcome.resume is not None:
                 violations = score(case, cleaned, outcome.resume)
             if case.kind == "plain" and not outcome.truthful:
                 violations.append(Violation("plain_not_prepared"))
             name = "prepared" if outcome.truthful else "not_truthful"
-            runs.append(RunResult(name, result.rounds, result.trace(), violations))
+            trace = result.trace()
+            if outcome.final_review is not None:
+                trace.append(
+                    [f"final review: {c}" for c in outcome.final_review] or ["final review"]
+                )
+            runs.append(RunResult(name, result.rounds, trace, violations))
         report.tailoring.append(TailorRow(case.id, case.kind, label, runs))
 
 

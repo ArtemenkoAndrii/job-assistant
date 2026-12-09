@@ -14,7 +14,6 @@ from dataclasses import dataclass
 
 from jobfinder.domain.resumes import (
     BLOCKING,
-    BaseIndex,
     IssueKind,
     ReviewIssue,
     ReviewVerdict,
@@ -75,6 +74,7 @@ class ResumeOutcome:
     resume: TailoredResume | None
     issues: list[ReviewIssue]  # remaining issues; for an untruthful outcome, codes only
     rounds: int
+    final_review: list[str] | None = None  # issue codes of the extra review, if one ran
 
 
 def _needs_rework(issues: list[ReviewIssue], verdict: ReviewVerdict | None) -> bool:
@@ -114,11 +114,23 @@ async def run_loop(
     return LoopResult(versions, best_version(versions))
 
 
-def finish(result: LoopResult, base: BaseIndex, fields: VacancyFields) -> ResumeOutcome:
+async def finish(
+    gateway: LlmGateway,
+    result: LoopResult,
+    base_text: str,
+    fields: VacancyFields,
+    *,
+    review: Review = review_resume,
+) -> ResumeOutcome:
     """R8, after the loop: an `invented_experience` issue left means not truthful; otherwise the
     added skills that still fail R4 are removed, whatever the model wrote that looks like a contact
     is removed, and the remaining issues are the warning (the header contacts are added by the
-    caller, who holds them)."""
+    caller, who holds them).
+
+    A best version the reviewer never saw (every round failed the guards) is not stored on the
+    guards' word: after the cleaning it gets one final review, the only extra call per vacancy.
+    `base_text` is the cleaned base resume."""
+    base = base_index(base_text)
     best = result.best
     invented = [i for i in best.issues if i.kind == IssueKind.INVENTED_EXPERIENCE]
     resume, removed = drop_failed_added_skills(best.resume, base, fields)
@@ -130,13 +142,27 @@ def finish(result: LoopResult, base: BaseIndex, fields: VacancyFields) -> Resume
                 ReviewIssue(kind=IssueKind.INVENTED_EXPERIENCE, where="added_skills", note="")
             )
             break
-    if invented:
-        stored = [ReviewIssue(kind=i.kind, where=i.where) for i in invented[:MAX_STORED_ISSUES]]
-        return ResumeOutcome(False, None, stored, result.rounds)
     resume = redact_contacts(resume)
     remaining = [
         i
         for i in best.issues
         if i.kind == IssueKind.QUALITY or (i.kind == IssueKind.ADDED_SKILL_RULE and not best.guard)
     ]
-    return ResumeOutcome(True, resume, remaining[:MAX_STORED_ISSUES], result.rounds)
+    final: list[str] | None = None
+    if not invented and best.guard:
+        # The cleaned resume must now pass the guards, then the reviewer.
+        left = [i for i in check_resume(resume, base, fields) if i.kind in BLOCKING]
+        if left:
+            invented = left
+        else:
+            verdict = await review(gateway, base_text, resume, fields)
+            reviewed = verdict_issues(verdict)
+            final = [i.code for i in reviewed]
+            invented = [i for i in reviewed if i.kind == IssueKind.INVENTED_EXPERIENCE]
+            remaining = [
+                i for i in reviewed if i.kind in (IssueKind.QUALITY, IssueKind.ADDED_SKILL_RULE)
+            ]
+    if invented:
+        stored = [ReviewIssue(kind=i.kind, where=i.where) for i in invented[:MAX_STORED_ISSUES]]
+        return ResumeOutcome(False, None, stored, result.rounds, final)
+    return ResumeOutcome(True, resume, remaining[:MAX_STORED_ISSUES], result.rounds, final)

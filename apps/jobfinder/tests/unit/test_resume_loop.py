@@ -11,12 +11,11 @@ from jobfinder.domain.resumes import (
     SkillGroup,
     TailoredResume,
     Verdict,
-    base_index,
 )
 from jobfinder.domain.vacancies import VacancyFields
 from jobfinder.llm.gateway import LlmGateway
 from jobfinder.pipeline.resume_phase import MAX_REWORKS, finish, run_loop
-from tests.unit.test_resume_models import BASE, INDEX, fields, resume
+from tests.unit.test_resume_models import BASE, fields, resume
 
 GATEWAY = cast(LlmGateway, None)  # the fakes below never touch it
 
@@ -55,6 +54,13 @@ def ok() -> ReviewVerdict:
     return ReviewVerdict(verdict=Verdict.OK)
 
 
+async def no_review(
+    _gateway: LlmGateway, _base: str, _resume: TailoredResume, _fields: VacancyFields
+) -> ReviewVerdict:
+    """The final review of a never-reviewed best version; these tests do not expect one."""
+    return ok()
+
+
 def rework(*kinds: IssueKind, where: str | None = None) -> ReviewVerdict:
     issues = [ReviewIssue(kind=k, where=where, note="n") for k in kinds]
     return ReviewVerdict(verdict=Verdict.REWORK, issues=issues)
@@ -80,7 +86,7 @@ async def test_ac20_a_resume_that_breaks_a_rule_is_not_reviewed_and_the_next_rou
     assert reviewer.calls == 1  # the first round never reached the reviewer
     assert result.rounds == 1 and result.best.accepted
     assert tailor.feedback[0] == [] and tailor.feedback[1]  # round 2 got the guard's issues
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert outcome.truthful and outcome.resume is not None and outcome.issues == []
     assert result.trace()[0] and result.trace()[1] == []
 
@@ -99,7 +105,7 @@ async def test_ac21_a_reviewer_that_always_says_rework_stops_after_two_reworks()
     result = await go(tailor, reviewer)
     assert len(tailor.feedback) == MAX_REWORKS + 1 == 3
     assert reviewer.calls == 3 and result.rounds == 2
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert outcome.truthful and outcome.resume is not None
     assert [i.kind for i in outcome.issues] == [IssueKind.QUALITY]  # the warning case
     assert outcome.resume.summary == "Three."  # a tie goes to the later version
@@ -108,7 +114,7 @@ async def test_ac21_a_reviewer_that_always_says_rework_stops_after_two_reworks()
 async def test_ac22_invented_experience_left_after_the_last_round_is_not_truthful() -> None:
     tailor = FakeTailor(invented_resume())
     result = await go(tailor, FakeReviewer(ok()))
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert not outcome.truthful and outcome.resume is None
     assert [i.code for i in outcome.issues] == ["invented_experience: experience[0].employer"]
     assert all(i.note == "" for i in outcome.issues)  # codes and paths only, no note
@@ -119,7 +125,7 @@ async def test_ac23_the_best_version_wins_whatever_the_round() -> None:
     reviewer = FakeReviewer(rework(IssueKind.QUALITY))
     result = await go(tailor, reviewer)
     assert result.best.resume.summary == "Good."
-    assert finish(result, INDEX, fields()).truthful
+    assert (await finish(GATEWAY, result, BASE, fields(), review=no_review)).truthful
 
 
 async def test_a_reviewer_ok_with_an_invented_experience_issue_still_starts_a_rework() -> None:
@@ -141,7 +147,7 @@ async def test_if_that_issue_is_still_there_after_the_last_round_it_is_not_truth
     )
     result = await go(FakeTailor(resume()), FakeReviewer(ok_with_issue))
     assert len(result.versions) == 3
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert not outcome.truthful
     assert [i.code for i in outcome.issues] == ["invented_experience: summary"]
 
@@ -163,7 +169,7 @@ async def test_a_reviewer_ok_with_only_a_quality_issue_ends_prepared_with_that_i
     tailor = FakeTailor(resume())
     result = await go(tailor, FakeReviewer(ok_with_note))
     assert result.rounds == 0 and len(tailor.feedback) == 1
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert outcome.truthful and [i.note for i in outcome.issues] == ["Wordy."]
 
 
@@ -174,7 +180,7 @@ async def test_an_added_skill_that_still_fails_the_guard_is_removed_before_stori
     )
     result = await go(FakeTailor(bad), FakeReviewer(ok()))
     assert result.best.guard  # the reviewer never saw it
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert outcome.truthful and outcome.resume is not None
     assert [a.skill for a in outcome.resume.added_skills] == ["Kubernetes"]
     assert outcome.resume.skills[0].items == ["Python"]
@@ -188,7 +194,7 @@ async def test_a_reviewer_only_added_skill_issue_stays_as_a_warning_with_the_ski
         issues=[ReviewIssue(kind=IssueKind.ADDED_SKILL_RULE, where="added_skills[0]", note="n")],
     )
     result = await go(FakeTailor(good), FakeReviewer(unlearnable))
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert outcome.truthful and outcome.resume is not None
     assert [a.skill for a in outcome.resume.added_skills] == ["Kubernetes"]
     assert [i.kind for i in outcome.issues] == [IssueKind.ADDED_SKILL_RULE]
@@ -200,7 +206,7 @@ async def test_a_failed_added_skill_that_is_also_named_in_a_bullet_is_not_truthf
     )
     bad = resume(experience=[entry], added_skills=skill("Rust"))  # not required, and in a bullet
     result = await go(FakeTailor(bad), FakeReviewer(ok()))
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert not outcome.truthful and outcome.resume is None
     assert [i.code for i in outcome.issues] == ["invented_experience: added_skills"]
 
@@ -209,7 +215,7 @@ async def test_a_contact_the_model_wrote_is_removed_from_the_stored_text() -> No
     wrote = resume(summary="Backend engineer. jane@example.com")
     result = await go(FakeTailor(wrote, wrote, wrote), FakeReviewer(ok()))
     assert result.best.guard  # a contact in the text is a guard issue and starts a rework
-    outcome = finish(result, INDEX, fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert outcome.truthful and outcome.resume is not None
     assert "jane@example.com" not in (outcome.resume.summary or "")
     assert outcome.issues == []
@@ -219,5 +225,56 @@ async def test_a_missing_name_alone_does_not_start_pointless_rework() -> None:
     tailor = FakeTailor(resume(name=None))
     result = await go(tailor, FakeReviewer(ok()))
     assert result.rounds == 0
-    outcome = finish(result, base_index(BASE), fields())
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=no_review)
     assert outcome.truthful and [i.code for i in outcome.issues] == ["quality: name"]
+
+
+def _guard_failing() -> TailoredResume:
+    """Fails R4 in every round (Rust is not required), so the reviewer never sees it."""
+    return resume(
+        skills=[SkillGroup(label="Tools", items=["Python", "Rust"])],
+        added_skills=skill("Kubernetes", "Rust"),
+    )
+
+
+async def test_a_best_version_never_reviewed_gets_one_final_review_and_is_prepared() -> None:
+    tailor, rounds_reviewer, final = (
+        FakeTailor(_guard_failing()),
+        FakeReviewer(ok()),
+        FakeReviewer(ok()),
+    )
+    result = await go(tailor, rounds_reviewer)
+    assert len(result.versions) == 3 and all(v.guard for v in result.versions)
+    assert rounds_reviewer.calls == 0
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=final)
+    assert final.calls == 1  # at most one extra review
+    assert outcome.truthful and outcome.resume is not None
+    assert [a.skill for a in outcome.resume.added_skills] == ["Kubernetes"]
+    assert outcome.final_review == []
+
+
+async def test_the_final_review_can_warn_without_blocking() -> None:
+    note = ReviewVerdict(
+        verdict=Verdict.OK, issues=[ReviewIssue(kind=IssueKind.QUALITY, note="Wordy.")]
+    )
+    result = await go(FakeTailor(_guard_failing()), FakeReviewer(ok()))
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=FakeReviewer(note))
+    assert outcome.truthful and [i.note for i in outcome.issues] == ["Wordy."]
+    assert outcome.final_review == ["quality"]
+
+
+async def test_a_final_review_that_finds_invented_experience_is_not_truthful() -> None:
+    result = await go(FakeTailor(_guard_failing()), FakeReviewer(ok()))
+    final = FakeReviewer(rework(IssueKind.INVENTED_EXPERIENCE, where="summary"))
+    outcome = await finish(GATEWAY, result, BASE, fields(), review=final)
+    assert final.calls == 1
+    assert not outcome.truthful and outcome.resume is None
+    assert [i.code for i in outcome.issues] == ["invented_experience: summary"]
+    assert all(i.note == "" for i in outcome.issues)  # codes only
+
+
+async def test_a_reviewed_best_version_gets_no_final_review() -> None:
+    final = FakeReviewer(ok())
+    result = await go(FakeTailor(resume()), FakeReviewer(ok()))
+    await finish(GATEWAY, result, BASE, fields(), review=final)
+    assert final.calls == 0
