@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #30 |
 | **Author** | ArtemenkoAndrii (owner); drafted by Claude |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-09 |
 
 <!-- Captured in the originator's own words. One page at most. No solution design here — that goes to spec.md. -->
