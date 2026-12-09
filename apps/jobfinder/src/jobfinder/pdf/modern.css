@@ -1,0 +1,34 @@
+/* The Modern template chosen by the owner (issue #30).
+   Fonts: Inter (SIL OFL 1.1), shipped in fonts/ next to this file with its licence (fonts/OFL.txt). */
+@font-face { font-family: "Resume"; src: url("fonts/Inter-Regular.otf"); font-weight: 400; }
+@font-face { font-family: "Resume"; src: url("fonts/Inter-Medium.otf"); font-weight: 500; }
+@font-face { font-family: "Resume"; src: url("fonts/Inter-SemiBold.otf"); font-weight: 600; }
+@font-face { font-family: "Resume"; src: url("fonts/Inter-Bold.otf"); font-weight: 700; }
+
+@page { size: A4; margin: 15mm 17mm 16mm 17mm;
+  @bottom-right { content: counter(page) " / " counter(pages); font: 7.5pt "Resume"; color: #6b7079; } }
+* { box-sizing: border-box; }
+html { hyphens: none; }
+body { margin: 0; font-family: "Resume", sans-serif; font-size: 9.4pt; line-height: 1.45; color: #22252a; }
+h1, h2, p, ul { margin: 0; }
+a { color: inherit; text-decoration: none; }
+
+.head { border-left: 3pt solid #1f5f8b; padding-left: 10pt; margin-bottom: 12pt; }
+.name { font-size: 21pt; font-weight: 700; color: #123b57; }
+.headline { font-size: 10.5pt; font-weight: 500; color: #1f5f8b; margin-top: 1pt; }
+.contacts { font-size: 8.6pt; color: #4a505a; margin-top: 4pt; }
+.contacts .c { white-space: nowrap; }          /* a wrap inside a URL loses its hyphen in text extraction */
+.contacts .sep { color: #a0a6ae; }
+
+h2 { font-size: 9pt; font-weight: 700; color: #1f5f8b; text-transform: uppercase;  /* no letter-spacing: it splits words in extraction */
+     margin: 12pt 0 5pt; padding-bottom: 2pt; border-bottom: 0.6pt solid #c9d6e0; break-after: avoid; }
+.skill { margin-bottom: 1.5pt; }
+.label { font-weight: 600; color: #123b57; }
+.job { margin-bottom: 7pt; }
+.role-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8pt; margin-top: 2pt; break-after: avoid; }
+.role strong { font-weight: 600; color: #123b57; }
+.when { white-space: nowrap; font-size: 8.6pt; color: #5d636d; }
+ul { padding-left: 1em; }
+li { margin: 1.6pt 0; break-inside: avoid; }
+li::marker { color: #1f5f8b; }
+ul.plain { list-style: none; padding-left: 0; }

@@ -134,4 +134,13 @@ Plus the done checklist of CLAUDE.md: build, tests and lint output pasted, `veri
 
 ## Divergence log
 
-<Filled during implementation: what changed compared to the plan, and why. The Inter version and the SHA-256 of the four font files and the licence go here.>
+- **Fonts not committed yet (owner step 1).** `pdf/fonts/` holds no files, so the renderer falls back to a system font (DejaVu). Until the owner commits the four Inter files and `OFL.txt`, three checks fail by design: AC10's embedded-font assertion (`test_ac10_…`), `pdf.smoke` and its unit test (`test_the_pdf_smoke_check_passes`). The Inter version and SHA-256 of each file go here when they arrive.
+- **`uv add weasyprint` ran in the agent sandbox** with PyPI allowed for that one command (weasyprint 70.0, lock committed). `scripts/lint.sh` and `scripts/test.sh` also run with `UV_CACHE_DIR` and `XDG_CACHE_HOME` pointed at the temp directory; no `!` run was needed.
+- **`NoStoreMiddleware` changed** (`web/uploads.py`): it overwrote every `/runs…` response's `Cache-Control` with `no-store`, which would have replaced the route's `private, no-store` that the spec (AC13) asks for. It now keeps an existing value that already contains `no-store`; every other route is unchanged (`test_web_security` still passes).
+- **`modern.css`: `hyphens: none`** instead of the reference's `-weasy-hyphens: none`, which WeasyPrint 70 logs as deprecated. Same effect.
+- **Template: `g['items']`** (the reference's form) because `g.items` on a dict resolves to the dict method; the header, role line and sections also skip empty parts (no name, no contacts, no employer) so nothing renders `None` or a stray comma.
+- **File name:** the 150-character cut is applied to `<Name> - <Company>` so the date always stays; the ASCII fallback drops leading separators (`2026-12-09.pdf` when the name has no ASCII letters).
+- **Existing tests updated for #30:** `test_web_runs.py::test_ac38_…` (#29: "no pdf control" became "the disclosure has no control; one PDF link outside it") and `tests/ui/test_run_pages.py::test_ac62_…` (a card link may be "Download PDF" as well as "Open on LinkedIn").
+- **Run page:** an expired-but-still-stored resume now shows "Tailored resume expired" (no disclosure, no link), as the plan's shared predicate requires; before, it was still shown until the TTL removed it.
+- **First local measurement (not the CI measurement under `--memory=512m --cpus=1`):** one render in the dev container took 2.5 s cold with the fallback font, peak RSS 172 MiB.
+- **CI:** the cold-start line uses `bc` on the runner; unverified until the first CI run.

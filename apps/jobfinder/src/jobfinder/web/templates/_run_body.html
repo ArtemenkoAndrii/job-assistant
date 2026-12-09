@@ -63,6 +63,7 @@
       </div>
     </details>
     {% endif %}
+    {% if v.resume_pdf_link %}<a class="button button-link secondary" href="{{ v.resume_pdf_link }}" download>Download PDF<span class="visually-hidden">: {{ v.title }}</span></a>{% endif %}
     {% if v.link %}<a class="button button-link secondary" href="{{ v.link }}" rel="noopener noreferrer" target="_blank">Open on LinkedIn<span class="visually-hidden">: {{ v.title }}</span></a>{% endif %}
   </li>
   {% endfor %}

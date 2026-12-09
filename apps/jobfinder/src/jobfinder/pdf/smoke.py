@@ -1,0 +1,93 @@
+"""Render one synthetic resume and check the result: `python -m jobfinder.pdf.smoke`.
+
+Run by CI inside the built image under the real limits (spec #30, AC16): it proves the system
+libraries and the fonts are in the image, and prints the render time and the peak memory. The
+resume is invented; no real person's data is here (NFR-P7). Exit code 1 on any failed check.
+"""
+
+import io
+import resource
+import sys
+import time
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pypdf
+
+from jobfinder.domain.resumes import (
+    ContactItem,
+    ContactKind,
+    EducationEntry,
+    ExperienceEntry,
+    SkillGroup,
+    StoredResume,
+    TailoredResume,
+)
+from jobfinder.pdf.resume_pdf import render_resume_pdf
+
+MAX_BYTES = 2 * 1024 * 1024  # NFR-F4
+
+
+def _sample() -> StoredResume:
+    now = datetime.now(UTC)
+    resume = TailoredResume(
+        name="Alex Sample",
+        headline="Backend engineer",
+        summary="Builds reliable services. Construye servicios fiables. Строит надёжные сервисы.",
+        skills=[SkillGroup(label="Languages", items=["Python", "Go"])],
+        experience=[
+            ExperienceEntry(
+                employer="Acme Travel",
+                role="Senior Developer",
+                period="2020 - 2024",
+                bullets=["Cut the nightly run from three hours to forty minutes"],
+            )
+        ],
+        education=[EducationEntry(institution="State University", qualification="BSc")],
+    )
+    return StoredResume(
+        id="smoke",
+        run_id="smoke",
+        profile_id="smoke",
+        vacancy_id="smoke",
+        truthful=True,
+        resume=resume,
+        contacts=[ContactItem(ContactKind.EMAIL, "alex.sample@example.com")],
+        issues=[],
+        rounds=0,
+        created_at=now,
+        expire_at=now + timedelta(days=1),
+    )
+
+
+def main() -> int:
+    started = time.monotonic()
+    data = render_resume_pdf(_sample())
+    seconds = time.monotonic() - started
+    peak_mib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # KiB on Linux
+    reader = pypdf.PdfReader(io.BytesIO(data))
+    text = " ".join(page.extract_text() for page in reader.pages)
+    fonts: set[str] = set()
+    for page in reader.pages:
+        resources: Any = page["/Resources"].get_object()
+        fonts.update(
+            str(f.get_object().get("/BaseFont", "")) for f in resources.get("/Font", {}).values()
+        )
+    problems = []
+    if not data.startswith(b"%PDF"):
+        problems.append("not a PDF")
+    if len(data) > MAX_BYTES:
+        problems.append(f"{len(data)} bytes is over 2 MB")
+    for needle in ("Alex Sample", "alex.sample@example.com", "EXPERIENCE", "Строит"):
+        if needle not in text:
+            problems.append(f"text is missing {needle!r}")
+    if not fonts or not all("Inter" in name for name in fonts):
+        problems.append(f"fonts are not all Inter: {sorted(fonts)}")
+    print(f"pdf bytes={len(data)} render_seconds={seconds:.2f} peak_rss_mib={peak_mib:.0f}")
+    for problem in problems:
+        print(f"FAIL: {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

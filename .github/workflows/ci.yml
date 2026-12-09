@@ -69,7 +69,12 @@ jobs:
       - name: Smoke test the image
         run: |
           docker run --rm -e JOBFINDER_ENVIRONMENT=dev jobfinder:ci python -m jobfinder.worker
+          started=$(date +%s.%N)
           docker run -d --name web -p 8080:8080 jobfinder:ci
           for i in $(seq 1 20); do curl -fsS http://localhost:8080/health && break; sleep 1; done
           curl -fsS http://localhost:8080/health
+          echo "cold start: $(echo "$(date +%s.%N) - $started" | bc) s from docker run to the first successful /health (NFR-A1: 10 s)"
           docker rm -f web
+
+      - name: Render a PDF in the image under the real limits
+        run: docker run --rm --memory=512m --cpus=1 -e JOBFINDER_ENVIRONMENT=dev jobfinder:ci python -m jobfinder.pdf.smoke

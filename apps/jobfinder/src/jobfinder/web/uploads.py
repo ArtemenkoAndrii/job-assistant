@@ -94,8 +94,11 @@ class NoStoreMiddleware:
 
         async def with_header(message: Message) -> None:
             if message["type"] == "http.response.start":
+                kept = [v for k, v in message["headers"] if k.lower() == b"cache-control"]
                 headers = [(k, v) for k, v in message["headers"] if k.lower() != b"cache-control"]
-                headers.append((b"cache-control", b"no-store"))
+                # A route that already says `no-store` (the resume PDF) keeps its own value.
+                keep = kept[0] if kept and b"no-store" in kept[0].lower() else b"no-store"
+                headers.append((b"cache-control", keep))
                 message = {**message, "headers": headers}
             await send(message)
 
