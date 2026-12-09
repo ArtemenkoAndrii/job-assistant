@@ -64,6 +64,7 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .actions .button { display: inline-block; width: auto; }
   .check-list { grid-template-columns: 1fr 1fr; }
   .button { display: inline-block; width: auto; }
+  .button-link, .actions .button-link { display: inline-flex; }
   .site-header { flex-wrap: nowrap; justify-content: flex-start; gap: 1.5rem; padding: 0 2rem; }
   .site-header nav { flex: 1; order: 0; }
   .signout { order: 0; }
