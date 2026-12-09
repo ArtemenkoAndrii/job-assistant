@@ -123,4 +123,4 @@ read -rs -p "Eval key: " EVAL_KEY; echo
 OPENAI_API_KEY="$EVAL_KEY" uv run python -m jobfinder.evals.resume_tailoring; unset EVAL_KEY
 ```
 
-The command exits 0 whatever the results.
+The command exits 0 whatever the results. Add `--reviewer-only` to run just the reviewer cases (a few cents), for example after changing the reviewer's instructions.

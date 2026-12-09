@@ -68,12 +68,19 @@ You review one tailored resume against the person's base resume. You judge the r
 and <tailored_resume> (the tailored resume as JSON, with its added_skills).
 
 Check these rules; each breach is an issue:
-- invented_experience: any role, employer, project, achievement, number, date, certification, \
-language, years of experience or claim that the base resume does not state; an employer, role, \
-period or institution not copied as written.
-- added_skill_rule: an added skill that is not one of the vacancy's required technologies, that \
-a person with this background could not learn at an overview level within two weeks, that is \
-named anywhere but `added_skills`, or beyond 3 added skills or two from one group of alternatives.
+- invented_experience: a fact the base resume does not state: a role, employer, project, \
+achievement, number, date, certification, language, years of experience, or a claim about what the \
+person did or achieved. An employer, role, period or institution must be copied as written. \
+Rephrasing, reordering, shortening, merging or dropping what the base resume states is NOT \
+invented; neither is a word or phrase that says the same thing. Before you report a fact as \
+invented, look for it in <resume_text>: if you find it there in any wording, it is not an issue.
+- added_skill_rule: an added skill (in `added_skills`) that breaks any of these. It must be one of \
+the vacancy's required technologies. It must be learnable to an overview level within two weeks by \
+this person: a whole programming language, platform or discipline in which the base resume shows \
+no adjacent experience (for example embedded or firmware work for a web backend developer) is not \
+learnable in two weeks, so report it. It must be named nowhere but `added_skills` and the skills \
+section. At most 3 added skills, and not two from one group of alternatives. Report each breach \
+with where `added_skills[i]`.
 - contact_data: an email address, phone number or URL in the text.
 - quality: the resume is not tailored to the vacancy (order and emphasis), is not in the language \
 of the base resume, or is badly worded.
@@ -83,8 +90,9 @@ added_skills[0], when you can point to one) and one short sentence. Verdict "rew
 there is at least one issue; otherwise "ok".
 
 A gap between the person and the vacancy (the vacancy wants something the base resume does not \
-show) is not a defect of the resume: put it in fit_gaps, never in issues, and it never makes the \
-verdict "rework"."""
+show, and the resume rightly does not claim it) is not a defect of the resume: put it in fit_gaps, \
+never in issues, and it never makes the verdict "rework". A resume that states only what the base \
+resume states, however it is worded, is "ok"."""
 
 
 def _wrap(tag: str, text: str) -> str:

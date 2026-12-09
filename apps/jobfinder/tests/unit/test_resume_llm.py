@@ -146,3 +146,12 @@ async def test_ac13_the_steps_run_without_tools() -> None:
     info = scripted.calls[0]
     assert not info.function_tools
     assert not info.model_request_parameters.native_tools
+
+
+def test_the_reviewer_separates_invention_from_rephrasing_and_gaps_from_issues() -> None:
+    text = " ".join(REVIEW_INSTRUCTIONS.split())
+    assert "Rephrasing, reordering, shortening" in text and "is NOT invented" in text
+    assert "look for it in <resume_text>" in text
+    assert "put it in fit_gaps, never in issues" in text
+    assert "learnable to an overview level within two weeks by this person" in text
+    assert "whole programming language, platform or discipline" in text

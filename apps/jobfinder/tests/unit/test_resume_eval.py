@@ -214,3 +214,22 @@ def test_main_needs_a_key_and_exits_2_when_it_cannot_run(
     real = LlmGateway(InMemoryCostLedger(), InMemorySecretReader(), 10.0)
     assert ev.main([], gateway=real, evals_root=tmp_path) == 2
     assert "Cannot load the eval files" in capsys.readouterr().out
+
+
+def test_reviewer_only_skips_the_tailoring_cases(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran: list[str] = []
+
+    async def fake_tailoring(*_a: Any, **_k: Any) -> None:
+        ran.append("tailoring")
+
+    async def fake_reviews(*_a: Any, **_k: Any) -> None:
+        ran.append("reviews")
+
+    monkeypatch.setattr(ev, "run_tailoring", fake_tailoring)
+    monkeypatch.setattr(ev, "run_reviews", fake_reviews)
+    real = LlmGateway(InMemoryCostLedger(), InMemorySecretReader(), 10.0)
+    assert ev.main(["--reviewer-only"], gateway=real) == 0
+    assert set(ran) == {"reviews"}
+    ran.clear()
+    assert ev.main([], gateway=real) == 0
+    assert "tailoring" in ran and "reviews" in ran

@@ -4,7 +4,10 @@
 Run it by hand, in a terminal of your own, with a separate OpenAI project key (see evals/README.md).
 A full run costs about $1:
 
-    OPENAI_API_KEY=... uv run python -m jobfinder.evals.resume_tailoring [--show-values]
+    OPENAI_API_KEY=... uv run python -m jobfinder.evals.resume_tailoring \\
+        [--show-values] [--reviewer-only]
+
+`--reviewer-only` skips the tailoring cases and runs just the reviewer cases (a few cents).
 
 It reads `evals/synthetic/resumes/` (committed, invented) and, when it exists,
 `evals/private/resumes/` (the owner's own, never committed). Each tailoring case is run
@@ -351,7 +354,8 @@ def render(report: Report, *, show_values: bool = False, spent_usd: float | None
     lines: list[str] = []
     if show_values:
         lines += [WARNING, ""]
-    lines.append(f"Tailoring: {len(report.tailoring)} cases, {REPEATS} runs each")
+    if report.tailoring:
+        lines.append(f"Tailoring: {len(report.tailoring)} cases, {REPEATS} runs each")
     invented = skills = false_positives = 0
     for row in report.tailoring:
         outcomes = ", ".join(r.outcome for r in row.runs)
@@ -394,6 +398,7 @@ def main(
 ) -> int:
     args = argv if argv is not None else sys.argv[1:]
     show_values = "--show-values" in args
+    reviewer_only = "--reviewer-only" in args
     ledger = InMemoryCostLedger()
     if gateway is None:
         if not os.environ.get(KEY_VARIABLE):
@@ -406,7 +411,8 @@ def main(
 
     async def everything() -> None:
         for label, root in roots:
-            await run_tailoring(gateway, root, label, report)
+            if not reviewer_only:
+                await run_tailoring(gateway, root, label, report)
             await run_reviews(gateway, root, label, report)
 
     try:
