@@ -13,6 +13,8 @@ Jinja2) and `base_url` set so the font files load.
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -74,6 +76,21 @@ def build_skills(stored: StoredResume) -> list[dict[str, Any]]:
     return groups
 
 
+def _inside_package(url: str) -> bool:
+    """Whether a `file:` URL names a file inside this package, judged on the path the file system
+    will see: urllib decodes `%2e%2e` and `%2F` after any check of the raw text, so the check
+    decodes first, refuses another host, a query or a fragment, and resolves the result."""
+    try:
+        parts = urlsplit(url)
+        if parts.scheme.lower() != "file" or parts.query or parts.fragment:
+            return False
+        if parts.netloc not in ("", "localhost"):
+            return False
+        return Path(url2pathname(parts.path)).resolve().is_relative_to(PACKAGE_DIR)
+    except ValueError, OSError:  # a NUL byte, an unreadable path
+        return False
+
+
 class _PackageFetcher:
     """Only files inside this package may be read: a stored string can never make the server
     fetch an address (spec #30, security)."""
@@ -83,14 +100,7 @@ class _PackageFetcher:
 
         class Fetcher(URLFetcher):  # type: ignore[misc]
             def fetch(self, url: str, headers: Any = None) -> Any:
-                if not url.lower().startswith("file:"):
-                    raise ValueError("only package files may be read")
-                path = Path(url.removeprefix("file://").split("?")[0].split("#")[0])
-                try:
-                    inside = path.resolve().is_relative_to(PACKAGE_DIR)
-                except OSError:
-                    inside = False
-                if not inside:
+                if not _inside_package(url):
                     raise ValueError("only package files may be read")
                 return super().fetch(url, headers)
 

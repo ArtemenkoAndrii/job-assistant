@@ -210,6 +210,8 @@ def test_ac11_a_long_resume_is_a_plain_a4_with_page_numbers_and_no_stranded_head
 def test_the_fetcher_reads_package_files_only() -> None:
     fetcher = resume_pdf._PackageFetcher()  # pyright: ignore[reportPrivateUsage]
     assert fetcher.fetch((PACKAGE_DIR / "modern.css").as_uri()).read()
+    assert fetcher.fetch(f"file://localhost{PACKAGE_DIR}/modern.css").read()  # the host `localhost`
+    up = len(PACKAGE_DIR.parts)  # enough steps to reach the file system root
     for url in (
         "https://example.com/x.png",
         "http://example.com/",
@@ -217,6 +219,14 @@ def test_the_fetcher_reads_package_files_only() -> None:
         "data:text/plain;base64,AAAA",
         "file:///etc/passwd",
         (PACKAGE_DIR / ".." / "config.py").as_uri(),
+        # urllib decodes the path after a check on the raw text would have passed it:
+        f"file://{PACKAGE_DIR}/{'%2e%2e/' * up}etc/hostname",  # encoded dots
+        f"file://{PACKAGE_DIR}/{'..%2F' * up}etc/hostname",  # encoded slashes
+        f"file://{PACKAGE_DIR}/{'%2e%2e%2F' * up}etc/hostname",  # both
+        f"file://{PACKAGE_DIR}/modern.css%00.png",  # a NUL byte
+        f"file://example.com{PACKAGE_DIR}/modern.css",  # another host
+        f"{(PACKAGE_DIR / 'modern.css').as_uri()}?x=1",  # a query
+        f"{(PACKAGE_DIR / 'modern.css').as_uri()}#x",  # a fragment
     ):
         with pytest.raises(ValueError):
             fetcher.fetch(url)
