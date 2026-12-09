@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #95 |
 | **Intent** | [intent.md](intent.md) |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-09 |
 
 <!-- Written with the writing-specs skill; policy skills applied: security-privacy, cost-guard, mobile-first-ux, resume-rules. -->
