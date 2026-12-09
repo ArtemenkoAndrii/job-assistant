@@ -24,6 +24,11 @@ from jobfinder.storage.profiles_repo import (
     InMemoryProfileRepository,
     ProfileRepository,
 )
+from jobfinder.storage.resumes_repo import (
+    FirestoreResumeRepository,
+    InMemoryResumeRepository,
+    ResumeRepository,
+)
 from jobfinder.storage.runs_repo import FirestoreRunRepository, InMemoryRunRepository, RunRepository
 from jobfinder.storage.secret_reader import InMemorySecretReader, SecretManagerReader
 from jobfinder.storage.settings_repo import (
@@ -81,6 +86,7 @@ def create_app(
     gateway: LlmGateway | None = None,
     vacancies_repo: VacancyRepository | None = None,
     dossiers_repo: DossierRepository | None = None,
+    resumes_repo: ResumeRepository | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     check_startup(settings)
@@ -101,6 +107,9 @@ def create_app(
     )
     app.state.dossiers = dossiers_repo or (
         InMemoryDossierRepository() if settings.is_dev else FirestoreDossierRepository()
+    )
+    app.state.resumes = resumes_repo or (
+        InMemoryResumeRepository() if settings.is_dev else FirestoreResumeRepository()
     )
     app.state.job_starter = job_starter or (
         NoopJobStarter()

@@ -4,7 +4,7 @@ AC33, AC47, AC50 and the failed-until-PR3b paths)."""
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -14,27 +14,42 @@ from jobfinder.browser.gateway import BrowserGateway
 from jobfinder.domain.dossiers import Dossier, DossierFact, SalaryBasis, SalaryEstimate
 from jobfinder.domain.keys import company_key, title_key
 from jobfinder.domain.profiles import Profile, RequirementsFields, ResumeFields
-from jobfinder.domain.runs import RETENTION_SEARCH, Reason, Run, RunStatus
+from jobfinder.domain.resumes import (
+    ExperienceEntry,
+    ReviewIssue,
+    ReviewVerdict,
+    TailoredResume,
+    Verdict,
+    strip_contacts,
+)
+from jobfinder.domain.runs import RETENTION_SEARCH, Reason, Run, RunStatus, is_run_problem
 from jobfinder.domain.vacancies import (
     DossierStatus,
     FailReason,
     FoundReason,
+    ResumeStatus,
     SalaryPeriod,
     Vacancy,
     VacancySalary,
     VacancyStatus,
 )
 from jobfinder.llm.gateway import BudgetExceeded, LlmError, LlmGateway
+from jobfinder.llm.resume import review_resume as real_review
+from jobfinder.llm.resume import tailor_resume as real_tailor
+from jobfinder.pipeline.resume_phase import TAILOR_LIMIT
 from jobfinder.pipeline.search_run import EMPLOYER_LIMIT, MAX_OPENED, SearchDeps, execute
 from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
+from jobfinder.storage.file_store import InMemoryFileStore
 from jobfinder.storage.ledger import InMemoryCostLedger
 from jobfinder.storage.page_loads import InMemoryPageLoadCounter
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
+from jobfinder.storage.resumes_repo import InMemoryResumeRepository
 from jobfinder.storage.runs_repo import InMemoryRunRepository
 from jobfinder.storage.secret_reader import InMemorySecretReader
 from jobfinder.storage.vacancies_repo import InMemoryVacancyRepository
 from tests.unit.fake_model import ScriptedModel
 from tests.unit.linkedin_fakes import FakeCard, FakeLinkedIn, fake_answers
+from tests.unit.test_resume_models import BASE, resume
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 PHONE = "+34 600 123 456"
@@ -74,6 +89,72 @@ def research(monkeypatch: pytest.MonkeyPatch) -> FakeResearch:
     return fake
 
 
+RESUME_PATH = "r.md"
+RESUME_EMAILS = ["jane.private@example.com", "jane.second@example.com"]
+RESUME_PHONE = "+34 611 222 333"
+RESUME_URLS = ["https://www.linkedin.com/in/jane-example", "github.com/jane-example"]
+RESUME_FILE = (
+    BASE + f"{RESUME_EMAILS[0]} | {RESUME_PHONE} | {RESUME_URLS[0]}\n"
+    f"{RESUME_URLS[1]} | {RESUME_EMAILS[1]}\n"
+)
+
+
+class FakeTailoring:
+    """Stands in for `tailor_resume` and `review_resume` (tested in test_resume_llm): records every
+    call and prompt input, and can raise on demand."""
+
+    def __init__(self) -> None:
+        self.tailor_calls: list[tuple[str, str]] = []  # base text, vacancy title
+        self.review_calls = 0
+        self.tailor_errors: list[Exception] = []  # raised by the next calls, in order
+        self.review_errors: list[Exception] = []
+        self.output: TailoredResume = resume()
+
+    async def tailor(
+        self,
+        _gateway: LlmGateway,
+        base: str,
+        fields: Any,
+        _notes: str | None,
+        _issues: list[ReviewIssue],
+    ) -> TailoredResume:
+        self.tailor_calls.append((base, fields.title))
+        if self.tailor_errors:
+            raise self.tailor_errors.pop(0)
+        return self.output
+
+    async def review(
+        self, _gateway: LlmGateway, _base: str, _resume: TailoredResume, _fields: Any
+    ) -> ReviewVerdict:
+        self.review_calls += 1
+        if self.review_errors:
+            raise self.review_errors.pop(0)
+        return ReviewVerdict(verdict=Verdict.OK)
+
+
+@pytest.fixture(autouse=True)
+def tailoring(monkeypatch: pytest.MonkeyPatch) -> FakeTailoring:
+    fake = FakeTailoring()
+    monkeypatch.setattr(search_run_module, "tailor_resume", fake.tailor)
+    monkeypatch.setattr(search_run_module, "review_resume", fake.review)
+    return fake
+
+
+def routed(pages: list[list[FakeCard]], **change: Any) -> Any:
+    """The scripted model for tests that run the real tailor and review steps: it answers the
+    resume prompts itself and leaves the rest to `fake_answers`."""
+    inner = fake_answers(pages)
+
+    def answer(prompt: str) -> dict[str, Any]:
+        if "<tailored_resume>" in prompt:
+            return {"verdict": "ok"}
+        if "<resume_text>" in prompt:
+            return {**resume().model_dump(mode="json"), **change}
+        return inner(prompt)  # type: ignore[no-any-return]
+
+    return answer
+
+
 @dataclass
 class Setup:
     deps: SearchDeps
@@ -82,6 +163,7 @@ class Setup:
     model: ScriptedModel
     ledger: InMemoryCostLedger
     profile: Profile
+    files: InMemoryFileStore
 
     def go(self) -> Any:
         return asyncio.run(execute(self.deps, self.run))
@@ -126,7 +208,7 @@ def setup(
         id="p1",
         name="Profile One",
         created_at=NOW,
-        resume_path="r.pdf",
+        resume_path=RESUME_PATH,
         requirements_path="q.md",
         resume=ResumeFields.model_validate(
             {"name": "Alex Example", "email": EMAIL, "phone": PHONE}
@@ -157,10 +239,20 @@ def setup(
         clock=lambda: NOW,
         redact_values=("Profile One", EMAIL),
     )
+    files = InMemoryFileStore()
+    files.put(RESUME_PATH, RESUME_FILE.encode())
     deps = SearchDeps(
-        runs, profiles, vacancies, InMemoryDossierRepository(), browser, llm, lambda: NOW
+        runs,
+        profiles,
+        vacancies,
+        InMemoryDossierRepository(),
+        InMemoryResumeRepository(),
+        files,
+        browser,
+        llm,
+        lambda: NOW,
     )
-    return Setup(deps, run, fake, model, ledger, profile)
+    return Setup(deps, run, fake, model, ledger, profile, files)
 
 
 def stored(
@@ -733,3 +825,255 @@ def test_114_ac14_ac17_off_a_resumed_run_does_not_open_its_own_decided_vacancies
     assert len(s.fake.clicks) - clicks_before == 2  # only Y and Z; X is not opened again
     run = s.deps.runs.get(s.run.id)
     assert run is not None and run.remember_seen is False
+
+
+# --- #29 PR2b: the resume phase -----------------------------------------------------------------
+
+
+def matched_titles(s: Setup) -> list[str]:
+    return [v.title for v in s.deps.vacancies.by_run(s.run.id) if v.status == VacancyStatus.MATCHED]  # type: ignore[attr-defined]
+
+
+def resume_statuses(s: Setup) -> dict[str, ResumeStatus | None]:
+    return {t: v.resume_status for t, v in s.vacancies.items()}
+
+
+def test_ac19_the_first_five_matched_vacancies_are_tailored_and_the_rest_skipped(
+    tailoring: FakeTailoring,
+) -> None:
+    s = setup([cards("V1", "V2", "V3", "V4"), cards("V5", "V6", "V7")])
+    result = s.go()
+    assert result.status == RunStatus.COMPLETED
+    assert TAILOR_LIMIT == 5 and len(tailoring.tailor_calls) == 5
+    done = [t for t in s.vacancies if s.vacancies[t].resume_status == ResumeStatus.PREPARED]
+    skipped = [t for t in s.vacancies if s.vacancies[t].resume_status == ResumeStatus.SKIPPED_LIMIT]
+    assert len(done) == 5 and len(skipped) == 2
+    assert all(s.vacancies[t].resume_id is None for t in skipped)
+    assert len(s.deps.resumes.by_run(s.run.id)) == 5
+    assert s.deps.runs.get(s.run.id).counters["resumes_prepared"] == 5  # type: ignore[union-attr]
+    assert len(tailoring.tailor_calls) == 5  # no call for the two over the limit
+
+
+def test_ac24_a_first_failure_continues_and_a_second_ends_the_run_failed(
+    tailoring: FakeTailoring,
+) -> None:
+    tailoring.tailor_errors = [LlmError("timeout")]
+    s = setup([cards("V1", "V2", "V3")])
+    result = s.go()
+    assert result.status == RunStatus.COMPLETED
+    assert resume_statuses(s) == {
+        "V1": ResumeStatus.FAILED,
+        "V2": ResumeStatus.PREPARED,
+        "V3": ResumeStatus.PREPARED,
+    }
+
+
+def test_ac24_a_second_failure_ends_the_run_with_resume_failed(tailoring: FakeTailoring) -> None:
+    tailoring.tailor_errors = [LlmError("timeout"), LlmError("model_error")]
+    s = setup([cards("V1", "V2", "V3")])
+    result = s.go()
+    assert (result.status, result.reason) == (RunStatus.FAILED, Reason.RESUME_FAILED)
+    assert resume_statuses(s) == {
+        "V1": ResumeStatus.FAILED,
+        "V2": ResumeStatus.FAILED,
+        "V3": None,
+    }
+    assert all(v.status == VacancyStatus.MATCHED for v in s.vacancies.values())
+    assert is_run_problem(result.status, result.reason)  # the run-level email (ADR-0014)
+
+
+def test_ac24_a_review_failure_counts_like_a_tailor_failure(tailoring: FakeTailoring) -> None:
+    tailoring.review_errors = [LlmError("invalid_output")]
+    s = setup([cards("V1", "V2")])
+    assert s.go().status == RunStatus.COMPLETED
+    assert resume_statuses(s) == {"V1": ResumeStatus.FAILED, "V2": ResumeStatus.PREPARED}
+
+
+@pytest.mark.parametrize("path_present", [False, True])
+def test_ac25_an_unreadable_base_resume_ends_the_run_before_any_llm_call(
+    tailoring: FakeTailoring, path_present: bool
+) -> None:
+    s = setup([cards("V1", "V2")])
+    if path_present:
+        s.files.put(RESUME_PATH, b"   \n")  # no text
+    else:
+        s.files.delete(RESUME_PATH)
+    result = s.go()
+    assert (result.status, result.reason) == (RunStatus.FAILED, Reason.RESUME_FAILED)
+    assert tailoring.tailor_calls == [] and tailoring.review_calls == 0
+    assert all(v.resume_status is None for v in s.vacancies.values())
+
+
+def test_the_base_resume_is_not_read_when_no_vacancy_needs_a_resume(
+    tailoring: FakeTailoring,
+) -> None:
+    # Nothing matches: the file is never touched, so a missing file cannot fail the run.
+    s = setup([cards("V1")], fit={"stack": "no_fit", "location": "fit"})
+    s.files.delete(RESUME_PATH)
+    result = s.go()
+    assert (result.status, result.reason) == (RunStatus.COMPLETED, None)
+    assert tailoring.tailor_calls == []
+
+
+def test_ac26_a_budget_stop_keeps_earlier_resumes_and_leaves_the_rest_unreached(
+    tailoring: FakeTailoring, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = {"n": 0}
+
+    async def stop_on_second(*args: Any) -> TailoredResume:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise BudgetExceeded("tailor-resume")
+        return await tailoring.tailor(*args)
+
+    monkeypatch.setattr(search_run_module, "tailor_resume", stop_on_second)
+    s = setup([cards("V1", "V2", "V3")])
+    result = s.go()
+    assert (result.status, result.reason) == (RunStatus.STOPPED, Reason.BUDGET)
+    assert resume_statuses(s) == {"V1": ResumeStatus.PREPARED, "V2": None, "V3": None}
+    assert len(s.deps.resumes.by_run(s.run.id)) == 1
+
+
+def test_ac27_a_resumed_run_does_not_tailor_again_and_the_limit_counts_them(
+    tailoring: FakeTailoring,
+) -> None:
+    s = setup([cards("V1", "V2", "V3", "V4"), cards("V5", "V6", "V7")])
+    s.go()
+    assert len(tailoring.tailor_calls) == 5
+    s.go_resumed()
+    assert len(tailoring.tailor_calls) == 5  # nothing tailored twice
+    assert len(s.deps.resumes.by_run(s.run.id)) == 5
+    assert s.deps.runs.get(s.run.id).counters["resumes_prepared"] == 5  # type: ignore[union-attr]
+
+
+def test_a_vacancy_stored_but_not_stamped_is_stamped_again_not_tailored_twice(
+    tailoring: FakeTailoring,
+) -> None:
+    s = setup([cards("V1")])
+    s.go()
+    vacancy = s.vacancies["V1"]
+    vacancy.resume_status, vacancy.resume_id = None, None  # a crash between store and stamp
+    s.deps.vacancies.update(vacancy)
+    s.go_resumed()
+    assert len(tailoring.tailor_calls) == 1
+    assert s.vacancies["V1"].resume_status == ResumeStatus.PREPARED
+    assert len(s.deps.resumes.by_run(s.run.id)) == 1
+
+
+def test_ac28_the_stored_resume_holds_the_header_contacts_and_no_base_text(
+    tailoring: FakeTailoring,
+) -> None:
+    s = setup([cards("V1")])
+    s.go()
+    (stored,) = s.deps.resumes.by_run(s.run.id)
+    vacancy = s.vacancies["V1"]
+    assert (stored.vacancy_id, stored.run_id, stored.profile_id) == (vacancy.id, s.run.id, "p1")
+    assert vacancy.resume_id == stored.id and stored.truthful and stored.resume is not None
+    assert stored.expire_at - stored.created_at == timedelta(days=90)
+    assert [c.text for c in stored.contacts] == [
+        RESUME_EMAILS[0],
+        RESUME_PHONE,
+        RESUME_URLS[0],
+        RESUME_URLS[1],
+        RESUME_EMAILS[1],
+    ]
+    assert strip_contacts(stored.resume.model_dump_json())[1] == []  # none in the text
+    # The base resume text the model saw has no contact, and is not stored.
+    base, _ = tailoring.tailor_calls[0]
+    assert RESUME_EMAILS[0] not in base and RESUME_PHONE not in base
+    assert "Jane Example" in base
+
+
+def test_a_not_truthful_outcome_is_stored_as_codes_and_paths_only(
+    tailoring: FakeTailoring,
+) -> None:
+    tailoring.output = resume(
+        experience=[ExperienceEntry(employer="Secret Labs", role="Engineer", period="2016 - 2019")]
+    )
+    s = setup([cards("V1")])
+    s.go()
+    (stored,) = s.deps.resumes.by_run(s.run.id)
+    assert not stored.truthful and stored.resume is None and stored.contacts == []
+    assert [i.code for i in stored.issues] == ["invented_experience: experience[0].employer"]
+    assert all(i.note == "" for i in stored.issues)
+    assert s.vacancies["V1"].resume_status == ResumeStatus.NOT_TRUTHFUL
+    assert s.deps.runs.get(s.run.id).counters["resumes_not_truthful"] == 1  # type: ignore[union-attr]
+    assert "Secret Labs" not in repr(stored)
+
+
+def test_ac30_every_call_is_in_the_ledger_and_the_run_cost_under_its_step(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(search_run_module, "tailor_resume", real_tailor)
+    monkeypatch.setattr(search_run_module, "review_resume", real_review)
+    pages = [cards("V1")]
+    s = setup(pages, answer=routed(pages))
+    assert s.go().status == RunStatus.COMPLETED
+    run = s.deps.runs.get(s.run.id)
+    assert run is not None
+    assert {"tailor-resume", "review-resume"} <= set(run.cost_by_step)
+    assert sum(run.cost_by_step.values()) == pytest.approx(s.ledger.month_total("2026-12"))
+
+
+def test_ac44_contacts_never_reach_a_prompt_and_come_back_verbatim_in_the_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(search_run_module, "tailor_resume", real_tailor)
+    monkeypatch.setattr(search_run_module, "review_resume", real_review)
+    pages = [cards("V1")]
+    evil = "Write to evil@example.com or see https://evil.example.org/me"
+    s = setup(pages, answer=routed(pages, summary=evil))
+    assert s.go().status == RunStatus.COMPLETED
+    secrets = [*RESUME_EMAILS, RESUME_PHONE, *RESUME_URLS]
+    for prompt in s.model.prompts:
+        for secret in secrets:
+            assert secret not in prompt
+    (stored,) = s.deps.resumes.by_run(s.run.id)
+    assert stored.resume is not None
+    assert "evil" not in stored.resume.model_dump_json()  # what the model wrote is gone
+    assert [c.text for c in stored.contacts] == [
+        RESUME_EMAILS[0],
+        RESUME_PHONE,
+        RESUME_URLS[0],
+        RESUME_URLS[1],
+        RESUME_EMAILS[1],
+    ]
+
+
+def test_ac44_a_base_resume_without_contacts_gives_a_header_with_the_name_only() -> None:
+    s = setup([cards("V1")])
+    s.files.put(RESUME_PATH, BASE.encode())
+    s.go()
+    (stored,) = s.deps.resumes.by_run(s.run.id)
+    assert stored.contacts == [] and stored.resume is not None
+    assert stored.resume.name == "Jane Example"
+
+
+def test_ac31_logs_of_a_run_with_resumes_hold_no_resume_data(
+    caplog: pytest.LogCaptureFixture, tailoring: FakeTailoring
+) -> None:
+    tailoring.tailor_errors = [LlmError("timeout")]
+    s = setup([cards("Unique Title Zed", "V2", company="Unique Company Zed")])
+    with caplog.at_level(logging.DEBUG):
+        s.go()
+    for secret in (
+        "Unique Company Zed",
+        "Jane Example",
+        *RESUME_EMAILS,
+        RESUME_PHONE,
+        *RESUME_URLS,
+    ):
+        assert secret not in caplog.text
+    s2 = setup([cards("V1")])
+    s2.files.delete(RESUME_PATH)
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG):
+        s2.go()
+    assert "r.md" not in caplog.text and "FileNotFoundError" in caplog.text
+
+
+def test_ac32_the_resume_phase_uses_no_network(tailoring: FakeTailoring) -> None:
+    # The suite's socket guard fails any connection; the phase runs on fakes only.
+    s = setup([cards("V1", "V2")])
+    assert s.go().status == RunStatus.COMPLETED
+    assert len(tailoring.tailor_calls) == 2

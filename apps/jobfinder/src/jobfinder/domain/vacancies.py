@@ -123,6 +123,16 @@ class DossierStatus(StrEnum):
     FAILED = "failed"
 
 
+class ResumeStatus(StrEnum):
+    """A matched vacancy's tailored-resume state (#29 R1, R8, R9); `None` on `Vacancy` means not
+    yet reached. Defined here, as `DossierStatus` is, because `resumes.py` imports `Vacancy`."""
+
+    PREPARED = "prepared"
+    NOT_TRUTHFUL = "not_truthful"
+    FAILED = "failed"
+    SKIPPED_LIMIT = "skipped_limit"
+
+
 class FoundReason(StrEnum):
     LIMIT = "limit"
     BLOCKED = "blocked"
@@ -170,6 +180,8 @@ class Vacancy:
     page: int | None = None  # the search page (0 or 1) its card was read on, to find it again
     dossier_id: str | None = None  # the stored dossier of its company in this run (#28 R11)
     dossier_status: DossierStatus | None = None  # `None`: the employer was not reached
+    resume_id: str | None = None  # the stored resume of this vacancy (#29 R11)
+    resume_status: ResumeStatus | None = None  # `None`: the vacancy was not reached
 
     @property
     def match_key(self) -> str | None:

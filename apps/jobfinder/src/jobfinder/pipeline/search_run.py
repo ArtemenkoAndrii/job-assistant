@@ -31,15 +31,18 @@ from jobfinder.domain.dossiers import (
     StoredDossier,
     group_by_company,
 )
+from jobfinder.domain.files import UploadRejected, read_upload
 from jobfinder.domain.filters import company_excluded, evaluate, refilter
 from jobfinder.domain.keys import company_key, title_key
 from jobfinder.domain.profiles import Profile, RequirementsFields
+from jobfinder.domain.resumes import RESUME_RETENTION, ContactItem, StoredResume, strip_contacts
 from jobfinder.domain.runs import Reason, Run, RunStatus, retention_for
 from jobfinder.domain.vacancies import (
     DossierStatus,
     FailReason,
     FitVerdict,
     FoundReason,
+    ResumeStatus,
     SearchCard,
     SkipReason,
     Vacancy,
@@ -50,9 +53,18 @@ from jobfinder.domain.vacancies import (
 from jobfinder.llm.dossier import research_company
 from jobfinder.llm.extraction import ExtractionError
 from jobfinder.llm.gateway import BudgetExceeded, LlmError, LlmGateway
+from jobfinder.llm.resume import review_resume, tailor_resume
 from jobfinder.llm.vacancy_extraction import extract_search, extract_vacancy, judge_fit
+from jobfinder.pipeline.resume_phase import (
+    MIN_RESUME_FAILURES_FOR_RUN_FAILED,
+    TAILOR_LIMIT,
+    finish,
+    run_loop,
+)
 from jobfinder.storage.dossiers_repo import DossierRepository
+from jobfinder.storage.file_store import FileStore
 from jobfinder.storage.profiles_repo import ProfileRepository
+from jobfinder.storage.resumes_repo import ResumeRepository
 from jobfinder.storage.runs_repo import RunRepository
 from jobfinder.storage.vacancies_repo import VacancyRepository
 
@@ -74,6 +86,8 @@ COUNTERS = (
     "failed",
     "not_opened",
     "employers_researched",
+    "resumes_prepared",
+    "resumes_not_truthful",
 )
 _UNREADABLE = {"invalid_output", "too_long"}
 
@@ -90,9 +104,16 @@ class SearchDeps:
     profiles: ProfileRepository
     vacancies: VacancyRepository
     dossiers: DossierRepository
+    resumes: ResumeRepository
+    files: FileStore
     browser: BrowserGateway
     llm: LlmGateway
     clock: Callable[[], datetime]
+
+
+def error_code(error: Exception) -> str:
+    """The class of an error, never its message: a message can carry a path or file content."""
+    return type(error).__name__
 
 
 class _Abandoned(Exception):
@@ -107,6 +128,10 @@ class _DossierFailed(Exception):
     """Two employers could not be researched in this execution (#28 R10)."""
 
 
+class _ResumeFailed(Exception):
+    """The base resume cannot be read, or two resumes failed in this execution (#29 R9)."""
+
+
 class _Run:
     def __init__(self, deps: SearchDeps, run: Run) -> None:
         self.deps = deps
@@ -118,6 +143,7 @@ class _Run:
         self.again_by_title: dict[str, Vacancy] = {}
         self.again_by_id: dict[str, Vacancy] = {}
         self.dossier_failures = 0  # this execution only
+        self.resume_failures = 0  # this execution only
 
     def checkpoint(self) -> Profile:
         """Before each step: the run and its profile must still exist."""
@@ -404,6 +430,94 @@ class _Run:
         self.counters["employers_researched"] += 1
         return stored
 
+    def _stamp_resume(
+        self, vacancy: Vacancy, status: ResumeStatus, resume_id: str | None = None
+    ) -> None:
+        vacancy.resume_status = status
+        vacancy.resume_id = resume_id
+        self.deps.vacancies.update(vacancy)
+
+    def read_base_resume(self, profile: Profile) -> tuple[str, list[ContactItem]]:
+        """The base resume's text, read again from the profile's file (never stored) with its
+        contact data removed before any prompt (R2); an unreadable file ends the run (R9)."""
+        try:
+            data = self.deps.files.get(profile.resume_path)
+            text = read_upload(profile.resume_path, data)
+        except (FileNotFoundError, UploadRejected, OSError) as error:
+            log.warning(
+                "run %s: the base resume could not be read (%s)", self.run.id, error_code(error)
+            )
+            raise _ResumeFailed from None
+        return strip_contacts(text)
+
+    async def tailor_resumes(self) -> None:
+        """#29 R1, R7-R10: a resume for each matched vacancy, in match order, the first
+        `TAILOR_LIMIT` of them; the others are `skipped_limit`. A vacancy that already has a status
+        (a resumed run) is not done again and counts toward the limit. The base resume is read
+        only once a vacancy needs it. A `BudgetExceeded` is not a failure: it reaches `execute()`.
+        """
+        matched = [
+            v for v in self.deps.vacancies.by_run(self.run.id) if v.status == VacancyStatus.MATCHED
+        ]
+        base: tuple[str, list[ContactItem]] | None = None
+        for position, vacancy in enumerate(matched):
+            if vacancy.resume_status is not None:
+                continue
+            if position >= TAILOR_LIMIT:
+                self._stamp_resume(vacancy, ResumeStatus.SKIPPED_LIMIT)
+                continue
+            profile = self.checkpoint()
+            if base is None:
+                base = self.read_base_resume(profile)
+            await self._tailor_one(vacancy, profile, *base)
+            self.save()
+
+    async def _tailor_one(
+        self, vacancy: Vacancy, profile: Profile, text: str, contacts: list[ContactItem]
+    ) -> None:
+        stored = self.deps.resumes.by_vacancy(self.run.id, vacancy.id)
+        if stored is None:
+            if vacancy.fields is None:
+                self._stamp_resume(vacancy, ResumeStatus.FAILED)
+                return
+            fields = vacancy.fields
+            try:
+                result = await run_loop(
+                    self.deps.llm,
+                    text,
+                    fields,
+                    profile.requirements.tailoring_notes,
+                    tailor=tailor_resume,
+                    review=review_resume,
+                )
+                outcome = await finish(self.deps.llm, result, text, fields, review=review_resume)
+            except LlmError:
+                self.resume_failures += 1
+                log.warning("run %s: a resume failed (%d)", self.run.id, self.resume_failures)
+                self._stamp_resume(vacancy, ResumeStatus.FAILED)
+                if self.resume_failures >= MIN_RESUME_FAILURES_FOR_RUN_FAILED:
+                    self.save()
+                    raise _ResumeFailed from None
+                return
+            now = self.deps.clock()
+            stored = StoredResume(
+                id=uuid.uuid4().hex,
+                run_id=self.run.id,
+                profile_id=profile.id,
+                vacancy_id=vacancy.id,
+                truthful=outcome.truthful,
+                resume=outcome.resume,
+                contacts=contacts if outcome.truthful else [],
+                issues=outcome.issues,
+                rounds=outcome.rounds,
+                created_at=now,
+                expire_at=now + RESUME_RETENTION,
+            )
+            self.deps.resumes.add(stored)
+            self.counters["resumes_prepared" if outcome.truthful else "resumes_not_truthful"] += 1
+        status = ResumeStatus.PREPARED if stored.truthful else ResumeStatus.NOT_TRUTHFUL
+        self._stamp_resume(vacancy, status, stored.id)
+
     def count_not_opened(self) -> None:
         found = self.deps.vacancies.by_run(self.run.id)
         self.counters["not_opened"] = sum(v.status == VacancyStatus.FOUND for v in found)
@@ -448,6 +562,7 @@ async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
             pending += batch
             await state.open_all(batch)
         await state.research_employers()
+        await state.tailor_resumes()
         outcome = SearchOutcome(RunStatus.COMPLETED)
         if state.all_failed():
             outcome = SearchOutcome(RunStatus.FAILED, Reason.ALL_VACANCIES_FAILED)
@@ -466,6 +581,8 @@ async def execute(deps: SearchDeps, run: Run) -> SearchOutcome:
         outcome = SearchOutcome(RunStatus.FAILED, Reason.INTERNAL_ERROR)
     except _DossierFailed:
         outcome = SearchOutcome(RunStatus.FAILED, Reason.DOSSIER_FAILED)
+    except _ResumeFailed:
+        outcome = SearchOutcome(RunStatus.FAILED, Reason.RESUME_FAILED)
     state.count_not_opened()
     try:
         state.save()

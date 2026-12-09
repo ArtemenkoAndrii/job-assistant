@@ -8,11 +8,13 @@ from fastapi.testclient import TestClient
 
 from jobfinder.domain.dossiers import DOSSIER_RETENTION, Dossier, StoredDossier
 from jobfinder.domain.keys import title_key
+from jobfinder.domain.resumes import RESUME_RETENTION, StoredResume
 from jobfinder.domain.runs import RETENTION_SEARCH, RunStatus
 from jobfinder.domain.vacancies import Vacancy, VacancyStatus
 from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
 from jobfinder.storage.file_store import InMemoryFileStore
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
+from jobfinder.storage.resumes_repo import InMemoryResumeRepository
 from jobfinder.storage.runs_repo import InMemoryRunRepository
 from jobfinder.storage.vacancies_repo import InMemoryVacancyRepository
 from tests.unit.test_web_profiles import make_profile
@@ -180,3 +182,41 @@ def test_a_worker_whose_run_was_deleted_records_nothing() -> None:
     h.fake.call_tool = call_tool  # type: ignore[method-assign]
     h.go()
     assert h.runs.runs == {} and h.channel.sent == []
+
+
+def stored_resume(n: int, profile: str, run: str) -> StoredResume:
+    return StoredResume(
+        id=f"s{n}",
+        run_id=run,
+        profile_id=profile,
+        vacancy_id=f"v{n}",
+        truthful=False,
+        resume=None,
+        contacts=[],
+        issues=[],
+        rounds=0,
+        created_at=NOW,
+        expire_at=NOW + RESUME_RETENTION,
+    )
+
+
+def test_ac29_the_delete_removes_the_profiles_resumes_only_and_a_repeat_is_not_an_error(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    file_store: InMemoryFileStore,
+    runs_repo: InMemoryRunRepository,
+    resumes_repo: InMemoryResumeRepository,
+) -> None:
+    for n in range(2):
+        profiles_repo.create(make_profile(n))
+        file_store.put(f"profiles/id{n}/resume.txt", b"r")
+        file_store.put(f"profiles/id{n}/requirements.md", b"q")
+    mine, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
+    other, _ = runs_repo.create_search_run("id1", NOW, remember_seen=True)
+    resumes_repo.add(stored_resume(1, "id0", mine.id))
+    resumes_repo.add(stored_resume(2, "id1", other.id))
+    response = client.post("/profiles/id0/delete", headers=post_headers(owner_headers))
+    assert response.status_code == 303
+    assert set(resumes_repo.resumes) == {"s2"}
+    assert resumes_repo.delete_for_profile("id0") == 0  # a repeat completes

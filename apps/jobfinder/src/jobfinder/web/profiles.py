@@ -362,6 +362,7 @@ def delete_profile(request: Request, profile_id: str) -> Response:
         request.app.state.runs.delete_for_profile(profile_id)
         request.app.state.vacancies.delete_for_profile(profile_id)
         request.app.state.dossiers.delete_for_profile(profile_id)
+        request.app.state.resumes.delete_for_profile(profile_id)
         for path in (profile.resume_path, profile.requirements_path):
             request.app.state.files.delete(path)
     except Exception as exc:

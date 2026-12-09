@@ -209,4 +209,11 @@ None.
 
 ### PR2b
 
+- **Built as planned, with these differences.**
+  - `ResumeRepository` has `by_vacancy(run_id, vacancy_id)` besides the planned methods. The phase uses it to adopt a stored resume whose vacancy was not stamped (a crash between the two writes) instead of tailoring a second time (R10: at most one resume per vacancy).
+  - The `finish()` call in the phase is the async one with the final review (see PR2a), so the phase passes the gateway; the header contacts come from `strip_contacts` and are put on the `StoredResume` only for a `prepared` outcome.
+  - `tailor_resume` and `review_resume` are called through the names imported in `pipeline/search_run.py`, so the pipeline tests replace them there (as they do `research_company`) and the two tests that run the real steps (AC30, AC44) put the real functions back.
+  - The unreadable-file check catches `FileNotFoundError`, `UploadRejected` and `OSError` and logs the class name only (AC31); other storage errors are not a resume failure and end the run `internal_error` as before.
+  - The file-store `get` tests are in `test_resumes_repo.py` (the repo has no `test_file_store.py`). `tests/conftest.py` gains a `resumes_repo` fixture, since `make_client` would otherwise reach Firestore for it. Older tests that match vacancies (`test_resume.py`, the worker test) now import the `tailoring` fake or put a resume file in the file store.
+  - AC32 is the suite's socket guard plus a test that runs the phase on fakes; there is no separate assertion beyond that.
 - **Experience `location` joins the R5 guard.** `check_experience` now requires an entry's `location`, when present, to appear in the base resume like employer, role and period (code `location_not_in_resume`, path `experience[i].location`); the tailor's "copy exactly" rule and the reviewer's `invented_experience` definition name location too. Reason: the owner's eval showed the reviewer catching a changed location (`experience[0].location`) in 4 of 30 runs, each costing a Sol review that a guard now saves. The owner reruns the eval.

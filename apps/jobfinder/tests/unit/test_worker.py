@@ -279,6 +279,7 @@ def test_ac41_two_queued_runs_of_different_profiles_run_one_at_a_time() -> None:
 
     from jobfinder.domain.profiles import Profile, RequirementsFields, ResumeFields
     from jobfinder.llm.gateway import LlmGateway
+    from jobfinder.storage.file_store import InMemoryFileStore
     from jobfinder.storage.ledger import InMemoryCostLedger
     from jobfinder.storage.profiles_repo import InMemoryProfileRepository
     from tests.unit.fake_model import ScriptedModel
@@ -289,13 +290,15 @@ def test_ac41_two_queued_runs_of_different_profiles_run_one_at_a_time() -> None:
     model = ScriptedModel(fake_answers(pages))
     profiles = InMemoryProfileRepository()
     runs = InMemoryRunRepository()
+    files = InMemoryFileStore()
+    files.put("r.md", b"Alex Sample\nBackend Engineer\n")
     for n in (1, 2):
         profiles.create(
             Profile(
                 id=f"p{n}",
                 name=f"P{n}",
                 created_at=NOW,
-                resume_path="r",
+                resume_path="r.md",
                 requirements_path="q",
                 resume=ResumeFields(),
                 requirements=RequirementsFields.model_validate({"positions": ["Dev"]}),
@@ -316,6 +319,7 @@ def test_ac41_two_queued_runs_of_different_profiles_run_one_at_a_time() -> None:
         sleep=lambda _s: None,
         uniform=lambda a, _b: a,
         profiles=profiles,
+        files=files,
         llm_factory=lambda: LlmGateway(
             InMemoryCostLedger(),
             InMemorySecretReader(),

@@ -14,6 +14,7 @@ pass back to the tailor as rework input (NFR-P6).
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Any
 
@@ -564,3 +565,25 @@ def best_version(versions: list[Version]) -> Version:
         if _score(version) <= _score(best):
             best = version
     return best
+
+
+RESUME_RETENTION = timedelta(days=90)  # NFR-P3; independent of the run's 12 months (R11)
+
+
+@dataclass
+class StoredResume:
+    """One stored resume outcome per vacancy (R10, R11). A `prepared` one holds the resume, its
+    issues with their notes and the header contacts; a `not_truthful` one holds issue codes and
+    paths only (`resume` is `None`, every issue has an empty note). No base-resume text."""
+
+    id: str
+    run_id: str
+    profile_id: str
+    vacancy_id: str
+    truthful: bool
+    resume: TailoredResume | None
+    contacts: list[ContactItem]
+    issues: list[ReviewIssue]
+    rounds: int
+    created_at: datetime
+    expire_at: datetime
