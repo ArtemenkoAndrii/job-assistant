@@ -24,6 +24,7 @@ from jobfinder.domain.vacancies import (
     link_for,
 )
 from jobfinder.pdf.availability import pdf_available
+from jobfinder.web import localtime
 
 _DIGITS = re.compile(r"\d{1,20}")
 
@@ -34,6 +35,23 @@ STATUS_TEXT = {
     RunStatus.FAILED: "Failed",
     RunStatus.STOPPED: "Stopped",
     RunStatus.BLOCKED: "Blocked",
+}
+
+# The chip colour of a status, decided here and never in a template (spec #95, R2).
+STATUS_KIND = {
+    RunStatus.QUEUED: "info",
+    RunStatus.RUNNING: "info",
+    RunStatus.COMPLETED: "ok",
+    RunStatus.FAILED: "bad",
+    RunStatus.STOPPED: "warn",
+    RunStatus.BLOCKED: "warn",
+}
+
+VACANCY_KIND = {
+    VacancyStatus.MATCHED: "ok",
+    VacancyStatus.SKIPPED_BY_FILTER: "muted",
+    VacancyStatus.FAILED: "bad",
+    VacancyStatus.FOUND: "muted",
 }
 
 VACANCY_STATUS_TEXT = {
@@ -144,6 +162,7 @@ class VacancyRow:
     status: str
     reason: str | None
     link: str | None
+    status_kind: str = "muted"
     dossier: DossierView | None = None
     dossier_note: str | None = None
     resume: ResumeView | None = None
@@ -158,6 +177,7 @@ class RunView:
     profile_name: str
     status: RunStatus
     status_text: str
+    status_kind: str
     reason_text: str | None
     action_text: str | None
     counts: list[tuple[str, int]]
@@ -326,13 +346,14 @@ def row(
         company=vacancy.company,
         location=vacancy.location,
         status=VACANCY_STATUS_TEXT[vacancy.status],
+        status_kind=VACANCY_KIND[vacancy.status],
         reason=reason,
         link=safe_link(vacancy.job_id),
     )
 
 
 def when(moment: datetime) -> str:
-    return f"{moment.astimezone(UTC):%-d %b %Y, %H:%M} UTC"
+    return localtime.long(moment)
 
 
 def run_view(
@@ -358,6 +379,7 @@ def run_view(
         profile_name=profile_name or "Deleted profile",
         status=run.status,
         status_text=STATUS_TEXT[run.status],
+        status_kind=STATUS_KIND[run.status],
         reason_text=reason_text,
         action_text=action,
         counts=counts,

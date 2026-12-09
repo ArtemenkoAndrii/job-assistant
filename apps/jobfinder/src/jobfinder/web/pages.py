@@ -6,8 +6,11 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from jobfinder.web import localtime
+
 WEB_DIR = Path(__file__).parent
 TEMPLATES = Jinja2Templates(directory=WEB_DIR / "templates")
+TEMPLATES.env.filters["madrid_day"] = localtime.day
 
 NAV = (
     ("profiles", "Profiles", "/profiles"),

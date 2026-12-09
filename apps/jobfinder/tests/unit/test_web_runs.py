@@ -276,7 +276,7 @@ def test_ac58_the_list_is_empty_or_holds_the_latest_twenty_newest_first(
         runs_repo.finish(run.id, RunStatus.COMPLETED, NOW)
     html = client.get("/runs", headers=owner_headers).text
     assert html.count('class="card"') == 20 and "Profile 0" in html and "Completed" in html
-    dates = re.findall(r"<p>(\d+ Dec 2026, \d\d:\d\d UTC)</p>", html)
+    dates = re.findall(r"<p>(\d+ Dec 2026, \d\d:\d\d Madrid)</p>", html)
     assert dates[0].startswith("11 Dec") and dates == sorted(dates, key=_key, reverse=True)
 
 

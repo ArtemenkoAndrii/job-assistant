@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Runs · Job Finder{% endblock %}
 {% block heading %}Runs{% endblock %}
+{% from "_macros.html" import chip %}
 {% block content %}
 {% if not runs %}
 <p class="empty">No runs yet. Your search runs will appear here.</p>
@@ -10,7 +11,7 @@
   <li class="card">
     <h2><a href="/runs/{{ run.id }}">{{ run.profile }}</a></h2>
     <p>{{ run.when }}</p>
-    <p><span class="badge">{{ run.status }}</span></p>
+    <p>{{ chip(run.kind, run.status) }}</p>
   </li>
   {% endfor %}
 </ul>

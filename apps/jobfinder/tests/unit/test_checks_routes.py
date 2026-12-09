@@ -125,7 +125,7 @@ def test_card_states_after_results(
     runs_repo.finish(email.id, RunStatus.FAILED, NOW, reason=Reason.EMAIL_AUTH, sent=False)
     html = client.get("/checks", headers=owner_headers).text
     assert "Passed. Snapshot received, 1234 characters." in html
-    assert "27 Nov 2026, 12:00 UTC" in html
+    assert "27 Nov 2026, 13:00 Madrid" in html
     assert "Failed. Gmail refused the sender&#39;s credential." in html
     assert "hx-trigger" not in html  # nothing active, so no polling
     assert "http" not in re.sub(r'href="/[^"]*"|src="/[^"]*"', "", html)  # nothing external
