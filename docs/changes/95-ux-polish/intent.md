@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Issue** | #95 |
-| **Author** | Andrii Artemenko |
+| **Author** | ArtemenkoAndrii (owner); drafted by Claude |
 | **Status** | Draft |
 | **Date** | 2026-12-09 |
 
@@ -17,7 +17,7 @@ The pages added in #26 (Profiles, New profile, Delete, Settings) and #27 (Runs, 
 
 The same pages, with colours and type close to today's `app.css` (polish, not a redesign), usable at 360 px and at 1280 px. The findings below are the owner's input; the owner may drop or reorder items.
 
-**Bug**
+**Bug** (goes first as a separate bug-fix PR, branch `95-button-centring`; see Decisions)
 - Link-buttons (New profile, Delete, Open on LinkedIn) lose vertical centring at ≥ 48rem.
 
 **All pages**
@@ -28,7 +28,7 @@ The same pages, with colours and type close to today's `app.css` (polish, not a 
 **Run detail** (target: Mockups 1/3)
 - Summary leads with **Matched**: "2 matched of 9 opened · 2 resumes ready". Other counts in a compact strip on desktop, under "All counts" on a phone; the strip keeps *Resumes prepared* and *Resumes not made truthful*.
 - The "already-seen vacancies were opened again" notice (#114) is a small info line under the status.
-- Vacancies grouped by Matched / Skipped / Failed, Matched first; skipped vacancies as compact rows with the reason chip.
+- Vacancies grouped by Matched / Skipped / Failed, Matched first; skipped vacancies as compact rows with the reason chip. Vacancies that were found but not opened (stale card, stopped, not on the list on resume) go to a collapsed block under the tabs, with a count and the existing reasons.
 - A vacancy dropped by the dossier re-filter has its own wording, not the same as a hard-filter salary skip.
 - Matched vacancy card: **Download PDF** and **Open on LinkedIn** right under the card header, side by side at ≥ 48rem, full-width and stacked on a phone, ≥ 44 px, never inside a disclosure.
 - A resume state chip next to the vacancy status: Resume ready, Reviewer notes, Not made truthful, Not prepared this run, Could not be completed, Expired. Text plus dot.
@@ -75,9 +75,16 @@ The same pages, with colours and type close to today's `app.css` (polish, not a 
 - Any change to the content of the resume or the dossier.
 - The employer dossier block's own content (belongs to #28); only its layout here.
 
+## Decisions
+
+Owner's answers to the first review (2026-12-09).
+
+1. **Centring bug** goes first as a separate bug-fix PR on branch `95-button-centring`, straight to a PR with a test. It is not part of this change's spec or plan.
+2. **Tabs** are server-side: links `?tab=matched|skipped|failed` with `aria-current`. They work without JavaScript and survive reload and polling.
+3. **Madrid time** is fixed Europe/Madrid, defined in one place, with "Madrid" shown next to times. No timezone setting.
+4. **Polling** stays at 3 s while a run is active, but refreshes only the status and counts. The vacancy list is re-rendered once when the run ends, so an open disclosure is never collapsed while the owner reads it. The mechanism is the spec's choice.
+5. **Not opened vacancies** (found but not opened: stale card, stopped, not on the list on resume) are a collapsed block under the tabs with its count and the existing reasons, not a tab.
+
 ## Open questions
 
-1. **Centring bug first?** Should the link-button centring bug go first as a separate bug-fix PR (the issue allows it), or stay inside this change?
-2. **Tabs (Matched / Skipped / Failed).** Server-side filter in the URL (e.g. `?tab=skipped`, works without JavaScript, survives polling and reload) or client-side switching (no round-trip, needs JavaScript)? Must they work without JavaScript? The mockups draw the tabs as links.
-3. **Madrid time.** Fixed Europe/Madrid, or a timezone setting on the Settings page?
-4. **Polling.** Does the run page keep the htmx refresh every 3 s while a run is active with the new layout (which would have to preserve the open tab and open disclosures), or move to something else, such as a manual refresh?
+None at the moment.
