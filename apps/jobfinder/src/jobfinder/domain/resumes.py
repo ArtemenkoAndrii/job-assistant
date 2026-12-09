@@ -441,7 +441,7 @@ def check_added_skills(
 
 
 def check_experience(resume: TailoredResume, base: BaseIndex) -> list[ReviewIssue]:
-    """R5 (a), (b), (d): employers, roles, periods, institutions, numbers and the name."""
+    """R5 (a), (b), (d): employers, roles, periods, locations, institutions, numbers, the name."""
     issues: list[ReviewIssue] = []
 
     def missing(text: str) -> bool:
@@ -453,8 +453,8 @@ def check_experience(resume: TailoredResume, base: BaseIndex) -> list[ReviewIssu
     elif missing(resume.name):
         issues.append(_issue(IssueKind.INVENTED_EXPERIENCE, "name", "name_not_in_resume"))
     for e, entry in enumerate(resume.experience):
-        for part in ("employer", "role", "period"):
-            if missing(getattr(entry, part)):
+        for part in ("employer", "role", "period", "location"):
+            if missing(getattr(entry, part) or ""):
                 issues.append(
                     _issue(
                         IssueKind.INVENTED_EXPERIENCE,

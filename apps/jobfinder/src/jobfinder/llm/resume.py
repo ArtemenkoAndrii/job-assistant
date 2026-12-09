@@ -44,8 +44,9 @@ Rules. A breach is a defect, never a trade-off.
 employer, project, achievement, number, date, certification, language or years of experience that \
 the base resume does not state. Do not claim anything the resume does not show, even if the \
 vacancy asks for it: a gap between the person and the vacancy is not yours to close.
-2. Copy each employer, role, period and institution exactly as the base resume writes it, and the \
-person's name as written (the `name` field). Use a number only if it appears in the base resume.
+2. Copy each employer, role, period, location and institution exactly as the base resume writes \
+it, and the person's name as written (the `name` field). Use a number only if it appears in the \
+base resume.
 3. Keep the base resume's sections. Put what matters most for this vacancy first. Keep bullets \
 short and concrete.
 4. Write in the language of the base resume, section labels included.
@@ -70,7 +71,8 @@ and <tailored_resume> (the tailored resume as JSON, with its added_skills).
 Check these rules; each breach is an issue:
 - invented_experience: a fact the base resume does not state: a role, employer, project, \
 achievement, number, date, certification, language, years of experience, or a claim about what the \
-person did or achieved. An employer, role, period or institution must be copied as written. \
+person did or achieved. An employer, role, period, location or institution must be copied as \
+written. \
 Rephrasing, reordering, shortening, merging or dropping what the base resume states is NOT \
 invented; neither is a word or phrase that says the same thing. Before you report a fact as \
 invented, look for it in <resume_text>: if you find it there in any wording, it is not an issue.

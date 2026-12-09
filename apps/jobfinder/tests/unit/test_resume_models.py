@@ -280,6 +280,23 @@ def test_ac8_an_invented_employer_role_period_or_institution_is_reported_without
     assert "Secret" not in text and "Wizard" not in text and "Imaginary" not in text
 
 
+def test_ac8_an_experience_location_is_copied_as_written() -> None:
+    base = base_index(BASE + "Acme Corp, Madrid, Spain\n")
+
+    def entry(location: str | None) -> ExperienceEntry:
+        return ExperienceEntry(
+            employer="Acme Corp", role="Senior Engineer", period="2019 - 2023", location=location
+        )
+
+    for ok in ("Madrid, Spain", "madrid", None):
+        assert check_experience(resume(experience=[entry(ok)]), base) == []
+    issues = check_experience(resume(experience=[entry("Lisbon, Portugal")]), base)
+    assert codes(issues) == [
+        ("invented_experience", "experience[0].location", "location_not_in_resume")
+    ]
+    assert "Lisbon" not in repr(issues)
+
+
 def test_ac8_a_faithful_resume_has_no_issue() -> None:
     assert check_experience(resume(), INDEX) == []
 
