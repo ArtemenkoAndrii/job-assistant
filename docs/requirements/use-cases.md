@@ -30,15 +30,15 @@
 | UC-04 | Edit, activate, deactivate or delete a profile | User | S1 #26 |
 | UC-05 | Run a profile now | User | S2 #27 |
 | UC-06 | Run a profile on schedule | Scheduler | S6 #31 |
-| UC-07 | Execute a run (pipeline) | Job Finder | S2–S5 #27–#30 |
+| UC-07 | Execute a run (pipeline) | Job Finder | S2–S5 #27–#30 (step 8 reduced to the resume PDF; step 2 registry bullet deferred) |
 | UC-08 | Handle a blocked run | Job Finder, User | S2 #27 |
-| UC-09 | Receive the run summary | User | S5 #30 |
-| UC-10 | View run history and run details | User | S6 #31 |
-| UC-11 | Review an application package | User | S5 #30 |
-| UC-12 | Reject an added skill | User | S5 #30 |
-| UC-13 | Mark a vacancy as applied or skipped | User | S5 #30 |
+| UC-09 | Receive the run summary | User | Deferred after MVP (was S5 #30) |
+| UC-10 | View run history and run details | User | S2–S6 #27–#31 (resume PDF download: #30) |
+| UC-11 | Review an application package | User | Deferred after MVP (was S5 #30) |
+| UC-12 | Reject an added skill | User | Deferred after MVP (was S5 #30) |
+| UC-13 | Mark a vacancy as applied or skipped | User | Deferred after MVP (was S5 #30) |
 | UC-14 | Stop all runs (kill switch) | User | S6 #31 |
-| UC-15 | View the applied registry | User | S5 #30 |
+| UC-15 | View the applied registry | User | Deferred after MVP (was S5 #30) |
 
 ## 3. Use cases
 
@@ -59,7 +59,7 @@
 - **Actor:** User. **Precondition:** signed in.
 - **Main flow:** the user opens Settings and changes:
   - the notification email;
-  - the **re-apply period** — after how many days a vacancy the user has applied to may appear in results again (default **90 days**).
+  - ~~the **re-apply period** — after how many days a vacancy the user has applied to may appear in results again (default **90 days**)~~ — **deferred after the MVP** with the applied registry (UC-15).
 - **Alternative flows:** A1. Invalid email or a period below 1 day → field error, nothing saved.
 - **Result:** summaries and alerts go to the chosen address; the applied registry (UC-15) uses the chosen period.
 
@@ -126,7 +126,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 - **Main flow:**
   1. **Search** LinkedIn and Glassdoor with the profile's criteria, within the browsing limits.
   2. **Deduplicate**:
-     - drop vacancies listed in the **applied registry** (UC-15) within the re-apply period — for every profile, not only the one that applied;
+     - ~~drop vacancies listed in the **applied registry** (UC-15) within the re-apply period — for every profile, not only the one that applied~~ — **deferred after the MVP** with UC-15;
      - drop vacancies already processed for this profile in earlier runs, unless the profile's **Remember already seen** setting is off (UC-04, #114): then *matched* and *skipped by filter* vacancies are processed again and only *failed: page unreadable* stays dropped;
      - merge the same vacancy found on both sources.
   3. **Hard-filter**: salary, location, work type, stack, excluded companies. Rejected vacancies are kept with the reason (*skipped by filter*).
@@ -134,8 +134,8 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   5. **Re-filter** with the dossier.
   6. **Tailor** the resume for each remaining vacancy under the rules of vision §9: reorder, emphasise and rephrase the base resume; never invent experience. A skill missing from the base resume may be added **only if** it is critical for the vacancy (required or strongly preferred) **and** the user can learn it at an overview level **within two weeks**; it goes only into the skills section, is highlighted and comes with a "what to learn" note.
   7. **Review** each tailored resume; on "rework" tailor again (max 2 rounds), then keep the best version with the reviewer's issues attached.
-  8. **Prepare the package**: resume PDF, dossier, answers from settings and profile, cover note, link and channel. Status *prepared*.
-  9. Record run statistics and cost; send the summary (UC-09).
+  8. **Prepare the package**: in the MVP the *prepared* tailored resume (#29) is downloadable as a PDF (see UC-10, #30). ~~Answers from settings and profile, cover note, a separate package page, link and channel in a package~~ — **deferred after the MVP**; the existing "Open on LinkedIn" button is the way to apply.
+  9. Record run statistics and cost. ~~Send the summary (UC-09)~~ — deferred after the MVP; a run with a problem still emails (ADR-0014).
 - **Alternative flows:**
   - A1. Nothing found or everything filtered out → the run completes with zero packages; the summary says so.
   - A2. A single vacancy page fails (page did not load, unknown layout) → that vacancy is marked *failed* with the reason; the run continues.
@@ -144,7 +144,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   - A5. LLM cost cap reached → stop before the next LLM step; run status *stopped: budget*; the user gets an email ([ADR-0014](../adr/0014-run-problem-notifications.md)).
   - A6. Kill switch turned on during the run → stop after the current step; status *stopped*.
   - A7. Unexpected error that ends the run (a crash, a bug) → status *failed* with a reason code; what was stored stays; the user gets an email ([ADR-0014](../adr/0014-run-problem-notifications.md)). A single vacancy that fails is A2 and sends no email.
-- **Result:** packages for matching vacancies and a complete record of what was skipped, failed and why.
+- **Result:** tailored resumes (downloadable as PDF) for matching vacancies and a complete record of what was skipped, failed and why.
 - **Built in #28:** steps 4 and 5: one dossier per company per run for the first 20 employers (up to two searches, and one retry of the first), stored for 90 days; the re-filter by the dossier's pay estimate; a run ends *failed* (`dossier_failed`) when two employers cannot be researched.
 - **Built in #29:** steps 6 and 7: for the first 5 matched vacancies of a run, a resume tailored from the base resume (in its language, contacts put back by code, never sent to the model), reviewed by a second agent with at most 2 rework rounds, stored for 90 days. A resume that cannot be made truthful is not shown as prepared. The resume PDF and the package are #30; a run ends *failed* (`resume_failed`) when two resumes cannot be made or the base resume cannot be read.
 
@@ -161,6 +161,8 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 
 ### UC-09 Receive the run summary
 
+> **Deferred after the MVP** (#30 simplified by the owner, 2026-12-09; to be ticketed when needed).
+
 - **Actor:** User.
 - **Main flow:** after each run with at least one package, the user gets an email: profile, run date, vacancies found / filtered / prepared, and per package the title, company, channel and a link to the package page.
 - **Alternative flows:**
@@ -175,9 +177,13 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   2. Opens a run → table of vacancies: title, company, source, channel, status (*prepared, applied, skipped, skipped by filter, failed*) and the reason for skips and failures.
 - **Result:** full traceability of every run.
 - **Built in #28:** each matched vacancy on the run page has an *Employer* disclosure (business, rating, pros, cons, pay, interview; each line links to its source), closed on a phone and open inline on a wide screen. A vacancy beyond the employer limit, or whose research failed, shows one line instead; once a dossier has expired it says "Employer details expired".
-- **Built in #29:** each matched vacancy also has a read-only *Tailored resume* disclosure, closed by default: the header (name and contacts), the resume text, added skills highlighted with a "to learn" note, and the reviewer's remaining notes. A vacancy beyond the limit, or whose resume failed or could not be made truthful, shows one line instead; once a resume has expired it says "Tailored resume expired". No download or editing (the PDF is #30).
+- **Built in #29:** each matched vacancy also has a read-only *Tailored resume* disclosure, closed by default: the header (name and contacts), the resume text, added skills highlighted with a "to learn" note, and the reviewer's remaining notes. A vacancy beyond the limit, or whose resume failed or could not be made truthful, shows one line instead; once a resume has expired it says "Tailored resume expired". No editing. The download is #30 (below).
+
+- **Built in #30:** each vacancy with a *prepared* tailored resume has a **Download PDF** action on the run page (desktop and phone). The PDF is rendered on download from the stored resume through the Modern template (A4, one column, open-licensed fonts), holds exactly the resume text (name and contacts from code, added skills as ordinary skills, no "Added" mark, no "to learn" notes, no reviewer notes) and is available while the resume is stored (90 days).
 
 ### UC-11 Review an application package
+
+> **Deferred after the MVP** (#30 simplified by the owner, 2026-12-09; to be ticketed when needed).
 
 - **Actor:** User.
 - **Main flow:**
@@ -191,6 +197,8 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 
 ### UC-12 Reject an added skill
 
+> **Deferred after the MVP** (#30 simplified by the owner, 2026-12-09; to be ticketed when needed).
+
 - **Actor:** User. **Precondition:** the package has added skills.
 - **Main flow:**
   1. The user rejects one or more added skills.
@@ -200,6 +208,8 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 - **Result:** the resume contains only skills the user is ready to defend.
 
 ### UC-13 Mark a vacancy as applied or skipped
+
+> **Deferred after the MVP** (#30 simplified by the owner, 2026-12-09; to be ticketed when needed).
 
 - **Actor:** User.
 - **Main flow:**
@@ -218,6 +228,8 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 - **Result:** the system stops touching the job boards immediately.
 
 ### UC-15 View the applied registry
+
+> **Deferred after the MVP** (#30 simplified by the owner, 2026-12-09; to be ticketed when needed).
 
 - **Actor:** User.
 - **Main flow:**
@@ -239,10 +251,11 @@ Backbone (left to right) is the user's journey; each column lists the stories, g
 | **S2 #27** | | Run now (UC-05); search LinkedIn + Glassdoor, dedupe, hard filter (UC-07 steps 1–3); blocked run handling (UC-08) | Vacancy list of a run with statuses and skip reasons (basic UC-10) | | Browsing limits |
 | **S3 #28** | | Employer dossier, re-filter (UC-07 steps 4–5) | Dossier on the vacancy page | | |
 | **S4 #29** | | Tailor + review loop (UC-07 steps 6–7) | Tailored resume with highlighted added skills | | |
-| **S5 #30** | Re-apply period in Settings (UC-02) | Package preparation, answers, cover note, PDF (UC-07 step 8); summary email (UC-09); dedupe against the applied registry (UC-07 step 2) | Package page (UC-11); reject added skill (UC-12) | Mark applied / skipped (UC-13); applied registry (UC-15) | LLM budget stop (UC-07 A5) |
+| **S5 #30** | | Resume PDF rendered on download (UC-07 step 8, reduced) | Download PDF on the run page (UC-10) | | LLM budget stop (UC-07 A5, built in #27) |
+| **After MVP** | Re-apply period in Settings (UC-02) | Answers, cover note, package; summary email (UC-09); dedupe against the applied registry (UC-07 step 2) | Package page (UC-11); reject added skill (UC-12) | Mark applied / skipped (UC-13); applied registry (UC-15) | |
 | **S6 #31** | | Scheduler, run queue (UC-06) | Full run history with counts and cost (UC-10) | | Kill switch (UC-14) |
 
-The **MVP is complete after S6**: every use case in this document is covered.
+The **MVP is complete after S6**, except the use cases and parts marked *deferred after the MVP* (UC-02 re-apply period, UC-07 step 2 registry bullet, UC-09, UC-11, UC-12, UC-13, UC-15); the owner simplified #30 on 2026-12-09.
 
 ## 5. Gaps found against the vision and proposed resolutions
 
@@ -254,12 +267,12 @@ The **MVP is complete after S6**: every use case in this document is covered.
 | G4 | Where the company blacklist lives | In the **requirements file** of each profile ("companies to exclude") |
 | G5 | The same vacancy can appear on LinkedIn and Glassdoor (seen in spike #2) | Merge into one vacancy within a run; keep both links |
 | G6 | The same vacancy can match two profiles | Deduplicate **per profile**: each profile gets its own package (different resume) |
-| G7 | What happens to a package when the user rejects an added skill | Regenerate, review again, update the package (UC-12) |
+| G7 | What happens to a package when the user rejects an added skill | Regenerate, review again, update the package (UC-12) — deferred after the MVP |
 | G8 | Behaviour on login page, CAPTCHA or restriction during a run | Stop, keep partial results, email the user, resume manually (UC-08); restriction also pauses that job board |
 | G9 | Review loop could run forever | Max 2 rework rounds, then keep the best version with the reviewer's notes |
 | G10 | LLM cap ($10/month) needs a behaviour when reached | Stop the run before the next LLM step, alert the user (UC-07 A5) |
 | G11 | Vacancy statuses in the vision cover only packages | Full set: *prepared, applied, skipped, skipped by filter, failed* |
-| G13 | A vacancy already applied to must not come back in later runs or other profiles | **Applied registry** (UC-15) filled when the user marks *applied*; de-duplication checks it for every profile; the **re-apply period** in Settings (default 90 days) controls when a vacancy may come back |
+| G13 | A vacancy already applied to must not come back in later runs or other profiles | **Applied registry** (UC-15) filled when the user marks *applied*; de-duplication checks it for every profile; the **re-apply period** in Settings (default 90 days) controls when a vacancy may come back — deferred after the MVP |
 | G14 | Added-skill rule had "a couple of days" as the learning limit | Changed to **two weeks** of overview-level learning (vision §9) |
 | G12 | The dossier should not be limited to LinkedIn and Glassdoor | Separate **vacancy sources** (LinkedIn, Glassdoor) from **dossier sources** — MVP: LinkedIn, Glassdoor, company website, web search; extensible. Each dossier fact links to its source. Web search costs ~$0.08 per run (within the LLM cap) |
 

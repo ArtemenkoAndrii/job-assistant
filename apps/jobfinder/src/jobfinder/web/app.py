@@ -47,6 +47,7 @@ from jobfinder.web.csrf import check_origin
 from jobfinder.web.jobs import CloudRunJobStarter, JobStarter, NoopJobStarter
 from jobfinder.web.pages import TEMPLATES, WEB_DIR
 from jobfinder.web.profiles import router as profiles_router
+from jobfinder.web.resume_pdf import router as resume_pdf_router
 from jobfinder.web.runs import router as runs_router
 from jobfinder.web.settings_routes import router as settings_router
 from jobfinder.web.uploads import BodyLimitMiddleware, NoStoreMiddleware
@@ -159,6 +160,7 @@ def create_app(
 
     protected.include_router(profiles_router)
     protected.include_router(runs_router)
+    protected.include_router(resume_pdf_router)
     protected.include_router(settings_router)
     protected.include_router(checks_router)
     app.include_router(protected)

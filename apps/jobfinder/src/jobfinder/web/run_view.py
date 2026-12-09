@@ -23,6 +23,7 @@ from jobfinder.domain.vacancies import (
     VacancyStatus,
     link_for,
 )
+from jobfinder.pdf.availability import pdf_available
 
 _DIGITS = re.compile(r"\d{1,20}")
 
@@ -148,6 +149,7 @@ class VacancyRow:
     resume: ResumeView | None = None
     resume_note: str | None = None  # one plain line instead of a disclosure
     resume_warning: str | None = None  # visible when the disclosure is closed
+    resume_pdf_link: str | None = None  # the PDF download, only while `pdf_available` (#30)
 
 
 @dataclass(frozen=True)
@@ -275,24 +277,30 @@ def resume_view(stored: StoredResume, resume: TailoredResume) -> ResumeView:
 
 
 def _resume_parts(
-    vacancy: Vacancy, resumes: dict[str, StoredResume], run_active: bool
-) -> tuple[ResumeView | None, str | None, str | None]:
-    """The disclosure, the one-line note and the closed-state warning of a matched vacancy."""
+    vacancy: Vacancy, resumes: dict[str, StoredResume], run_active: bool, now: datetime
+) -> tuple[ResumeView | None, str | None, str | None, str | None]:
+    """The disclosure, the one-line note, the closed-state warning and the PDF link of a matched
+    vacancy. A resume past `expire_at` that the TTL has not removed yet counts as expired (#30)."""
     if vacancy.status != VacancyStatus.MATCHED:
-        return None, None, None
+        return None, None, None, None
     status = vacancy.resume_status
     if status is None:
-        return None, (None if run_active else RESUME_NOT_REACHED_TEXT), None
+        return None, (None if run_active else RESUME_NOT_REACHED_TEXT), None, None
     if status in RESUME_STATUS_TEXT:
-        return None, RESUME_STATUS_TEXT[status], None
+        return None, RESUME_STATUS_TEXT[status], None, None
     stored = resumes.get(vacancy.resume_id or "")
-    if stored is None:
-        return None, RESUME_EXPIRED_TEXT, None  # expired and removed: a line, not an error
+    if stored is None or stored.expire_at <= now:
+        return None, RESUME_EXPIRED_TEXT, None, None  # a line, not an error
     if status == ResumeStatus.NOT_TRUTHFUL or stored.resume is None:
         codes = "; ".join(i.code for i in stored.issues)
-        return None, f"{NOT_TRUTHFUL_TEXT}: {codes}" if codes else NOT_TRUTHFUL_TEXT, None
+        return None, f"{NOT_TRUTHFUL_TEXT}: {codes}" if codes else NOT_TRUTHFUL_TEXT, None, None
     view = resume_view(stored, stored.resume)
-    return view, None, RESUME_NOTES_TEXT if view.notes else None
+    link = (
+        f"/runs/{vacancy.run_id}/vacancies/{vacancy.id}/resume.pdf"
+        if pdf_available(vacancy, stored, now)
+        else None
+    )
+    return view, None, RESUME_NOTES_TEXT if view.notes else None, link
 
 
 def row(
@@ -300,16 +308,20 @@ def row(
     dossiers: dict[str, StoredDossier] | None = None,
     resumes: dict[str, StoredResume] | None = None,
     run_active: bool = False,
+    now: datetime | None = None,
 ) -> VacancyRow:
     reason = VACANCY_REASON_TEXT.get(vacancy.reason or "")
     dossier, note = _dossier_parts(vacancy, dossiers or {})
-    resume, resume_note, resume_warning = _resume_parts(vacancy, resumes or {}, run_active)
+    resume, resume_note, resume_warning, pdf_link = _resume_parts(
+        vacancy, resumes or {}, run_active, now or datetime.now(UTC)
+    )
     return VacancyRow(
         dossier=dossier,
         dossier_note=note,
         resume=resume,
         resume_note=resume_note,
         resume_warning=resume_warning,
+        resume_pdf_link=pdf_link,
         title=vacancy.title,
         company=vacancy.company,
         location=vacancy.location,

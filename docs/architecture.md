@@ -94,7 +94,7 @@ flowchart TB
 
 ## 3. Application components
 
-One Python package, `jobfinder` ([ADR-0005](adr/0005-application-stack.md)). The diagram shows logical components: most map to a folder (`web`, `pipeline`, `browser`, `llm`, `storage`, and `notify` from ADR-0010); agent tasks live in `pipeline`, the run guard in `pipeline` and `browser`; `domain` holds the shared models and `worker` the entry point.
+One Python package, `jobfinder` ([ADR-0005](adr/0005-application-stack.md)). The diagram shows logical components: most map to a folder (`web`, `pipeline`, `browser`, `llm`, `storage`, and `notify` from ADR-0010); agent tasks live in `pipeline`, the run guard in `pipeline` and `browser`; `domain` holds the shared models and `worker` the entry point. The tailored resume PDF is rendered on download by the `pdf` package (WeasyPrint, template and fonts shipped in the image; nothing is stored, #30).
 
 ```mermaid
 flowchart LR

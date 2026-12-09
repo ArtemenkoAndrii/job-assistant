@@ -877,7 +877,7 @@ def test_ac37_resume_text_and_issue_notes_are_shown_as_text(
     assert "&lt;script&gt;" in html and "&lt;img src=x" in html
 
 
-def test_ac38_the_page_has_no_download_copy_edit_or_pdf_control_for_the_resume(
+def test_ac38_the_disclosure_has_no_control_and_the_one_pdf_link_sits_outside_it(
     client: TestClient,
     owner_headers: dict[str, str],
     profiles_repo: InMemoryProfileRepository,
@@ -903,8 +903,8 @@ def test_ac38_the_page_has_no_download_copy_edit_or_pdf_control_for_the_resume(
     html = client.get(f"/runs/{run_id}", headers=owner_headers).text
     section = html.split('<details class="resume-disclosure">')[1].split("</details>")[0]
     assert "<button" not in section and "<form" not in section and "<a " not in section
-    assert "contenteditable" not in html and "download" not in html.lower()
-    assert "pdf" not in html.lower() and 'aria-label="Copy' not in html
+    assert "contenteditable" not in html and 'aria-label="Copy' not in html
+    assert html.count("resume.pdf") == 1  # #30: one Download PDF link, outside the disclosure
     assert '<details class="dossier-disclosure">' in html  # #28 is unchanged
     assert "Makes widgets." in html
 
@@ -920,4 +920,4 @@ def test_ac39_the_run_page_still_needs_a_session_and_no_route_was_added(
         "/runs",
         "/runs/{run_id}",
         "/runs/{run_id}/resume",
-    ]  # the resume is shown on the existing page: no tailor, pdf or download route
+    ]  # the resume is shown on the existing page; the PDF route is its own router (#30)

@@ -1,5 +1,6 @@
 """UI checks of the run pages at 360, 768 and 1280 px (spec #27: AC61, AC62)."""
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -272,7 +273,7 @@ def test_ac62_vacancies_are_stacked_cards_and_targets_are_44_px_with_a_label(
     names = page.evaluate(
         "[...document.querySelectorAll('.vacancies .card > a')].map(a => a.innerText.trim())"
     )
-    assert names and all(n.startswith("Open on LinkedIn") for n in names)
+    assert names and all(n.startswith(("Open on LinkedIn", "Download PDF")) for n in names)  # #30
 
 
 def dossier_state(page: Any, live: Live) -> None:
@@ -415,6 +416,32 @@ def test_ac36_an_open_long_resume_has_no_scroll_44_px_summary_and_no_axe_violati
     if viewport == "1280":
         line = page.locator(f"{RESUME} .resume").bounding_box()
         assert line is not None and line["width"] < 1000  # a readable line length
+
+
+PDF_LINK = "a[href$='/resume.pdf']"
+
+
+@pytest.mark.parametrize("viewport", list(VIEWPORTS))
+def test_ac15_the_download_pdf_link_is_visible_closed_44_px_named_and_axe_clean(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    dossier_state(page, live)
+    assert page.evaluate(f"document.querySelector('{RESUME}').open") is False  # disclosure closed
+    link = page.locator(PDF_LINK)
+    assert link.count() == 1 and link.is_visible()
+    assert link.inner_text().startswith("Download PDF")
+    href = link.get_attribute("href") or ""
+    assert re.fullmatch(r"/runs/[^/]+/vacancies/[^/]+/resume\.pdf", href), href
+    box = link.bounding_box()
+    assert box is not None and box["width"] >= 44 and box["height"] >= 44
+    assert link.locator(".visually-hidden").inner_text().startswith(": ")  # the title follows
+    widths = page.evaluate(
+        "({scroll: document.documentElement.scrollWidth, inner: window.innerWidth})"
+    )
+    assert widths["scroll"] <= widths["inner"], (viewport, widths)
+    results = Axe().run(page, options=AXE_OPTIONS)
+    assert results.violations_count == 0, results.generate_report()
 
 
 def test_ac38_the_employer_details_disclosure_still_works_beside_the_resume(

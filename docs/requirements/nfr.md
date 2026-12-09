@@ -27,8 +27,8 @@ Each requirement has an ID, a measurable target and a way to verify it. Values t
 | NFR-R1 | Default schedule of an active profile | **Once a week, in the night from Friday to Saturday** (Saturday 01:30 Europe/Madrid); the schedule can be changed per profile | Scheduler config test |
 | NFR-R2 | Runs are sequential | Never more than one run at a time (one browser profile, A-4) | Queue test with two profiles |
 | NFR-R3 | Run duration for one profile | ≤ **90 min** (spike #3: 1.5–2.5 min per vacancy) | Run records; alert if exceeded |
-| NFR-R4 | Summary email after a run | Sent ≤ **10 min** after the run ends | Timestamp check in run records |
-| NFR-R5 | Packages are stored before the summary is sent | No email links to a missing package | Integration test |
+| NFR-R4 | Summary email after a run (**Deferred after the MVP** (#30 simplified 2026-12-09)) | Sent ≤ **10 min** after the run ends | Timestamp check in run records |
+| NFR-R5 | Packages are stored before the summary is sent (**Deferred after the MVP** (#30 simplified 2026-12-09)) | No email links to a missing package | Integration test |
 
 ## 3. Browsing limits (being a polite guest)
 
@@ -74,7 +74,7 @@ The MVP processes only the owner's own data, but it is built as if it had other 
 |---|---|---|---|
 | NFR-P1 | Data minimisation | Store only: account email, settings, profile files, runs, vacancies, dossiers, packages, applied registry, and operational records without personal data (cost ledger, page-load counters, run lease — ADR-0007). No copies of full job-board pages beyond what a package shows | Data model review |
 | NFR-P2 | Data location | **Any region**; the region is chosen to stay within the free tier (ADRs #15, #18). Revisit if the product gets other users | IaC check |
-| NFR-P3 | Retention | Packages and dossiers of vacancies not applied to: **90 days**. Applied registry and its packages: until the user deletes them (needed for the re-apply period). Run records without personal data: 12 months. Logs: **30 days**, without resume content | Scheduled cleanup job; test |
+| NFR-P3 | Retention | Packages and dossiers of vacancies not applied to: **90 days**. Applied registry and its packages: until the user deletes them (needed for the re-apply period; the registry is deferred after the MVP). In the MVP the resume PDF is not stored: it is rendered on download and lives as long as the tailored resume. Run records without personal data: 12 months. Logs: **30 days**, without resume content | Scheduled cleanup job; test |
 | NFR-P4 | Deletion | Deleting a profile removes its files, runs and packages within **24 h**; backups expire within 7 days | Test + backup policy |
 | NFR-P5 | Data sent to the LLM provider | Only what a step needs (resume, vacancy, dossier text); provider terms checked so that API data is not used for training (ADR #19) | ADR #19; prompt review |
 | NFR-P6 | Personal data in logs and traces | Resume text, phone and email are not logged; agent traces kept ≤ 30 days | Log review; test |
@@ -94,11 +94,11 @@ The MVP processes only the owner's own data, but it is built as if it had other 
 | ID | Requirement | Target | Verification |
 |---|---|---|---|
 | NFR-U1 | Responsive UI | Every page usable at **360 px** width and on desktop | Automated screenshots at 360 / 768 / 1280 px |
-| NFR-U2 | Package page on a phone | Download the PDF and copy each answer with **one tap** | Manual check on a phone |
+| NFR-U2 | Run page on a phone | Download the resume PDF with **one tap** (#30); copying answers from a package page is **deferred after the MVP** | Manual check on a phone |
 | NFR-U3 | Page speed | Main pages interactive in ≤ **3 s** on mobile 4G (excluding cold start) | Lighthouse in CI |
 | NFR-U4 | Accessibility | WCAG 2.2 AA for colour contrast, labels and keyboard use | Automated accessibility check in CI |
-| NFR-U5 | Language | UI in English. The tailored resume is in the language of the base resume | Test |
-| NFR-U6 | User time per package | ≤ **5 min** to review and apply (vision metric) | Owner's tracking during the first month |
+| NFR-U5 | Language | UI in English. The tailored resume text is in the language of the base resume; the fixed section headings (Summary, Skills, Experience, Education) are always English, on the run page and in the PDF; English is the default language | Test |
+| NFR-U6 | User time per package (**Deferred after the MVP** (#30 simplified 2026-12-09)) | ≤ **5 min** to review and apply (vision metric) | Owner's tracking during the first month |
 
 ## 9. AI quality
 
@@ -106,7 +106,7 @@ The MVP processes only the owner's own data, but it is built as if it had other 
 |---|---|---|---|
 | NFR-Q1 | Invented experience in tailored resumes | **0** | Evals (#25) on every prompt or model change; reviewer agent |
 | NFR-Q2 | Added skills follow the rules (critical, learnable within two weeks, skills section only, highlighted) | **100%** of added skills | Evals; reviewer agent |
-| NFR-Q3 | Filtering precision | ≥ **70%** of prepared packages are applied to | Applied registry vs prepared packages, monthly |
+| NFR-Q3 | Filtering precision (**Deferred after the MVP** (#30 simplified 2026-12-09), needs the applied registry) | ≥ **70%** of prepared packages are applied to | Applied registry vs prepared packages, monthly |
 | NFR-Q4 | Changes to prompts, models or agent configuration | Gated by evals in CI | CI rule |
 
 ## 10. Observability and operations
