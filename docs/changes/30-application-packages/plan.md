@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #30 |
 | **Spec** | [spec.md](spec.md) (Accepted) |
-| **Status** | Draft |
+| **Status** | Approved |
 | **Date** | 2026-12-09 |
 
 <!-- Written in plan mode before any code. The first commit after approval saves this file as
