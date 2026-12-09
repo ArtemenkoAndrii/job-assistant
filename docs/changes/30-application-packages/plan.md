@@ -26,7 +26,8 @@ Reused as is:
 - **The dependency is not in the project yet** (`pyproject.toml` has `pypdf` but no `weasyprint`), so `uv add weasyprint` and a new `uv.lock` are part of the work. Inside the agent sandbox the uv cache is read-only (`scripts/lint.sh` fails there today), so this step, and running the full lint, may need the owner to run them with `!` or from a normal terminal.
 - **`NoStoreMiddleware` covers only listed path prefixes** (`web/uploads.py:85`), so the PDF route sets `Cache-Control: private, no-store` itself.
 - **The run page already splits added skills out of the groups** (`resume_view`), so the PDF must not reuse `ResumeView`; it builds its own context from `StoredResume` and merges added skills back (spec R4).
-- **`StoredResume` has no company or title.** The company for the file name comes from the `Vacancy` found by id in `by_run(run_id)`; the route checks `vacancy.run_id == run_id`, `resume_status == PREPARED`, `stored.truthful`, `stored.resume is not None`, `expire_at > now` (TTL deletion lags).
+- **The run page reads every resume of the run without checking `expire_at`** (`web/runs.py:49`, `by_run`), and the TTL removal lags, so an expired resume can still be in the list. The button and the route must agree: one shared predicate decides both (see *Fixed by this plan*).
+- **`StoredResume` has no company or title.** The company for the file name comes from the `Vacancy` found by id in `by_run(run_id)`; the route also requires `vacancy.run_id == run_id`, and the availability checks are the shared predicate below.
 - **Architecture test**: `test_architecture.py` forbids `web`/`worker`/`pipeline` from importing `jobfinder.evals`. The new `pdf` package imports nothing from `evals` and nothing from `web`; `web` imports `pdf`.
 - **Web memory is 512 MiB** (`infra/app/cloud_run_web.tf`); no change is planned unless the measurement says otherwise (spec flagged concern 1).
 
@@ -35,7 +36,7 @@ Reused as is:
 | Item | Value |
 |---|---|
 | Route | `GET /runs/{run_id}/vacancies/{vacancy_id}/resume.pdf`, plain `def` (thread pool), in a new `web/resume_pdf.py` router included in `protected` |
-| Package | `src/jobfinder/pdf/`: `__init__.py`, `resume_pdf.py` (`render_resume_pdf(stored) -> bytes`, context builder, `url_fetcher`), `filename.py` (`download_name(stored, company) -> str`, `content_disposition(name) -> str`), `smoke.py`, `resume.html.j2`, `modern.css`, `fonts/` |
+| Package | `src/jobfinder/pdf/`: `__init__.py`, `resume_pdf.py` (`render_resume_pdf(stored) -> bytes`, context builder, `url_fetcher`), `filename.py` (`download_name(stored, company) -> str`, `content_disposition(name) -> str`), `availability.py`, `smoke.py`, `resume.html.j2`, `modern.css`, `fonts/` |
 | Templating | a dedicated Jinja2 `Environment(autoescape=True)` over the package directory; the stylesheet is passed to WeasyPrint as a `CSS` object (not inlined), `base_url` = the `pdf/` directory |
 | `url_fetcher` | allows only `file:` URLs whose resolved path is inside `pdf/`; anything else raises, so no stored string can trigger a fetch; links stay annotations |
 | Labels | `LABELS = {"summary": "Summary", "skills": "Skills", "experience": "Experience", "education": "Education"}`; `lang="en"` |
@@ -44,8 +45,9 @@ Reused as is:
 | File name | parts stripped of control characters and `/ \ : * ? " < > |`, whitespace collapsed; join with ` - `, drop empty parts; the stem cut to 150 chars; `Resume` used when the name is missing; date = `stored.created_at.astimezone(UTC):%Y-%m-%d`. Header: `attachment; filename="<ascii fold or resume.pdf>"; filename*=UTF-8''<percent-encoded>` |
 | Response headers | `Content-Type: application/pdf`, `Content-Disposition`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff` |
 | Errors | missing or mismatched run, vacancy or resume, not prepared, expired: `404` plain text "Not found". Render error: `500` plain text; log line `resume pdf failed run=<id> vacancy=<id> error=<ExceptionType>` only |
+| Availability predicate | `pdf_available(vacancy, stored, now) -> bool` in `pdf/availability.py` (pure, no web import): `vacancy.resume_status == PREPARED` and `stored is not None` and `stored.truthful` and `stored.resume is not None` and `stored.expire_at > now`. Used by `row()` (via `_resume_parts`, which passes the current time) and by the route, so the button and the download never disagree. An expired-but-present resume shows the existing "Tailored resume expired" line and no button |
 | Lazy import | `weasyprint` is imported inside `render_resume_pdf`, not at module top |
-| Run page | `VacancyRow.resume_pdf_link: str | None`, set only when `ResumeView` is present; button "Download PDF" with the vacancy title in a `visually-hidden` span, `class="button button-link secondary"`, `download` attribute, placed before "Open on LinkedIn" |
+| Run page | `VacancyRow.resume_pdf_link: str | None`, set only when `pdf_available(...)` is true; button "Download PDF" with the vacancy title in a `visually-hidden` span, `class="button button-link secondary"`, `download` attribute, placed before "Open on LinkedIn" |
 | Smoke | `python -m jobfinder.pdf.smoke` renders a synthetic resume, checks `%PDF`, size ≤ 2 MB, extracted text with `pypdf`, embedded fonts, and prints render seconds and peak RSS; the CI step runs it in the built image |
 | Image | runtime stage: `apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0`, then `apt-get clean` and remove `/var/lib/apt/lists/*`, before `USER app` |
 
@@ -65,12 +67,12 @@ Reused as is:
 | `apps/jobfinder/pyproject.toml`, `uv.lock` | `uv add weasyprint`; lock committed |
 | `apps/jobfinder/Dockerfile` | runtime-stage Pango and HarfBuzz subset libraries |
 | `src/jobfinder/pdf/*` | new package as listed above |
-| `src/jobfinder/pdf/fonts/Inter-{Regular,Medium,SemiBold,Bold}.otf`, `OFL.txt` | **owner step**: downloaded on the host from the Inter release (rsms/inter), committed; the version and SHA-256 of each file are written into the *Divergence log* of this plan |
+| `src/jobfinder/pdf/fonts/Inter-{Regular,Medium,SemiBold,Bold}.otf`, `OFL.txt` | **owner step**: downloaded on the host from the Inter 4.x release (rsms/inter): the `.otf` files are under `extras/otf/` in the archive and the licence is its `LICENSE.txt`, committed as `pdf/fonts/OFL.txt` (the file is the SIL OFL 1.1 text; the stylesheet's comment says so); the version and SHA-256 of each file are written into the *Divergence log* of this plan |
 | `src/jobfinder/web/resume_pdf.py` | the route |
 | `src/jobfinder/web/app.py` | `protected.include_router(resume_pdf_router)` |
-| `src/jobfinder/web/run_view.py` | `VacancyRow.resume_pdf_link`, set in `row()` |
+| `src/jobfinder/web/run_view.py` | `VacancyRow.resume_pdf_link`, set in `row()` through `pdf_available`; an expired resume gives the "Tailored resume expired" note and no link, as a removed one does |
 | `src/jobfinder/web/templates/_run_body.html`, `static/app.css` | the button (a small rule only if the existing `.button-link` wraps badly at 360 px) |
-| `.github/workflows/ci.yml` | smoke step: `docker run --rm -e JOBFINDER_ENVIRONMENT=dev jobfinder:ci python -m jobfinder.pdf.smoke` |
+| `.github/workflows/ci.yml` | new step under the real limits: `docker run --rm --memory=512m --cpus=1 -e JOBFINDER_ENVIRONMENT=dev jobfinder:ci python -m jobfinder.pdf.smoke` (an out-of-memory kill fails the step); the existing smoke step also logs the seconds from `docker run` to the first successful `/health` |
 | `tests/unit/test_resume_pdf.py`, `test_pdf_filename.py`, `test_resume_pdf_route.py`, `test_images.py` | new and extended, see *Proof* |
 | `tests/ui/test_run_pages.py` | AC15 at 360 and 1280 px with axe |
 | `docs/architecture.md` | one line in the component list: `pdf` package; no new container |
@@ -81,23 +83,23 @@ PR1:
 1. Commit this plan as `docs/changes/30-application-packages/plan.md`, Status Draft; open the PR with `Closes`-free text (the code PR closes #30). Stop; the owner sets Approved.
 
 PR2 (each step ends green: tests, Ruff, Pyright):
-1. **Owner:** download the four Inter `.otf` files and the OFL text from the pinned Inter release, commit them under `pdf/fonts/`, and tell me the version and checksums.
+1. **Owner:** from the Inter 4.x release archive take `extras/otf/Inter-{Regular,Medium,SemiBold,Bold}.otf` and `LICENSE.txt` (commit it as `OFL.txt`), commit them under `pdf/fonts/`, and tell me the version and checksums.
 2. `uv add weasyprint` (owner or outside the sandbox if the uv cache is read-only); commit `pyproject.toml` and `uv.lock`; `scripts/audit.sh` clean.
-3. `pdf/filename.py` and its unit tests (AC12).
+3. `pdf/filename.py` and `pdf/availability.py` with their unit tests (AC12, AC2).
 4. `pdf/resume.html.j2`, `pdf/modern.css` (the issue's reference, with the four pitfalls: no letter-spacing, `nowrap` contacts, stylesheet as a separate file, `base_url`), `render_resume_pdf`, `build_contacts`, the skill merge, `url_fetcher`; unit tests on synthetic resumes with `pypdf` (AC3–AC11).
-5. The route, router wiring and header handling; route tests (AC13, AC14, AC17, AC4, AC18).
-6. `VacancyRow.resume_pdf_link`, the template button; view and UI tests (AC1, AC2, AC15).
+5. The route (using `pdf_available`), router wiring and header handling; route tests (AC13, AC14, AC17, AC4, AC18).
+6. `VacancyRow.resume_pdf_link` (via `pdf_available`), the template button; view and UI tests (AC1, AC2, AC15).
 7. `Dockerfile` libraries, `pdf/smoke.py`, CI smoke step, `test_images.py` check (AC16).
 8. Docs: `architecture.md` line; verify the use-case and NFR notes still match.
 9. Run `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh`, `scripts/audit.sh`; paste the output; run the `verifier` subagent and quote its verdict in the PR.
-10. After deploy (owner): download one real PDF on a phone and on a laptop; read the render time and peak memory from the CI smoke log and the Cloud Run logs; report against the risks below.
+10. After deploy (owner): download one real PDF on a phone and on a laptop; read the render time and peak memory from the CI smoke log, and the first start from the Cloud Run logs (NFR-A1 ≤ 10 s); report against the risks below.
 
 ## Risks
 
 | Risk | Mitigation |
 |---|---|
-| Render time or memory too high on the 512 MiB web service (flagged concern 1) | the smoke step prints seconds and peak RSS in CI; one download renders one document at a time (the route is single-owner); if peak RSS > ~300 MiB or a download > 5 s, raise the web service memory in `infra/app` in a separate change the owner approves |
-| Cold start grows (ADR-0005 negative consequence) | lazy import of WeasyPrint; measure `/health` start in the CI smoke loop and the first Cloud Run start after deploy against NFR-A1 (≤ 10 s) |
+| Render time or memory too high on the 512 MiB web service (flagged concern 1) | the CI step runs under the real limits (`--memory=512m --cpus=1`) and prints seconds and peak RSS; one download renders one document at a time (the route is single-owner); if peak RSS > ~300 MiB or a download > 5 s, raise the web service memory in `infra/app` in a separate change the owner approves |
+| Cold start grows (ADR-0005 negative consequence) | lazy import of WeasyPrint; CI logs the seconds from `docker run` to the first successful `/health` (threshold NFR-A1, ≤ 10 s; a longer time is reported in the PR, not silently accepted); after deploy the owner reads the first start from the Cloud Run logs against the same threshold |
 | The image lacks a library the dev container has (tests green, prod broken) | same three libraries as `.devcontainer/Dockerfile`; a test compares the two lists; the CI smoke step renders a PDF in the built image (AC16) |
 | A pitfall from the proof of concept returns (split words, lost hyphen, silent font fallback) | the four pitfalls are asserted directly (AC7, AC8, AC10): extracted text, link annotations and embedded font names |
 | A stored string makes WeasyPrint fetch something (SSRF) | `url_fetcher` refuses all but package files; a test feeds a resume containing `https://`, `file:///etc/passwd` and `<img src=...>` text and asserts nothing is fetched and the text stays literal |
@@ -110,7 +112,7 @@ PR2 (each step ends green: tests, Ruff, Pyright):
 | Acceptance criterion | Evidence |
 |---|---|
 | AC1 | `test_run_view`: a prepared resume gives `resume_pdf_link == /runs/<run>/vacancies/<vac>/resume.pdf`; template test finds the "Download PDF" link |
-| AC2 | same test over not-truthful, failed, skipped-by-limit, not reached and expired: no link, note unchanged |
+| AC2 | same test over not-truthful, failed, skipped-by-limit, not reached, expired and removed, **and expired but still in the list** (`expire_at` in the past, resume present): no link; the expired ones show "Tailored resume expired", the others keep their note. `test_pdf_availability` covers the predicate case by case, and a test asserts the route and `row()` give the same answer for each case |
 | AC3 | `test_resume_pdf_route`: 200, `application/pdf`, `%PDF` prefix, `len ≤ 2 MB` |
 | AC4 | route test over a `StoredResume` built exactly as `resumes_repo._from_doc` returns it from a stored document in the #29 shape |
 | AC5 | `test_resume_pdf`: `pypdf` text of a full synthetic resume contains every expected string; after removing page numbers it contains no other text |
@@ -122,9 +124,9 @@ PR2 (each step ends green: tests, Ruff, Pyright):
 | AC11 | page size 595 × 842 pt (±1), no `/XObject` images, `n / N` on every page, a two-page fixture whose page ends never hold a bare heading |
 | AC12 | `test_pdf_filename`: the example name, hostile characters, 150-char cut, missing name, missing company, two calls equal, header parses with `email.message`/RFC 6266 rules |
 | AC13 | route test: path holds only ids; headers `Cache-Control`, `X-Content-Type-Options`; `caplog` has no name, company or resume text |
-| AC14 | route tests: no session refused as in `test_auth`; unknown run, vacancy of another run, not prepared, expired-but-present: 404 with no resume content |
+| AC14 | route tests: no session refused as in `test_auth`; unknown run, vacancy of another run, not prepared, expired-but-present: 404 with no resume content (same predicate as the button) |
 | AC15 | `tests/ui/test_run_pages.py`: at 360 and 1280 px the link is visible with the disclosure closed, ≥ 44 × 44 px, no horizontal scroll, accessible name includes the title, axe clean |
-| AC16 | `test_images`: runtime stage lists the three libraries; CI step `python -m jobfinder.pdf.smoke` in the built image; `scripts/test.sh` run with the network blocked |
+| AC16 | `test_images`: runtime stage lists the three libraries; CI step `python -m jobfinder.pdf.smoke` in the built image under `--memory=512m --cpus=1`; `scripts/test.sh` run with the network blocked |
 | AC17 | route test with `render_resume_pdf` forced to raise: 500, plain text, one log line with ids and exception type only |
 | AC18 | existing `test_profile_delete_cascade` plus a route test: after `delete_for_profile`, the PDF route returns 404 |
 
