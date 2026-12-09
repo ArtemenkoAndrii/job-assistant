@@ -132,10 +132,10 @@ flowchart LR
 
 | Component | Responsibility | ADR |
 |---|---|---|
-| **pipeline** | UC-07 steps in order; statuses per vacancy; continues past single failures; scopes a block to the board or source where it happened. In search runs navigation is code and the model only reads page text | [0004](adr/0004-agent-runtime.md), [0011](adr/0011-browser-automation-policy.md), [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
+| **pipeline** | UC-07 steps in order; statuses per vacancy; continues past single failures; scopes a block to the board or source where it happened. In search runs navigation is code and the model only reads page text. The tailor and review phase (steps 6–7, #29) is plain code over two toolless steps: the base resume is read from the profile's file once per run, contact data is removed by code before any prompt and put back into the stored resume's header, code guards check invented experience and added skills before each review, and the orchestrator counts the rework rounds | [0004](adr/0004-agent-runtime.md), [0011](adr/0011-browser-automation-policy.md), [0015](adr/0015-code-driven-navigation-in-search-runs.md) |
 | **agent tasks** | Short Pydantic AI agents with fresh context, typed output and `UsageLimits`. Search runs use single-call reading steps without tools; agent browsing with gateway tools (search 40 tool calls; vacancy 20) is not used there and is reviewed in #38. Employer research (the dossier) is not agent-browsing either: it is the provider's own hosted `WebSearch` tool only, no `BrowserGateway` access, at most two requests per employer, each capped to one search by the provider itself | [0004](adr/0004-agent-runtime.md), [0015](adr/0015-code-driven-navigation-in-search-runs.md), [0016](adr/0016-employer-research-web-search.md) |
 | **browser / BrowserGateway** | The only path to A-1, over one MCP session. Allowed tools: navigate, snapshot, find, click, back, tabs, wait; no typing, forms, uploads or JavaScript. Enforces URL provenance, the click allowlist, limits and pace, and stop triggers after every result. Redacts owner identifiers. The employer dossier never calls this component — it is reached entirely through the LLM gateway's hosted web search | [0011](adr/0011-browser-automation-policy.md), [0016](adr/0016-employer-research-web-search.md) |
-| **llm / LLM gateway** | Model registry per step (Luna for most steps, Sol for review); cost per step from usage × price table, including a flat per-call fee for the provider's hosted `WebSearch` tool, charged per actual tool call made in the response; budget guard against the monthly cap using each task's worst case; `store=false` | [0004](adr/0004-agent-runtime.md), [0016](adr/0016-employer-research-web-search.md) |
+| **llm / LLM gateway** | Model registry per step (Luna for most steps, including `tailor-resume`; Sol for `review-resume`); cost per step from usage × price table, including a flat per-call fee for the provider's hosted `WebSearch` tool, charged per actual tool call made in the response; budget guard against the monthly cap using each task's worst case; `store=false` | [0004](adr/0004-agent-runtime.md), [0016](adr/0016-employer-research-web-search.md) |
 | **notify** | Typed events (RunSummary, RunBlocked, RunStopped, RunFailed, BudgetAlert, RestrictionNotice; every run-level problem notifies, ADR-0014) → `Notifier` → enabled `NotificationChannel`s. MVP: `EmailChannel` (Gmail API, `gmail.send`); later e.g. Telegram | [0010](adr/0010-email-delivery.md), [0014](adr/0014-run-problem-notifications.md) |
 | **storage** | Repository interfaces; Firestore and GCS implementations; in-memory fakes for tests. Nothing else imports a Google client | [0007](adr/0007-data-storage.md) |
 | **run guard** | Checked before each step and browser call: kill switch, LLM budget, daily page loads per board, paused boards | NFR-O3, NFR-B5 |
@@ -168,7 +168,7 @@ sequenceDiagram
     W->>L: hard filter
     Note over W,A: read vacancy: targeted snapshot, extract, judge fit (code-driven navigation, ADR-0015)
     W->>L: employer-search (≤2), dossier-synthesis (≤2 per company — no browser call, ADR-0016)
-    W->>L: re-filter, tailor (Luna), review (Sol, ≤ 2 rework rounds)
+    W->>L: re-filter, tailor (Luna), review (Sol, ≤ 2 rework rounds); ≤ 5 resumes per run, contacts removed before and added back by code (#29)
     W->>F: PDF upload, package, run completed (cost per step)
     W->>N: RunSummary / RunBlocked / alerts
     N-->>W: delivery result per channel (recorded on the run)
@@ -188,6 +188,7 @@ The collections, indexes and retention rules are in [ADR-0007](adr/0007-data-sto
 | Profiles with the two uploaded files and extracted fields | **resume** | until the profile is deleted (immediate) |
 | Runs, vacancies, cost ledger, counters | — | 12 months |
 | Dossiers (employer facts) | — | 90 days unless applied |
+| Tailored resumes (`resumes`: content, added skills, header with the base resume's contacts, reviewer notes) | **resume content, contacts** | 90 days unless applied; deleted with the profile |
 | Packages and resume PDFs not applied to | **resume content** | 90 days |
 | Applied registry and its packages | links | until the owner deletes them |
 | Logs and agent step traces | no resume text | 30 days (NFR-P3, NFR-P6) |

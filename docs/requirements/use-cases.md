@@ -146,6 +146,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   - A7. Unexpected error that ends the run (a crash, a bug) → status *failed* with a reason code; what was stored stays; the user gets an email ([ADR-0014](../adr/0014-run-problem-notifications.md)). A single vacancy that fails is A2 and sends no email.
 - **Result:** packages for matching vacancies and a complete record of what was skipped, failed and why.
 - **Built in #28:** steps 4 and 5: one dossier per company per run for the first 20 employers (up to two searches, and one retry of the first), stored for 90 days; the re-filter by the dossier's pay estimate; a run ends *failed* (`dossier_failed`) when two employers cannot be researched.
+- **Built in #29:** steps 6 and 7: for the first 5 matched vacancies of a run, a resume tailored from the base resume (in its language, contacts put back by code, never sent to the model), reviewed by a second agent with at most 2 rework rounds, stored for 90 days. A resume that cannot be made truthful is not shown as prepared. The resume PDF and the package are #30; a run ends *failed* (`resume_failed`) when two resumes cannot be made or the base resume cannot be read.
 
 ### UC-08 Handle a blocked run
 
@@ -174,6 +175,7 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
   2. Opens a run → table of vacancies: title, company, source, channel, status (*prepared, applied, skipped, skipped by filter, failed*) and the reason for skips and failures.
 - **Result:** full traceability of every run.
 - **Built in #28:** each matched vacancy on the run page has an *Employer* disclosure (business, rating, pros, cons, pay, interview; each line links to its source), closed on a phone and open inline on a wide screen. A vacancy beyond the employer limit, or whose research failed, shows one line instead; once a dossier has expired it says "Employer details expired".
+- **Built in #29:** each matched vacancy also has a read-only *Tailored resume* disclosure, closed by default: the header (name and contacts), the resume text, added skills highlighted with a "to learn" note, and the reviewer's remaining notes. A vacancy beyond the limit, or whose resume failed or could not be made truthful, shows one line instead; once a resume has expired it says "Tailored resume expired". No download or editing (the PDF is #30).
 
 ### UC-11 Review an application package
 

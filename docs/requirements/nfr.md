@@ -17,7 +17,8 @@ Each requirement has an ID, a measurable target and a way to verify it. Values t
 | NFR-C2 | LLM cost cap | ≤ **$10/month**, alert at **$5** | Provider budget / usage alert; monthly report |
 | NFR-C3 | LLM cost is recorded per run and per step | 100% of runs | Run record has cost per step; checked in tests |
 | NFR-C4 | Reaching the LLM cap stops runs | The next LLM step does not start; run status *stopped: budget* | Test with a lowered cap |
-| NFR-C5 | Expected LLM cost | ~$0.31–0.53 per run of one profile (#27's search and filtering ~$0.05, plus the employer dossier's web search and synthesis at the 20-employer limit, ADR-0016) → **~$1.2–2.1/month** for one profile on the weekly schedule | Monthly cost report vs estimate; investigate if > 2× |
+| NFR-C5 | Expected LLM cost | ~$0.48–1.05 per run of one profile (#27's search and filtering ~$0.05, plus the employer dossier's web search and synthesis at the 20-employer limit, ADR-0016, ~$0.26–0.48, plus up to 5 tailored resumes with their review, ~$0.17–0.52, #29) → **~$1.9–4.2/month** for one profile on the weekly schedule | Monthly cost report vs estimate; investigate if > 2× |
+| NFR-C6 | Resumes tailored per run | ≤ **5**, in the order vacancies matched; a matched vacancy beyond the limit shows "Resume not prepared this run" (#29). Tailor and review rounds are bounded: at most 2 rework rounds per vacancy | Counter per run; test |
 
 ## 2. Runs and scheduling
 
