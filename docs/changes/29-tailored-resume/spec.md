@@ -170,7 +170,7 @@ Comparison is on normalised text: case-folded, accents and punctuation removed, 
 
 ### Dependencies, configuration and outbound domains
 
-No new dependency, no new outbound domain, no new secret, no new Terraform. `OPENAI_API_KEY` is the existing one.
+No new dependency, no new outbound domain, no new secret, and one `env` entry on the worker job (`infra/app`, applied by CI; the worker's service account already may read the files bucket) as the only infrastructure change. `OPENAI_API_KEY` is the existing one.
 
 ## Security, privacy and cost
 
