@@ -60,7 +60,7 @@ No contradiction with an accepted ADR. One extension (a new secret `a1-url`, rea
 - **AC8** — Given a run left `running` by a crashed execution and an expired lease, when a worker starts, then that run becomes `failed` (reason `worker_crashed`) before the next queued run is executed.
 - **AC9** — Given a fake MCP session that returns a normal results snapshot, when the worker executes an `a1_check` run, then the run ends `completed` with `result.ok: true`, the snapshot size and the page-load counter incremented by one.
 - **AC10** — Given the fake session records its calls, when the check runs, then the only calls are one `browser_navigate` to an `https` LinkedIn jobs search URL built by the gateway and one `browser_snapshot` without a `filename` argument, with the pause between them taken from the injected sleep function.
-- **AC11** — Given recorded-style fake pages for a login wall, an authwall, a challenge ("Just a moment…", HTTP 403) and an A-1 error, when the check runs, then the run ends `failed` with the reasons `login_wall`, `login_wall`, `challenge` and `a1_unreachable` respectively, and the session is not asked for further pages.
+- **AC11** — Given recorded-style fake pages for a login wall, an authwall, a challenge ("Just a moment…", HTTP 403) and an A-1 error, when the check runs, then the run ends `failed` with the reasons `login_wall`, `login_wall`, `challenge` and `browser_tool_error` (`a1_unreachable` before #121) respectively, and the session is not asked for further pages.
 - **AC12** — Given Cloudflare Access rejects the service token, when the check runs, then the run ends `failed` with reason `a1_auth`.
 - **AC13** — Given the daily LinkedIn page-load counter is at its limit, when the check runs, then no browser call is made and the run ends `failed` with reason `daily_limit`.
 - **AC14** — Given a fake channel and `settings/owner` with a notification email, when the worker executes an `email_test` run, then the channel receives one `TestMessage` addressed to that email, and the run ends `completed` with `result.sent: true`.
@@ -137,6 +137,7 @@ One LinkedIn page load (counter +1), one snapshot, a random 1–5 s pause betwee
 | `a1_not_configured` | A-1 is not configured. |
 | `a1_unreachable` | A-1 did not answer. Is the home server running? |
 | `a1_auth` | A-1 refused the service token. |
+| `browser_tool_error` | A-1 answered with an error from a browser tool. *(added by #121)* |
 | `login_wall` | LinkedIn asked for a sign-in. Sign in to A-1's browser again. |
 | `challenge` | LinkedIn showed a human check. Try again later. |
 | `empty_snapshot` | The page came back empty. |

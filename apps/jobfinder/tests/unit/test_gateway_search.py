@@ -1,5 +1,6 @@
 """BrowserGateway search and open (spec #27: AC22, AC23, AC30, AC31, AC34)."""
 
+import logging
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
@@ -14,7 +15,7 @@ from jobfinder.browser.gateway import (
     StaleCardError,
     profile_search_url,
 )
-from jobfinder.browser.mcp_session import ToolResult
+from jobfinder.browser.mcp_session import McpUnreachableError, ToolResult
 from jobfinder.domain.runs import Reason
 from jobfinder.storage.page_loads import InMemoryPageLoadCounter
 from tests.unit.linkedin_fakes import FakeCard, FakeLinkedIn
@@ -343,20 +344,62 @@ def test_a_second_stale_ref_is_a_stale_card_and_not_a_block() -> None:
     assert len(fake.clicks) == 2  # no third click
 
 
-def test_an_unknown_click_error_still_blocks_as_a1_unreachable() -> None:
-    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+def _failing(fake: FakeLinkedIn, tool: str, text: str) -> None:
     original = fake.call_tool
 
     def call_tool(name: str, arguments: dict[str, object]) -> ToolResult:
-        if name == "browser_click":
-            return ToolResult("Something else broke", is_error=True)
+        if name == tool:
+            return ToolResult(text, is_error=True)
         return original(name, arguments)
 
     fake.call_tool = call_tool  # type: ignore[method-assign]
+
+
+def test_an_unknown_click_error_blocks_as_browser_tool_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+    _failing(fake, "browser_click", "Something else broke: page text Acme secret")
     gw = gateway(fake)
     gw.open_search_page(["Dev"], None, 0)
-    with pytest.raises(BrowserBlockedError) as blocked:
+    with caplog.at_level(logging.DEBUG), pytest.raises(BrowserBlockedError) as blocked:
         gw.open_card("A", "Acme")
+    assert blocked.value.reason == Reason.BROWSER_TOOL_ERROR
+    assert "browser_click" in caplog.text and "browser_tool_error" in caplog.text
+    assert "page text" not in caplog.text and "secret" not in caplog.text
+
+
+def test_a_navigate_error_blocks_as_browser_tool_error(caplog: pytest.LogCaptureFixture) -> None:
+    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+    _failing(fake, "browser_navigate", "net::ERR with page text")
+    with caplog.at_level(logging.DEBUG), pytest.raises(BrowserBlockedError) as blocked:
+        gateway(fake).open_search_page(["Dev"], None, 0)
+    assert blocked.value.reason == Reason.BROWSER_TOOL_ERROR
+    assert "browser_navigate" in caplog.text and "page text" not in caplog.text
+
+
+def test_an_untargeted_snapshot_error_blocks_as_browser_tool_error(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+    _failing(fake, "browser_snapshot", "snapshot failed with page text")  # targeted one too
+    gw = gateway(fake)
+    gw.open_search_page(["Dev"], None, 0)
+    with caplog.at_level(logging.DEBUG), pytest.raises(BrowserBlockedError) as blocked:
+        gw.snapshot()
+    assert blocked.value.reason == Reason.BROWSER_TOOL_ERROR
+    assert "browser_snapshot" in caplog.text and "page text" not in caplog.text
+
+
+def test_an_unreachable_a1_stays_a1_unreachable() -> None:
+    fake = FakeLinkedIn([[FakeCard("A", "Acme")]])
+
+    def call_tool(name: str, arguments: dict[str, object]) -> ToolResult:
+        raise McpUnreachableError("HTTP 502")
+
+    fake.call_tool = call_tool  # type: ignore[method-assign]
+    with pytest.raises(BrowserBlockedError) as blocked:
+        gateway(fake).open_search_page(["Dev"], None, 0)
     assert blocked.value.reason == Reason.A1_UNREACHABLE
 
 

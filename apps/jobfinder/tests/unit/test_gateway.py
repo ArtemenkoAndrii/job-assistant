@@ -90,7 +90,7 @@ def test_search_url_is_https_linkedin_jobs() -> None:
         (page("https://www.linkedin.com/authwall?x", "Sign Up"), Reason.LOGIN_WALL),
         (page(body="Sign in to view more jobs"), Reason.LOGIN_WALL),
         (page(title="Just a moment..."), Reason.CHALLENGE),
-        (ToolResult("boom", is_error=True), Reason.A1_UNREACHABLE),
+        (ToolResult("boom", is_error=True), Reason.BROWSER_TOOL_ERROR),
         (McpUnreachableError("HTTP 502"), Reason.A1_UNREACHABLE),
         (McpAuthError("HTTP 403"), Reason.A1_AUTH),
     ],

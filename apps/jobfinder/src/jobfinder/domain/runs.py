@@ -34,6 +34,7 @@ class Reason(StrEnum):
     A1_NOT_CONFIGURED = "a1_not_configured"
     A1_UNREACHABLE = "a1_unreachable"
     A1_AUTH = "a1_auth"
+    BROWSER_TOOL_ERROR = "browser_tool_error"
     LOGIN_WALL = "login_wall"
     CHALLENGE = "challenge"
     EMPTY_SNAPSHOT = "empty_snapshot"
@@ -58,6 +59,7 @@ REASON_TEXT: dict[Reason, str] = {
     Reason.A1_NOT_CONFIGURED: "A-1 is not configured.",
     Reason.A1_UNREACHABLE: "A-1 did not answer. Is the home server running?",
     Reason.A1_AUTH: "A-1 refused the service token.",
+    Reason.BROWSER_TOOL_ERROR: "A-1 answered with an error from a browser tool.",
     Reason.LOGIN_WALL: "LinkedIn asked for a sign-in. Sign in to A-1's browser again.",
     Reason.CHALLENGE: "LinkedIn showed a human check. Try again later.",
     Reason.EMPTY_SNAPSHOT: "The page came back empty.",
@@ -89,6 +91,7 @@ ACTION_TEXT: dict[Reason, str] = {
     Reason.A1_NOT_CONFIGURED: "Add the A-1 address and token in Settings, then start a new run.",
     Reason.A1_UNREACHABLE: "Check that A-1 is running, then resume the run.",
     Reason.A1_AUTH: "Check the A-1 service token, then resume the run.",
+    Reason.BROWSER_TOOL_ERROR: "Check A-1's logs, then resume the run.",
     Reason.ALL_VACANCIES_FAILED: "Open the run page for the reasons, then start a new run.",
     Reason.DOSSIER_FAILED: "Open the run page for the vacancies found, then start a new run.",
     Reason.RESUME_FAILED: "Open the run page for the vacancies found, then start a new run.",
