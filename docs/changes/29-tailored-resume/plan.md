@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #29 |
 | **Spec** | [spec.md](spec.md) (Accepted) |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-09 |
 
 <!-- Written in plan mode before any code. The first commit of PR1 saves this file as
