@@ -32,9 +32,11 @@ Findings from reading the code that shape the plan:
 | `src/jobfinder/web/templates/{run,_run_body,runs,profiles}.html`, `base.html` | replace `.badge` with `chip`; profile created date through `localtime`; Active/Inactive chips |
 | `src/jobfinder/web/static/app.css` | `.chip*` (dot + tinted background, 4.5:1 checked), nav pill via `nav a[aria-current]`, no underline on nav links, Sign out stays right; drop `.badge` |
 | `tests/unit/test_localtime.py` | new (AC1, AC2) |
+| `.github/workflows/ci.yml` | new step after "Smoke test the image", run in the built image: `docker run --rm jobfinder:ci python -c "from datetime import datetime, UTC; from zoneinfo import ZoneInfo; t = datetime(2026, 7, 9, 14, 14, tzinfo=UTC).astimezone(ZoneInfo('Europe/Madrid')); assert (t.hour, t.minute) == (16, 14), t"`. The agent token has no `workflow` scope, so the owner pushes this file from the host (as in #30); the PR body carries the exact step |
+| `tests/unit/test_chip_contrast.py` | new: reads the text and background colour of each chip kind (`ok`, `warn`, `bad`, `info`, `muted`) from `app.css` and asserts a WCAG contrast ratio ≥ 4.5:1, so a kind that no UI state renders is still checked (axe stays as well) |
 | `tests/unit/test_chips.py`, `tests/unit/test_pages.py` | chip mapping and nav (AC3, AC4); update `.badge` and "UTC" assertions in `test_checks_routes.py`, `test_page_loads.py`, `tests/ui/test_run_pages.py` |
 
-Steps: (1) `uv add tzdata`, run `scripts/audit.sh` offline-skip note; (2) `localtime.py` + unit tests incl. summer time; (3) switch the three call sites; (4) macro + CSS; (5) swap badges; (6) fix existing tests; (7) lint/test/build, screenshots.
+Steps: (1) `uv add tzdata`, run `scripts/audit.sh` offline-skip note; (2) `localtime.py` + unit tests incl. summer time; (3) switch the three call sites; (4) macro + CSS; (5) contrast test against the chip colours in `app.css` (fix colours until ≥ 4.5:1); (6) swap badges; (7) fix existing tests; (8) lint/test/build, screenshots; (9) give the owner the `ci.yml` step to push from the host.
 
 ## PR 2 — Run page: fragments, polling, tabs, matched card, Not opened (R4–R15; AC5–AC19, AC30)
 
@@ -76,9 +78,10 @@ Steps: (1) view model + unit tests first; (2) routes + fragment tests; (3) templ
 
 | Risk | Mitigation |
 |---|---|
-| `tzdata` missing in the slim image breaks every page that shows a time | Dependency added in PR 1; the CI container smoke test loads `/runs` and Settings; a unit test fails if `Europe/Madrid` cannot load |
+| `tzdata` missing in the slim image breaks every page that shows a time | Dependency added in PR 1; a unit test fails if `Europe/Madrid` cannot load; a CI step runs in the built image (the web container has no `JOBFINDER_ENVIRONMENT=dev` and no Firestore, so `/runs` and Settings answer 401 or a storage error there and cannot show a time) and asserts that 2026-07-09 14:14 UTC converts to 16:14 |
 | Splitting the run page loses the final state (run ends between load and first poll) | The status fragment sends `HX-Trigger: run-finished` on the first response that shows a non-active run; AC17 test covers a run that finishes before the first poll |
 | htmx swap of the vacancy region resets an open disclosure | The list is swapped only on `run-finished`; AC16 UI test opens a `<details>`, forces a poll, asserts it stays open |
+| A chip colour fails contrast in a state no UI test renders | `tests/unit/test_chip_contrast.py` checks all five kinds from `app.css`; axe covers the rendered ones |
 | Layout breaks at 360 px (long titles, 4 numbers per row, table duplicates) | Compact list is a separate block; UI tests at 360/768/1280 with no-scroll and axe on every state |
 | Existing tests assert `.badge`, "UTC", `Counts`, `Not opened` headings | Updated in the PR that changes the markup, listed per PR above |
 | Re-filter wording derived from `fields.salary` mislabels a skip | Spec confirmed the invariant; test covers both paths and fails if a hard-filter skip has no own salary |
@@ -91,7 +94,8 @@ Per PR: `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` pasted in the P
 | Acceptance criterion | Evidence |
 |---|---|
 | AC1, AC2 | `tests/unit/test_localtime.py` (winter and summer; grep-style test that no view formats UTC) |
-| AC3, AC4 | `tests/unit/test_chips.py`, `tests/unit/test_pages.py` |
+| AC3, AC4 | `tests/unit/test_chips.py`, `tests/unit/test_pages.py`; contrast ≥ 4.5:1 of every chip kind: `tests/unit/test_chip_contrast.py` |
+| AC1 (in the image) | the new `ci.yml` step: 2026-07-09 14:14 UTC → 16:14 Madrid in `jobfinder:ci` |
 | AC5, AC7, AC8, AC13 | `tests/unit/test_run_view.py` |
 | AC6, AC12, AC14, AC15, AC28 | `tests/ui/test_run_pages.py` (viewport sizes, print media, element boxes) |
 | AC9–AC11, AC19 | `tests/unit/test_run_routes.py` + `test_run_view.py` |
