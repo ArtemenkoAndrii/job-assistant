@@ -4,7 +4,7 @@
 |---|---|
 | **Issue** | #95 |
 | **Author** | ArtemenkoAndrii (owner); drafted by Claude |
-| **Status** | Draft |
+| **Status** | Accepted |
 | **Date** | 2026-12-09 |
 
 <!-- Captured from the owner's findings in issue #95 (review of the deployed UI, 2026-12-06, updated 2026-12-09). Mockups 1/3–3/3 in the issue comments are the visual reference; for the run page, Mockups 1/3 wins. -->
