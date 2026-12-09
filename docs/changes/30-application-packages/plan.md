@@ -153,4 +153,4 @@ Plus the done checklist of CLAUDE.md: build, tests and lint output pasted, `veri
 - **Run page:** an expired-but-still-stored resume now shows "Tailored resume expired" (no disclosure, no link), as the plan's shared predicate requires; before, it was still shown until the TTL removed it.
 - **First local measurement (not the CI measurement under `--memory=512m --cpus=1`):** one render in the dev container took 2.5 s cold with the fallback font, peak RSS 172 MiB.
 - **`pdf.smoke` prints** `import_seconds`, `first_render_seconds`, `second_render_seconds` and `peak_rss_mib`, so the CI log shows what a first download is made of (import, cold render) and what later ones cost.
-- **CI:** the cold-start line uses `bc` on the runner; unverified until the first CI run.
+- **CI:** the cold-start line uses shell arithmetic (`date +%s%3N`, milliseconds), not `bc`; unverified until the first CI run.
