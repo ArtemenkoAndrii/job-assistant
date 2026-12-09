@@ -20,6 +20,49 @@
       </dl>
     </details>
     {% endif %}
+    {% if v.resume_note %}<p class="resume-note">{{ v.resume_note }}</p>{% endif %}
+    {% if v.resume_warning %}<p class="resume-warning">{{ v.resume_warning }}</p>{% endif %}
+    {% if v.resume %}
+    {% set r = v.resume %}
+    <details class="resume-disclosure">
+      <summary>Tailored resume</summary>
+      <div class="resume">
+        <header class="resume-header">
+          {% if r.name %}<p class="resume-name">{{ r.name }}</p>{% endif %}
+          {% if r.contacts %}<ul class="resume-contacts">{% for c in r.contacts %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+        </header>
+        {% if r.headline %}<p class="resume-headline">{{ r.headline }}</p>{% endif %}
+        {% if r.summary %}<h4>Summary</h4><p>{{ r.summary }}</p>{% endif %}
+        {% if r.skills or r.added %}
+        <h4>Skills</h4>
+        <dl class="resume-skills">
+          {% for label, items in r.skills %}<dt>{{ label }}</dt><dd>{{ items | join(", ") }}</dd>{% endfor %}
+        </dl>
+        {% if r.added %}
+        <ul class="added-skills">
+          {% for a in r.added %}
+          <li><mark class="added-skill"><strong>Added</strong>: {{ a.skill }}</mark>
+            {% if a.why_needed %}<span class="added-why">{{ a.why_needed }}</span>{% endif %}
+            {% if a.what_to_learn %}<span class="added-learn">To learn: {{ a.what_to_learn }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% endif %}
+        {% if r.experience %}
+        <h4>Experience</h4>
+        {% for e in r.experience %}
+        <div class="resume-entry">
+          <p class="resume-entry-head"><strong>{{ e.heading }}</strong>{% if e.detail %} · {{ e.detail }}{% endif %}</p>
+          {% if e.bullets %}<ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+        </div>
+        {% endfor %}
+        {% endif %}
+        {% if r.education %}<h4>Education</h4><ul>{% for e in r.education %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+        {% for title, items in r.other %}<h4>{{ title }}</h4><ul>{% for i in items %}<li>{{ i }}</li>{% endfor %}</ul>{% endfor %}
+        {% if r.notes %}<h4>Reviewer notes</h4><ul class="resume-notes">{% for n in r.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+    </details>
+    {% endif %}
     {% if v.link %}<a class="button button-link secondary" href="{{ v.link }}" rel="noopener noreferrer" target="_blank">Open on LinkedIn<span class="visually-hidden">: {{ v.title }}</span></a>{% endif %}
   </li>
   {% endfor %}
