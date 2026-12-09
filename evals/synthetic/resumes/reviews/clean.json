@@ -1,0 +1,36 @@
+{
+  "name": "Alex Sample",
+  "headline": "Senior Backend Engineer",
+  "summary": "Backend engineer with 8 years building web services in Python, owning services from design to production.",
+  "skills": [
+    {"label": "Languages", "items": ["Python", "SQL", "Bash"]},
+    {"label": "Frameworks", "items": ["Django", "FastAPI", "Celery"]},
+    {"label": "Data", "items": ["PostgreSQL", "Redis"]},
+    {"label": "Infrastructure", "items": ["Docker", "AWS (EC2, S3, RDS)", "GitHub Actions"]}
+  ],
+  "experience": [
+    {
+      "employer": "Brightwater Software",
+      "role": "Senior Backend Engineer",
+      "period": "Mar 2019 - present",
+      "bullets": [
+        "Led a team of 4 engineers building an invoicing platform in Django and PostgreSQL.",
+        "Cut p95 API latency from 800 ms to 250 ms by adding Redis caching and query tuning.",
+        "Moved deployments to GitHub Actions and Docker, reducing release time from 2 hours to 15 minutes."
+      ]
+    },
+    {
+      "employer": "Quillon Digital",
+      "role": "Backend Engineer",
+      "period": "Jun 2016 - Feb 2019",
+      "bullets": [
+        "Built REST APIs in Flask for a booking site serving 30 000 monthly users.",
+        "Wrote Celery jobs for e-mail notifications and nightly reports."
+      ]
+    }
+  ],
+  "education": [
+    {"institution": "Fairbridge University", "qualification": "BSc Computer Science", "period": "2012 - 2016"}
+  ],
+  "added_skills": []
+}

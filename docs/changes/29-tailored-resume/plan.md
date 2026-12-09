@@ -190,3 +190,17 @@ Every PR ends with `scripts/build.sh`, `scripts/lint.sh` and `scripts/test.sh` o
 ## Divergence log
 
 <!-- Filled during implementation: what changed compared to the plan, and why. -->
+
+### PR1
+
+None.
+
+### PR2a
+
+- **`finish()` does not add the header contacts and returns no `ResumeStatus`.** `finish(result, base, fields)` returns a `ResumeOutcome(truthful, resume, issues, rounds)`: not truthful, or the added skills that still fail R4 removed and the contacts the model wrote redacted. The header contacts are `StoredResume` data, so PR2b adds them when it stores (it holds the `ContactItem`s from `strip_contacts`). `ResumeStatus` stays in PR2b, with `Vacancy`'s fields.
+- **`drop_failed_added_skills(resume, base, fields)`** recomputes the R4 problems itself and returns the cleaned resume and the normalised keys of the removed skills the base resume does not have (for the "also named in a bullet means not truthful" case), instead of taking a list of failed skills.
+- **A guard issue of kind `quality` alone (a missing `name`) does not block.** The guards' `quality` issue (`name_missing`) neither skips the review nor starts a rework: it is carried as a remaining issue. Every other guard issue (invented experience, added skill, contact data) still skips the review and starts a rework (spec R7). Without this, a base resume with no recognisable name would burn two rework rounds on every vacancy.
+- **A loop that ends on an accepted version keeps that version** (it is the "best"); `best_version` ranks versions only when the rework rounds run out.
+- **The loop tests (AC20–AC23 and the owner's review cases) landed in PR2a**, in `test_resume_loop.py`, because `run_loop` and `finish` are in this PR; PR2b adds only the pipeline tests.
+- **Eval fixtures:** the reviewer cases seed their violation with a `seed` key (dotted paths in `reviews/clean.json`); the plan said `review-cases.json` held full tailored resumes. `resume_tailoring.py` takes injectable `tailor` and `review` steps so its tests run with fakes.
+- **Not yet proven:** AC14–AC18 and AC43 need the owner's eval run (about $1, Owner actions); only the eval's mechanics are tested offline.

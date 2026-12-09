@@ -43,6 +43,8 @@ EXTRACT_VACANCY = "extract-vacancy"
 JUDGE_FIT = "judge-fit"
 EMPLOYER_SEARCH = "employer-search"
 DOSSIER_SYNTHESIS = "dossier-synthesis"
+TAILOR_RESUME = "tailor-resume"
+REVIEW_RESUME = "review-resume"
 
 
 def utc_now() -> datetime:
@@ -144,6 +146,27 @@ REGISTRY: dict[str, StepConfig] = {
         timeout_seconds=25.0,
         input_price=0.10,
         output_price=0.50,
+    ),
+    # Medium effort for both (ADR-0004, spike #3: the added-skill rule is where a lower effort
+    # over-added). The review is on the stronger model because it is the safety net for NFR-Q1;
+    # its worst case, ~$0.30, is what the budget guard reserves (#29 plan).
+    TAILOR_RESUME: StepConfig(
+        model="gpt-6-luna",
+        effort="medium",
+        request_limit=3,
+        total_tokens_limit=30_000,
+        timeout_seconds=90.0,
+        input_price=0.10,
+        output_price=0.50,
+    ),
+    REVIEW_RESUME: StepConfig(
+        model="gpt-6.2-sol",
+        effort="medium",
+        request_limit=3,
+        total_tokens_limit=30_000,
+        timeout_seconds=90.0,
+        input_price=2.00,
+        output_price=10.00,
     ),
 }
 
