@@ -15,6 +15,7 @@ from jobfinder.domain.resumes import (
 )
 from jobfinder.pdf import resume_pdf
 from jobfinder.pdf.resume_pdf import PACKAGE_DIR, build_contacts, build_skills, render_resume_pdf
+from jobfinder.pdf.smoke import inter_fonts
 from tests.unit.pdf_fixtures import (
     BULLET_WITH_ADDED,
     CONTACTS,
@@ -178,17 +179,8 @@ def test_ac10_spanish_and_cyrillic_text_is_unchanged_with_english_headings() -> 
         text = flat(text_of(data))
         assert summary in text, language
         assert all(h in text.upper() for h in HEADINGS)
-        names = {str(font.get("/BaseFont", "")) for font in _fonts(data)}
-        assert names and all("Inter" in n for n in names), names  # embedded, none fell back
-
-
-def _fonts(data: bytes) -> list[Any]:
-    found: list[Any] = []
-    for page in reader(data).pages:
-        resources: Any = page["/Resources"].get_object()
-        for font in resources.get("/Font", {}).values():
-            found.append(font.get_object())
-    return found
+        fonts = inter_fonts(reader(data))
+        assert fonts and all(fonts.values()), fonts  # embedded Inter programs, none fell back
 
 
 def test_ac11_a_long_resume_is_a_plain_a4_with_page_numbers_and_no_stranded_heading() -> None:

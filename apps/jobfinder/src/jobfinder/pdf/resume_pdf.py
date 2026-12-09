@@ -102,6 +102,7 @@ def render_resume_pdf(stored: StoredResume) -> bytes:
     if resume is None:
         raise ValueError("no resume to render")
     from weasyprint import CSS, HTML
+    from weasyprint.text.fonts import FontConfiguration
 
     html = _env.get_template("resume.html.j2").render(
         lang=LANG,
@@ -113,8 +114,11 @@ def render_resume_pdf(stored: StoredResume) -> bytes:
     fetcher = _PackageFetcher()
     base = f"{PACKAGE_DIR.as_uri()}/"
     document = HTML(string=html, base_url=base, url_fetcher=fetcher)
-    sheet = CSS(filename=str(PACKAGE_DIR / "modern.css"), url_fetcher=fetcher)
-    data = document.write_pdf(stylesheets=[sheet])
+    fonts = (
+        FontConfiguration()
+    )  # the same one for the stylesheet and the PDF, or @font-face is ignored
+    sheet = CSS(filename=str(PACKAGE_DIR / "modern.css"), url_fetcher=fetcher, font_config=fonts)
+    data = document.write_pdf(stylesheets=[sheet], font_config=fonts)
     if data is None:
         raise RuntimeError("the renderer returned no bytes")
     return data

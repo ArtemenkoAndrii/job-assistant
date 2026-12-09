@@ -134,7 +134,16 @@ Plus the done checklist of CLAUDE.md: build, tests and lint output pasted, `veri
 
 ## Divergence log
 
-- **Fonts not committed yet (owner step 1).** `pdf/fonts/` holds no files, so the renderer falls back to a system font (DejaVu). Until the owner commits the four Inter files and `OFL.txt`, three checks fail by design: AC10's embedded-font assertion (`test_ac10_…`), `pdf.smoke` and its unit test (`test_the_pdf_smoke_check_passes`). The Inter version and SHA-256 of each file go here when they arrive.
+- **Fonts (owner step 1, done):** Inter 4.1 (`https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip`), `extras/otf/Inter-{Regular,Medium,SemiBold,Bold}.otf`, and the archive's `LICENSE.txt` as `OFL.txt` (SIL OFL 1.1). SHA-256, computed with `sha256sum` on the committed files (the list in the owner's message was empty):
+
+  | File | SHA-256 |
+  |---|---|
+  | `Inter-Regular.otf` | `d4f2b9e148059a15f014cb0f0b8fea8cd11bfa447dd483bedf1b0adc0e2ba799` |
+  | `Inter-Medium.otf` | `6c222ed2c3660524dd0c14fb745e00fee65c5361ab28f60fba6730bf4e648763` |
+  | `Inter-SemiBold.otf` | `0a4d30778fa2dc239368d90fd854b88b27e7ede737450da72686a90eca66f02c` |
+  | `Inter-Bold.otf` | `9fc6261e817d0b1b2bf1953d8799bb1c837d11aeebbf83ae352e7b4d6de6425d` |
+  | `OFL.txt` | `262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a` |
+- **Bug found once the fonts were there:** WeasyPrint ignores `@font-face` unless one `FontConfiguration` is passed to both `CSS(...)` and `write_pdf(...)`; without it the PDF silently fell back to DejaVu. Fixed in `render_resume_pdf`. The PDF names the fonts after the stylesheet's family (`Resume`), not `Inter`, so AC10 and `pdf.smoke` check that each embedded font program is Inter (`inter_fonts`), not the font name.
 - **`uv add weasyprint` ran in the agent sandbox** with PyPI allowed for that one command (weasyprint 70.0, lock committed). `scripts/lint.sh` and `scripts/test.sh` also run with `UV_CACHE_DIR` and `XDG_CACHE_HOME` pointed at the temp directory; no `!` run was needed.
 - **`NoStoreMiddleware` changed** (`web/uploads.py`): it overwrote every `/runs…` response's `Cache-Control` with `no-store`, which would have replaced the route's `private, no-store` that the spec (AC13) asks for. It now keeps an existing value that already contains `no-store`; every other route is unchanged (`test_web_security` still passes).
 - **`modern.css`: `hyphens: none`** instead of the reference's `-weasy-hyphens: none`, which WeasyPrint 70 logs as deprecated. Same effect.

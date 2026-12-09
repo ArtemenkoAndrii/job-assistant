@@ -28,6 +28,23 @@ from jobfinder.pdf.resume_pdf import render_resume_pdf
 MAX_BYTES = 2 * 1024 * 1024  # NFR-F4
 
 
+def inter_fonts(reader: pypdf.PdfReader) -> dict[str, bool]:
+    """Each font of the PDF (its name there is the stylesheet's family, `Resume`) and whether its
+    embedded program is Inter: the check that the shipped files were used, not a system font."""
+    found: dict[str, bool] = {}
+    for page in reader.pages:
+        resources: Any = page["/Resources"].get_object()
+        for font in resources.get("/Font", {}).values():
+            font = font.get_object()
+            descendants = font.get("/DescendantFonts")
+            base = descendants[0].get_object() if descendants else font
+            descriptor = base["/FontDescriptor"].get_object()
+            program = next((descriptor[k] for k in descriptor if k.startswith("/FontFile")), None)
+            data = program.get_object().get_data() if program is not None else b""
+            found[str(font.get("/BaseFont", ""))] = b"Inter" in data
+    return found
+
+
 def _sample() -> StoredResume:
     now = datetime.now(UTC)
     resume = TailoredResume(
@@ -67,12 +84,7 @@ def main() -> int:
     peak_mib = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024  # KiB on Linux
     reader = pypdf.PdfReader(io.BytesIO(data))
     text = " ".join(page.extract_text() for page in reader.pages)
-    fonts: set[str] = set()
-    for page in reader.pages:
-        resources: Any = page["/Resources"].get_object()
-        fonts.update(
-            str(f.get_object().get("/BaseFont", "")) for f in resources.get("/Font", {}).values()
-        )
+    fonts = inter_fonts(reader)
     problems = []
     if not data.startswith(b"%PDF"):
         problems.append("not a PDF")
@@ -81,8 +93,8 @@ def main() -> int:
     for needle in ("Alex Sample", "alex.sample@example.com", "EXPERIENCE", "Строит"):
         if needle not in text:
             problems.append(f"text is missing {needle!r}")
-    if not fonts or not all("Inter" in name for name in fonts):
-        problems.append(f"fonts are not all Inter: {sorted(fonts)}")
+    if not fonts or not all(fonts.values()):
+        problems.append(f"fonts are not all embedded Inter programs: {fonts}")
     print(f"pdf bytes={len(data)} render_seconds={seconds:.2f} peak_rss_mib={peak_mib:.0f}")
     for problem in problems:
         print(f"FAIL: {problem}", file=sys.stderr)
