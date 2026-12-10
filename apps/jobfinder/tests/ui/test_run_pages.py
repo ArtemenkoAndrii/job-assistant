@@ -589,6 +589,42 @@ def test_the_tabs_stay_inside_the_content_column_at_360_px(browser: Any, live: L
         assert box["height"] >= 44
 
 
+def test_the_end_of_a_run_shows_the_new_card_after_one_vacancy_fetch(
+    browser: Any, live: Live
+) -> None:
+    add_profile(live, 0, active=True)
+    run, _ = live.runs.create_search_run("p0", NOW, remember_seen=True)
+    live.runs.mark_running(run.id, NOW)
+    page = open_page(browser, *VIEWPORTS["1280"])
+    requests: list[str] = []
+    page.on("request", lambda request: requests.append(request.url))
+    page.goto(f"{live.base}/runs/{run.id}")
+    assert page.locator("text=None yet.").count() == 1
+    assert not [u for u in requests if "/vacancies" in u]  # the list is never polled
+    live.runs.finish(run.id, RunStatus.COMPLETED, NOW)  # the run ends ...
+    live.vacancies.add(  # ... having found one match
+        Vacancy(
+            id="late",
+            profile_id="p0",
+            run_id=run.id,
+            title="Late Match Engineer",
+            company="Example Company",
+            title_key=title_key("c", "late"),
+            status=VacancyStatus.MATCHED,
+            created_at=NOW,
+            expire_at=NOW + RETENTION_SEARCH,
+            job_id="4000000009",
+        )
+    )
+    page.wait_for_selector("text=Late Match Engineer", timeout=8000)  # after the next poll
+    page.wait_for_timeout(4000)  # two more poll periods: nothing more is fetched
+    assert len([u for u in requests if f"/runs/{run.id}/vacancies?tab=matched" in u]) == 1
+    statuses = len([u for u in requests if u.endswith(f"/runs/{run.id}/status")])
+    page.wait_for_timeout(3500)
+    assert len([u for u in requests if u.endswith(f"/runs/{run.id}/status")]) == statuses
+    assert page.locator(".chip", has_text="Completed").first.is_visible()
+
+
 @pytest.mark.parametrize("viewport", ["768", "1280"])
 def test_ac20_the_runs_list_is_a_table_from_48rem_and_rows_on_a_phone(
     browser: Any, live: Live, viewport: str

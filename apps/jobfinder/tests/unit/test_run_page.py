@@ -380,6 +380,35 @@ def test_ac31_urls_hold_only_the_run_id_and_the_tab_and_the_log_no_resume_text(
     assert leaked == [] and "Reduced" not in caplog.text
 
 
+def test_a_status_poll_reads_no_vacancy_dossier_or_resume(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+    vacancies_repo: InMemoryVacancyRepository,
+    resumes_repo: InMemoryResumeRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from jobfinder.storage.dossiers_repo import InMemoryDossierRepository
+
+    profiles_repo.create(make_profile(0))
+    run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
+    runs_repo.mark_running(run.id, NOW)
+    make_vacancies(run.id, vacancies_repo)
+    dossiers = client.app.state.dossiers  # type: ignore[attr-defined]
+    assert isinstance(dossiers, InMemoryDossierRepository)
+
+    def boom(*_: object, **__: object) -> None:
+        raise AssertionError("a status poll must not read vacancies, dossiers or resumes")
+
+    for repo in (vacancies_repo, dossiers, resumes_repo):
+        monkeypatch.setattr(repo, "by_run", boom)
+    response = client.get(f"/runs/{run.id}/status", headers={**owner_headers, "hx-request": "true"})
+    assert response.status_code == 200 and 'id="run-status"' in response.text
+    assert "matched of" in text_of(response.text)
+    assert client.get("/runs/nope/status", headers=owner_headers).status_code == 404
+
+
 def finished(runs_repo: InMemoryRunRepository, minute: int, status: RunStatus, **kw: object) -> str:
     run, _ = runs_repo.create_search_run("id0", NOW + timedelta(minutes=minute), remember_seen=True)
     runs_repo.save_progress(

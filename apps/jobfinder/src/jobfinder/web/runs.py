@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from jobfinder.domain.runs import Run, RunStatus
 from jobfinder.web.jobs import JobStarter, JobStartError
 from jobfinder.web.pages import page
-from jobfinder.web.run_view import RunView, run_row, run_view
+from jobfinder.web.run_view import RunView, run_row, run_view, status_view
 
 log = logging.getLogger(__name__)
 
@@ -110,10 +110,10 @@ def show_run(request: Request, run_id: str, tab: str | None = None) -> Response:
 def run_status(request: Request, run_id: str) -> Response:
     """The part of the run page that is polled: status, headline, counts. Once the run is no
     longer active the response tells the page to fetch the vacancy list one last time."""
-    found = _found(request, run_id, None)
-    if found is None:
+    run = request.app.state.runs.get(run_id)  # the run alone: no vacancy, dossier or resume read
+    if run is None or run.profile_id is None:
         return Response("Run not found.", status_code=404)
-    run, view = found
+    view = status_view(run)
     response = request.app.state.templates.TemplateResponse(
         request, "_run_status.html", {"run": view, "profile_id": run.profile_id, "oob": True}
     )
