@@ -1,0 +1,36 @@
+{% from "_macros.html" import chip %}
+{% macro compact(rows) %}
+<ul class="rows">
+  {% for v in rows %}
+  <li class="row">
+    <h3>{{ v.title }}</h3>
+    <p>{{ v.company }}{% if v.location %} · {{ v.location }}{% endif %}</p>
+    <p>{{ chip(v.status_kind, v.status) }}{% if v.reason %} <span class="reason">{{ v.reason }}</span>{% endif %}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+<section id="run-vacancies" aria-labelledby="vacancies-heading"
+  hx-get="/runs/{{ run.id }}/vacancies?tab={{ run.tab }}" hx-trigger="run-finished from:body" hx-swap="outerHTML">
+  <h2 id="vacancies-heading">Vacancies</h2>
+  <nav class="tabs" aria-label="Vacancies">
+    {% for t in run.tabs %}
+    <a class="tab" href="/runs/{{ run.id }}?tab={{ t.key }}"{% if t.current %} aria-current="page"{% endif %}>{{ t.label }} <span class="tab-count">{{ t.count }}</span></a>
+    {% endfor %}
+  </nav>
+  {% if run.rows %}
+  {% if run.tab == "matched" %}
+  <ul class="cards vacancies">
+    {% for v in run.rows %}{% include "_vacancy_card.html" %}{% endfor %}
+  </ul>
+  {% else %}
+  {{ compact(run.rows) }}
+  {% endif %}
+  {% else %}<p class="empty">{{ run.empty_text }}</p>{% endif %}
+  {% if run.not_opened %}
+  <details class="not-opened">
+    <summary>Not opened <span class="tab-count">{{ run.not_opened | length }}</span></summary>
+    {{ compact(run.not_opened) }}
+  </details>
+  {% endif %}
+</section>

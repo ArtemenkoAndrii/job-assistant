@@ -1,0 +1,22 @@
+{% from "_macros.html" import chip %}
+<section id="run-status" aria-label="Run status"
+  {%- if run.polling %} hx-get="/runs/{{ run.id }}/status" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  <p class="status" role="status" aria-live="polite">{{ chip(run.status_kind, run.status_text) }}
+    <span class="when">Started {{ run.when }}{% if run.duration %} · {{ run.duration }}{% endif %}</span></p>
+  {% if not run.remember_seen %}<p class="info-line"><span aria-hidden="true">ⓘ</span> Already-seen vacancies were opened again (profile setting)</p>{% endif %}
+  {% if run.start_error %}
+  <p class="error" role="alert">The worker could not be started.</p>
+  <form method="post" action="/profiles/{{ profile_id }}/runs">
+    <button class="button" type="submit">Run now</button>
+  </form>
+  {% endif %}
+  {% if run.reason_text %}<p>{{ run.reason_text }}</p>{% endif %}
+  {% if run.action_text %}<p class="notice">{{ run.action_text }}</p>{% endif %}
+  {% if run.can_resume %}
+  <form method="post" action="/runs/{{ run.id }}/resume">
+    <button class="button" type="submit">Resume run</button>
+  </form>
+  {% endif %}
+  <p class="headline">{{ run.headline }}</p>
+</section>
+{% if oob %}{% include "_run_counts.html" %}{% endif %}

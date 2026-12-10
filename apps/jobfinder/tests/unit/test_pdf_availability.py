@@ -6,7 +6,7 @@ import pytest
 
 from jobfinder.domain.vacancies import ResumeStatus, Vacancy, VacancyStatus
 from jobfinder.pdf.availability import pdf_available
-from jobfinder.web.run_view import RESUME_EXPIRED_TEXT, row
+from jobfinder.web.run_view import RESUME_EXPIRED_CHIP, row
 from tests.unit.pdf_fixtures import stored
 from tests.unit.test_web_runs import vacancy
 
@@ -55,7 +55,7 @@ def test_ac2_an_expired_resume_that_is_still_stored_shows_the_expired_line_and_n
     expired = stored(expire_at=NOW - timedelta(days=1))
     shown = row(_vacancy(), None, {expired.id: expired}, False, NOW)
     assert shown.resume is None and shown.resume_pdf_link is None
-    assert shown.resume_note == RESUME_EXPIRED_TEXT
+    assert shown.resume_chip == RESUME_EXPIRED_CHIP
 
 
 def test_ac1_a_prepared_resume_links_to_its_pdf_route() -> None:
