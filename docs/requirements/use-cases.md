@@ -181,6 +181,8 @@ All job-search data lives in the two files of each profile (UC-03), as in the vi
 
 - **Built in #30:** each vacancy with a *prepared* tailored resume has a **Download PDF** action on the run page (desktop and phone). The PDF is rendered on download from the stored resume through the Modern template (A4, one column, open-licensed fonts), holds exactly the resume text (name and contacts from code, added skills as ordinary skills, no "Added" mark, no "to learn" notes, no reviewer notes) and is available while the resume is stored (90 days).
 
+- **Built in #95:** the pages were polished (UX polish, four PRs): times in Madrid, status chips with a dot and text, the run page leads with "N matched of M opened" and has Matched / Skipped / Failed tabs (`?tab=`), the matched card has *Download PDF* and *Open on LinkedIn* under its header and two closed disclosures (*Tailored resume*, *Employer details*), only the status part of an active run is refreshed, the runs list is a table (rows on a phone) with the reason and *Resume* of a stopped run, and the profile cards show their criteria and last run.
+
 ### UC-11 Review an application package
 
 > **Deferred after the MVP** (#30 simplified by the owner, 2026-12-09; to be ticketed when needed).

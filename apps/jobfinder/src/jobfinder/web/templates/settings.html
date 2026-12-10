@@ -4,15 +4,17 @@
 {% block content %}
 {% if saved %}<p class="notice" role="status">Notification email saved.</p>{% endif %}
 <form method="post" action="/settings/email" class="form" novalidate>
-  <div class="field">
-    <label for="email">Notification email</label>
-    <p class="hint" id="email-hint">Results and messages are sent to this address.</p>
-    <input id="email" name="email" type="email" value="{{ email }}" autocomplete="email"
-           maxlength="300" aria-describedby="email-hint{% if email_error %} email-error{% endif %}"
-           {% if email_error %}aria-invalid="true"{% endif %} required>
-    {% if email_error %}<p class="error" id="email-error" role="alert">{{ email_error }}</p>{% endif %}
+  <div class="form-row">
+    <div class="field">
+      <label for="email">Notification email</label>
+      <p class="hint" id="email-hint">Results and messages are sent to this address.</p>
+      <input id="email" name="email" type="email" value="{{ email }}" autocomplete="email"
+             maxlength="300" aria-describedby="email-hint{% if email_error %} email-error{% endif %}"
+             {% if email_error %}aria-invalid="true"{% endif %} required>
+    </div>
+    <button class="button" type="submit">Save</button>
   </div>
-  <button class="button" type="submit">Save</button>
+  {% if email_error %}<p class="error" id="email-error" role="alert">{{ email_error }}</p>{% endif %}
 </form>
 {% include "_checks.html" %}
 {% endblock %}

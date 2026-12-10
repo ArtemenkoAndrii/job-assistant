@@ -1,11 +1,21 @@
 """UI checks of the profile and settings pages at 360, 768 and 1280 px (spec #26: AC52-AC55)."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 
+from jobfinder.domain.profiles import (
+    Period,
+    Profile,
+    RequirementsFields,
+    ResumeFields,
+    Salary,
+    WorkMode,
+)
+from jobfinder.domain.runs import Reason, RunKind, RunStatus
 from tests.ui.conftest import VIEWPORTS, Live, add_profile
 from tests.unit.web_helpers import REQUIREMENTS_TEXT, RESUME_TEXT
 
@@ -83,6 +93,45 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
     def settings(page: Any) -> None:
         page.goto(f"{live.base}/settings")
 
+    def settings_checks(page: Any) -> None:
+        now = datetime(2026, 12, 9, 14, 14, tzinfo=UTC)
+        ok, _ = live.runs.create_if_none_active(RunKind.A1_CHECK, now)
+        live.runs.finish(ok.id, RunStatus.COMPLETED, now, snapshot_chars=1234)
+        bad, _ = live.runs.create_if_none_active(RunKind.EMAIL_TEST, now)
+        live.runs.finish(bad.id, RunStatus.FAILED, now, reason=Reason.EMAIL_AUTH, sent=False)
+        page.goto(f"{live.base}/settings")
+        assert page.locator(".check-ok").count() == 1 and page.locator(".check-bad").count() == 1
+
+    def last_run(page: Any) -> None:
+        now = datetime(2026, 12, 9, 14, 14, tzinfo=UTC)
+        live.profiles.create(
+            Profile(
+                id="p9",
+                name="Senior Principal Staff Backend and Platform Reliability Roles",
+                active=True,
+                created_at=now,
+                resume_path="profiles/p9/resume.txt",
+                requirements_path="profiles/p9/requirements.md",
+                resume=ResumeFields(),
+                requirements=RequirementsFields(
+                    positions=[
+                        "Backend Engineer",
+                        "Platform Engineer",
+                        "Site Reliability Engineer",
+                        "Tech Lead",
+                    ],
+                    work_mode=[WorkMode.REMOTE, WorkMode.HYBRID, WorkMode.ON_SITE],
+                    locations=["Lakeside", "A Very Long Place Name Indeed", "Elsewhere", "Nowhere"],
+                    salary=Salary(min=70000, currency="EUR", period=Period.YEAR),
+                ),
+            )
+        )
+        run, _ = live.runs.create_search_run("p9", now, remember_seen=True)
+        live.runs.save_progress(run.id, {"matched": 3, "opened": 9}, {})
+        live.runs.finish(run.id, RunStatus.COMPLETED, now)
+        page.goto(f"{live.base}/profiles")
+        assert page.locator(".last-run a").count() == 1 and page.locator(".criteria").count() == 1
+
     return {
         "profiles-empty": empty,
         "profiles-two": two,
@@ -93,6 +142,8 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
         "new-preview": new_preview,
         "delete": delete,
         "settings": settings,
+        "settings-checks": settings_checks,
+        "profiles-last-run": last_run,
     }
 
 
@@ -106,6 +157,8 @@ STATE_NAMES = [
     "new-preview",
     "delete",
     "settings",
+    "settings-checks",
+    "profiles-last-run",
 ]
 
 
@@ -169,3 +222,82 @@ def test_ac55_activate_and_delete_are_one_tap_on_a_phone_card(browser: Any, live
     card.get_by_role("button", name="Deactivate").click()
     page.wait_for_selector("text=Inactive")
     assert live.profiles.get("p0").active is False  # type: ignore[union-attr]
+
+
+def settings_page(browser: Any, live: Live, viewport: str) -> Any:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    page.goto(f"{live.base}/settings")
+    return page
+
+
+def test_ac24_the_actions_are_one_row_wide_and_stacked_on_a_phone(browser: Any, live: Live) -> None:
+    for viewport in ("1280", "360"):
+        page = open_page(browser, *VIEWPORTS[viewport])
+        add_profile(live, 0, active=True)
+        page.goto(f"{live.base}/profiles")
+        card = page.locator(".card").first
+        run = card.get_by_role("button", name="Run now").bounding_box()
+        off = card.get_by_role("button", name="Deactivate").bounding_box()
+        delete = card.get_by_role("link", name="Delete").bounding_box()
+        assert run and off and delete
+        assert min(run["height"], off["height"], delete["height"]) >= 44
+        if viewport == "1280":
+            assert abs(run["y"] - off["y"]) < 2 and abs(run["y"] - delete["y"]) < 2
+        else:
+            assert run["y"] + run["height"] <= off["y"] and off["y"] + off["height"] <= delete["y"]
+            assert delete["width"] > 280
+        style = card.get_by_role("link", name="Delete").evaluate(
+            "el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderTopWidth]"
+        )
+        assert style == ["rgb(255, 255, 255)", "2px"]  # outlined, not a filled red button
+        assert (
+            card.get_by_role("button", name="Run now").evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+            != "rgb(255, 255, 255)"
+        )
+        for profile in live.profiles.list():
+            live.profiles.delete(profile.id)
+
+
+def test_ac25_save_shares_the_row_with_the_email_field_wide_and_stacks_on_a_phone(
+    browser: Any, live: Live
+) -> None:
+    wide = settings_page(browser, live, "1280")
+    field, save = (
+        wide.locator("#email").bounding_box(),
+        wide.get_by_role("button", name="Save").bounding_box(),
+    )
+    assert (
+        field
+        and save
+        and field["y"] < save["y"] + save["height"]
+        and save["y"] < field["y"] + field["height"]
+    )
+    assert save["width"] < 200  # not stretched over the form
+    phone = settings_page(browser, live, "360")
+    field, save = (
+        phone.locator("#email").bounding_box(),
+        phone.get_by_role("button", name="Save").bounding_box(),
+    )
+    assert field and save and save["y"] >= field["y"] + field["height"]
+
+
+def test_ac27_a_source_link_is_a_44_px_target_without_a_tall_gap(browser: Any, live: Live) -> None:
+    from tests.ui import test_run_pages as run_pages
+
+    page = open_page(browser, *VIEWPORTS["1280"])
+    run_pages.states(live)["run-finished"](page)
+    page.locator("details.dossier-disclosure summary").click()
+    measured = page.evaluate(
+        """() => [...document.querySelectorAll('.dossier dd')]
+          .filter(dd => dd.querySelector('a'))
+          .map(dd => ({link: dd.querySelector('a').getBoundingClientRect().height,
+                       dd: dd.getBoundingClientRect().height,
+                       lines: Math.round(dd.getClientRects()[0].height / 24)}))"""
+    )
+    assert measured
+    assert all(m["link"] >= 44 for m in measured), measured
+    # The facts are whole text lines high (24 px each): the target adds no gap before the next line.
+    assert all(abs(m["dd"] / 24 - round(m["dd"] / 24)) < 0.05 for m in measured), measured
+    assert any(m["dd"] <= 30 for m in measured), measured  # a one-line fact is one line high

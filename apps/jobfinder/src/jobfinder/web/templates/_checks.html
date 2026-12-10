@@ -10,7 +10,7 @@
         hx-post="/checks/{{ 'a1' if check.kind == 'a1_check' else 'email' }}" hx-target="#checks" hx-swap="outerHTML">
         <button type="submit" class="button"{% if check.busy %} disabled{% endif %}>{{ check.button }}</button>
       </form>
-      <p class="status" role="status" aria-live="polite">
+      <p class="status check-result check-{{ check.tone }}" role="status" aria-live="polite">
         {%- if check.symbol %}<span aria-hidden="true">{{ check.symbol }}</span> {% endif %}{{ check.status_text }}
       </p>
     </div>
