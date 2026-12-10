@@ -14,6 +14,41 @@ Job Finder is an AI-driven assistant that finds relevant vacancies, researches e
 
 The project has a second, equally important goal: to practice building an AI-native product following Anthropic's [AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook) and current best practices.
 
+```mermaid
+flowchart TD
+  subgraph SRC["🔎 1 · Finds vacancies for you"]
+    direction LR
+    LI["LinkedIn"]
+    GD["Glassdoor"]
+  end
+  SRC e1@-- "17 found · 5 new" --> F1{{"🧹 2 · Filters out the noise<br/>wrong pay · location · format · stack"}}
+  F1 e2@-- "3 fit" --> D["🏢 3 · Researches the employer<br/>what they do · reviews · real pay · interview<br/>every fact with its source"]
+  D e3@--> F2{{"💶 4 · Checks the real pay<br/>drops employers that pay too little"}}
+  F2 e4@-- "1 strong match" --> FORGE
+  subgraph FORGE["⚒️ 5 · Forges a resume for this vacancy"]
+    direction LR
+    CV["Your resume"] --> T["AI tailors it<br/>only your real experience<br/>missing skills highlighted"]
+    V["The vacancy"] --> T
+    T e5@--> R{"Reviewer agent<br/>truthful?"}
+    R -. fix .-> T
+  end
+  FORGE e6@--> PDF(["📄 Ready-to-send PDF<br/>you apply in ≤ 5 minutes"])
+  e1@{ animate: true }
+  e2@{ animate: true }
+  e3@{ animate: true }
+  e4@{ animate: true }
+  e5@{ animate: true }
+  e6@{ animate: true }
+  classDef stage fill:#e8f0fe,stroke:#0b57d0,color:#0b2a5c
+  classDef gate fill:#fff4e0,stroke:#c98a1b,color:#5c3b00
+  classDef win fill:#e6f4ea,stroke:#1b6b2f,color:#1b4d2b
+  class D,T stage
+  class F1,F2,R gate
+  class PDF win
+```
+
+*Numbers from one real run (9 Dec 2026): of 17 vacancies found, 12 were already seen, 2 did not fit the stack, 2 paid too little according to the employer research, and 1 came out as a ready-to-send resume. Glassdoor is planned (section 8).
+
 ## 2. Problem
 
 Searching for a job is repetitive and time-consuming:
@@ -64,44 +99,6 @@ Searching for a job is repetitive and time-consuming:
 
 ## 7. How it works
 
-```mermaid
-flowchart TD
-  P(["Search profile<br/>role · location · salary · stack"])
-  subgraph SRC["1 · Search — read-only browsing"]
-    direction LR
-    LI["LinkedIn"]
-    GD["Glassdoor"]:::later
-  end
-  P e1@--> SRC
-  SRC e2@--> SEEN{"Seen<br/>before?"}
-  SEEN -. yes .-> X1(("skip")):::drop
-  SEEN e3@-- new --> F{"Hard filters<br/>salary · location · format · stack"}
-  F -. no fit .-> X2(("skip")):::drop
-  F e4@-- fits --> D["2 · Employer dossier<br/>business · rating · pros and cons · pay · interview<br/>every fact links to its source"]
-  D e5@--> RF{"Re-filter<br/>estimated pay"}
-  RF -. too low .-> X3(("skip")):::drop
-  RF e6@-- ok --> T["3 · Tailored resume<br/>your facts only · missing skills added and highlighted"]
-  T e7@--> RV{"Reviewer agent<br/>truthful?"}
-  RV -. rework .-> T
-  RV -. still not truthful .-> X4(("no resume")):::drop
-  RV e8@-- yes --> PDF["4 · Resume PDF"]
-  PDF e9@--> ME(["You apply by hand<br/>Open on LinkedIn"])
-  PDF -.-> PKG["Answers, cover note, summary email,<br/>applied registry"]:::later
-  e1@{ animate: true }
-  e2@{ animate: true }
-  e3@{ animate: true }
-  e4@{ animate: true }
-  e5@{ animate: true }
-  e6@{ animate: true }
-  e7@{ animate: true }
-  e8@{ animate: true }
-  e9@{ animate: true }
-  classDef drop fill:#f1f1f1,stroke:#999,color:#555
-  classDef later fill:#fff,stroke:#999,stroke-dasharray:4 3,color:#777
-```
-
-*Animated arrows: the path a vacancy takes. Grey circles: where vacancies drop out. Dashed: planned after the MVP (section 8).*
-
 For each active search profile, on a schedule:
 
 1. **Search** vacancies in the sources: LinkedIn and Glassdoor.
@@ -114,17 +111,6 @@ For each active search profile, on a schedule:
 8. **Prepare the application package**: tailored resume (PDF), dossier, answers to typical screening questions from the profile, a short cover note, the link and the channel.
 9. **Report** — the user receives a summary email with the prepared packages.
 10. **Apply manually** — the user opens a package, reviews it, applies on the employer's channel and marks the vacancy as applied or skipped.
-
-How much each step removes, in one real run (9 Dec 2026, one profile):
-
-```mermaid
-sankey-beta
-Cards read,Already seen,12
-Cards read,Opened,5
-Opened,Skipped by filter,4
-Opened,Matched,1
-Matched,Tailored resume PDF,1
-```
 
 The browser is used **read only**: the system searches and reads vacancies and employer pages; it never fills in or submits forms.
 
