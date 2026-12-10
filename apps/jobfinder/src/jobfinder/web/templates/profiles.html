@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Profiles · Job Finder{% endblock %}
 {% block heading %}Profiles{% endblock %}
+{% from "_macros.html" import chip %}
 {% block content %}
 <div class="actions">
   {% if full %}
@@ -19,8 +20,8 @@
   {% for profile in profiles %}
   <li class="card">
     <h2>{{ profile.name }}</h2>
-    <p><span class="badge{% if profile.active %} active{% endif %}">{{ "Active" if profile.active else "Inactive" }}</span>
-       Created {{ profile.created_at.strftime("%-d %b %Y") }}</p>
+    <p>{{ chip("ok" if profile.active else "muted", "Active" if profile.active else "Inactive") }}
+       Created {{ profile.created_at | madrid_day }}</p>
     {% if profile.id in active %}
     <a class="button button-link" href="/runs/{{ active[profile.id] }}">View run<span class="visually-hidden"> of {{ profile.name }}</span></a>
     {% elif not profile.requirements.positions %}

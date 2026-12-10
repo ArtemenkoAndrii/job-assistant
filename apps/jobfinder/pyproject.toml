@@ -16,6 +16,7 @@ dependencies = [
     "python-multipart>=0.0.34",
     "google-cloud-storage>=3.17.2",
     "weasyprint>=70.0",
+    "tzdata>=2026.6",
 ]
 
 [dependency-groups]

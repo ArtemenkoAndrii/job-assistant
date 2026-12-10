@@ -14,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 
 from jobfinder.domain.runs import REASON_TEXT, Reason, Run, RunKind, RunStatus
 from jobfinder.storage.runs_repo import RunRepository
+from jobfinder.web import localtime
 from jobfinder.web.jobs import JobStarter, JobStartError
 
 log = logging.getLogger(__name__)
@@ -42,7 +43,7 @@ class CheckView:
 
 
 def _when(moment: datetime | None) -> str:
-    return "" if moment is None else f" ({moment.astimezone(UTC):%d %b %Y, %H:%M} UTC)"
+    return "" if moment is None else f" ({localtime.long(moment)})"
 
 
 def _view(kind: RunKind, run: Run | None) -> CheckView:

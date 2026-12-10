@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from jobfinder.domain.runs import Run, RunStatus
 from jobfinder.web.jobs import JobStarter, JobStartError
 from jobfinder.web.pages import page
-from jobfinder.web.run_view import STATUS_TEXT, RunView, run_view, when
+from jobfinder.web.run_view import STATUS_KIND, STATUS_TEXT, RunView, run_view, when
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +87,7 @@ def run_list(request: Request) -> HTMLResponse:
             "profile": names.get(r.profile_id or "", "Deleted profile"),
             "when": when(r.created_at),
             "status": STATUS_TEXT[r.status],
+            "kind": STATUS_KIND[r.status],
         }
         for r in runs
     ]

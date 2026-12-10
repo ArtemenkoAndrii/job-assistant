@@ -256,7 +256,7 @@ def test_ac62_vacancies_are_stacked_cards_and_targets_are_44_px_with_a_label(
     boxes = page.evaluate(
         """() => [...document.querySelectorAll('.vacancies .card')].map(card => {
           const r = el => el.getBoundingClientRect();
-          const h = card.querySelector('h3'), badge = card.querySelector('.badge');
+          const h = card.querySelector('h3'), badge = card.querySelector('.chip');
           return {titleAbove: r(h).bottom <= r(badge).top + 1, w: r(card).width};
         })"""
     )
