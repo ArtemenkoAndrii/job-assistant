@@ -68,10 +68,10 @@ Steps: (1) view model + unit tests first; (2) routes + fragment tests; (3) templ
 
 | File | Change |
 |---|---|
-| `src/jobfinder/web/profiles.py` | `profiles_page` adds per-profile `last_run` from the same `list_recent(50)` read (extend `active_runs` helper into `recent_runs_by_profile`), and `criteria` text from `profile.requirements` (positions, work mode, locations, minimum salary; empty ones omitted) |
+| `src/jobfinder/web/profiles.py` | `profiles_page` adds per-profile `last_run` from the same `list_recent(50)` read (`active_by_profile()` and `last_by_profile()` in `runs.py`), and `criteria` text from `profile.requirements` (positions, work mode, locations, minimum salary; empty ones omitted) |
 | `src/jobfinder/web/templates/profiles.html` | criteria, last run (Madrid date, chip, matched, link; "No runs yet"), `.card-actions` row (Run now or View run, Activate/Deactivate, Delete outlined `danger-outline`), re-open toggle as a secondary line |
-| `src/jobfinder/web/templates/settings.html`, `_checks.html` | `.form-row` (email + Save on one row ≥ 48rem); tinted `.check-result.ok|bad` keeping the symbol and text |
-| `src/jobfinder/web/static/app.css` | `.form-row`, `.check-result`, `.danger-outline`; `.dossier a { display: inline-block; padding-block: 0.75rem }` replacing `min-height` on the inline-flex |
+| `src/jobfinder/web/templates/settings.html`, `_checks.html` | `.form-row` (email + Save on one row ≥ 48rem); tinted `.check-result` with `.check-ok` / `.check-bad` keeping the symbol and text |
+| `src/jobfinder/web/static/app.css` | `.form-row`, `.check-result`, `.danger-outline`; `.dossier a { display: inline; padding: 0.9rem 0.75rem }` replacing `min-height` on the inline-flex |
 | `tests/unit/test_profiles_page.py`, `tests/ui/test_profile_pages.py` | criteria/last run/"No runs yet", actions row at 1280 and stacked at 360, settings row, check tint, source-link box ≥ 44 px without a tall gap (AC23–AC27, AC29) |
 
 ## Risks

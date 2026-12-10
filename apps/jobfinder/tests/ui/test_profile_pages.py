@@ -1,11 +1,21 @@
 """UI checks of the profile and settings pages at 360, 768 and 1280 px (spec #26: AC52-AC55)."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 
+from jobfinder.domain.profiles import (
+    Period,
+    Profile,
+    RequirementsFields,
+    ResumeFields,
+    Salary,
+    WorkMode,
+)
+from jobfinder.domain.runs import Reason, RunKind, RunStatus
 from tests.ui.conftest import VIEWPORTS, Live, add_profile
 from tests.unit.web_helpers import REQUIREMENTS_TEXT, RESUME_TEXT
 
@@ -83,6 +93,45 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
     def settings(page: Any) -> None:
         page.goto(f"{live.base}/settings")
 
+    def settings_checks(page: Any) -> None:
+        now = datetime(2026, 12, 9, 14, 14, tzinfo=UTC)
+        ok, _ = live.runs.create_if_none_active(RunKind.A1_CHECK, now)
+        live.runs.finish(ok.id, RunStatus.COMPLETED, now, snapshot_chars=1234)
+        bad, _ = live.runs.create_if_none_active(RunKind.EMAIL_TEST, now)
+        live.runs.finish(bad.id, RunStatus.FAILED, now, reason=Reason.EMAIL_AUTH, sent=False)
+        page.goto(f"{live.base}/settings")
+        assert page.locator(".check-ok").count() == 1 and page.locator(".check-bad").count() == 1
+
+    def last_run(page: Any) -> None:
+        now = datetime(2026, 12, 9, 14, 14, tzinfo=UTC)
+        live.profiles.create(
+            Profile(
+                id="p9",
+                name="Senior Principal Staff Backend and Platform Reliability Roles",
+                active=True,
+                created_at=now,
+                resume_path="profiles/p9/resume.txt",
+                requirements_path="profiles/p9/requirements.md",
+                resume=ResumeFields(),
+                requirements=RequirementsFields(
+                    positions=[
+                        "Backend Engineer",
+                        "Platform Engineer",
+                        "Site Reliability Engineer",
+                        "Tech Lead",
+                    ],
+                    work_mode=[WorkMode.REMOTE, WorkMode.HYBRID, WorkMode.ON_SITE],
+                    locations=["Lakeside", "A Very Long Place Name Indeed", "Elsewhere", "Nowhere"],
+                    salary=Salary(min=70000, currency="EUR", period=Period.YEAR),
+                ),
+            )
+        )
+        run, _ = live.runs.create_search_run("p9", now, remember_seen=True)
+        live.runs.save_progress(run.id, {"matched": 3, "opened": 9}, {})
+        live.runs.finish(run.id, RunStatus.COMPLETED, now)
+        page.goto(f"{live.base}/profiles")
+        assert page.locator(".last-run a").count() == 1 and page.locator(".criteria").count() == 1
+
     return {
         "profiles-empty": empty,
         "profiles-two": two,
@@ -93,6 +142,8 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
         "new-preview": new_preview,
         "delete": delete,
         "settings": settings,
+        "settings-checks": settings_checks,
+        "profiles-last-run": last_run,
     }
 
 
@@ -106,6 +157,8 @@ STATE_NAMES = [
     "new-preview",
     "delete",
     "settings",
+    "settings-checks",
+    "profiles-last-run",
 ]
 
 

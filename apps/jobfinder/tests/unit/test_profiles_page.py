@@ -121,3 +121,18 @@ def test_ac26_check_results_are_tinted_by_outcome_and_keep_their_text(
     )
     assert "check-result check-bad" in html and "Failed." in html
     assert "✓" in html and "✕" in html  # the symbol is a second cue besides the tint
+
+
+def test_profile_names_and_criteria_are_escaped(
+    client: TestClient, owner_headers: dict[str, str], profiles_repo: InMemoryProfileRepository
+) -> None:
+    profile = make_profile(0).model_copy(
+        update={
+            "name": "<script>alert(1)</script>",
+            "requirements": RequirementsFields(positions=["<img src=x onerror=alert(1)>"]),
+        }
+    )
+    profiles_repo.create(profile)
+    html = client.get("/profiles", headers=owner_headers).text
+    assert "<script>alert" not in html and "<img src=x" not in html
+    assert "&lt;script&gt;" in html and "&lt;img src=x" in html
