@@ -64,6 +64,44 @@ Searching for a job is repetitive and time-consuming:
 
 ## 7. How it works
 
+```mermaid
+flowchart TD
+  P(["Search profile<br/>role · location · salary · stack"])
+  subgraph SRC["1 · Search — read-only browsing"]
+    direction LR
+    LI["LinkedIn"]
+    GD["Glassdoor"]:::later
+  end
+  P e1@--> SRC
+  SRC e2@--> SEEN{"Seen<br/>before?"}
+  SEEN -. yes .-> X1(("skip")):::drop
+  SEEN e3@-- new --> F{"Hard filters<br/>salary · location · format · stack"}
+  F -. no fit .-> X2(("skip")):::drop
+  F e4@-- fits --> D["2 · Employer dossier<br/>business · rating · pros and cons · pay · interview<br/>every fact links to its source"]
+  D e5@--> RF{"Re-filter<br/>estimated pay"}
+  RF -. too low .-> X3(("skip")):::drop
+  RF e6@-- ok --> T["3 · Tailored resume<br/>your facts only · missing skills added and highlighted"]
+  T e7@--> RV{"Reviewer agent<br/>truthful?"}
+  RV -. rework .-> T
+  RV -. still not truthful .-> X4(("no resume")):::drop
+  RV e8@-- yes --> PDF["4 · Resume PDF"]
+  PDF e9@--> ME(["You apply by hand<br/>Open on LinkedIn"])
+  PDF -.-> PKG["Answers, cover note, summary email,<br/>applied registry"]:::later
+  e1@{ animate: true }
+  e2@{ animate: true }
+  e3@{ animate: true }
+  e4@{ animate: true }
+  e5@{ animate: true }
+  e6@{ animate: true }
+  e7@{ animate: true }
+  e8@{ animate: true }
+  e9@{ animate: true }
+  classDef drop fill:#f1f1f1,stroke:#999,color:#555
+  classDef later fill:#fff,stroke:#999,stroke-dasharray:4 3,color:#777
+```
+
+*Animated arrows: the path a vacancy takes. Grey circles: where vacancies drop out. Dashed: planned after the MVP (section 8).*
+
 For each active search profile, on a schedule:
 
 1. **Search** vacancies in the sources: LinkedIn and Glassdoor.
@@ -76,6 +114,17 @@ For each active search profile, on a schedule:
 8. **Prepare the application package**: tailored resume (PDF), dossier, answers to typical screening questions from the profile, a short cover note, the link and the channel.
 9. **Report** — the user receives a summary email with the prepared packages.
 10. **Apply manually** — the user opens a package, reviews it, applies on the employer's channel and marks the vacancy as applied or skipped.
+
+How much each step removes, in one real run (9 Dec 2026, one profile):
+
+```mermaid
+sankey-beta
+Cards read,Already seen,12
+Cards read,Opened,5
+Opened,Skipped by filter,4
+Opened,Matched,1
+Matched,Tailored resume PDF,1
+```
 
 The browser is used **read only**: the system searches and reads vacancies and employer pages; it never fills in or submits forms.
 
