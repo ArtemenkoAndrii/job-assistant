@@ -37,3 +37,4 @@ coverage/
 *.tfvars
 !*.tfvars.example
 *_override.tf
+apps/jobfinder/ui-screenshots/

@@ -17,6 +17,5 @@
     <button class="button" type="submit">Resume run</button>
   </form>
   {% endif %}
-  <p class="headline">{{ run.headline }}</p>
 </section>
-{% if oob %}{% include "_run_counts.html" %}{% endif %}
+{% if oob %}{% include "_run_lead.html" %}{% include "_run_counts.html" %}{% endif %}

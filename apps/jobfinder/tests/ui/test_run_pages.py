@@ -395,7 +395,8 @@ def test_ac33_the_resume_disclosure_is_closed_at_every_width_and_opens_with_one_
     page.locator(f"{RESUME} summary").click()
     assert page.locator(f"{RESUME} .resume").is_visible()
     text = page.locator(RESUME).inner_text()
-    assert "Added" in text and "To learn:" in text and "Reviewer notes" in text
+    assert "Added" in text and "To learn:" in text
+    assert "reviewer notes" in text.lower()  # the heading is set in capitals (#132, R5)
 
 
 @pytest.mark.parametrize("viewport", list(VIEWPORTS))
@@ -433,10 +434,12 @@ def test_ac36_an_open_long_resume_has_no_scroll_44_px_summary_and_no_axe_violati
     assert results.violations_count == 0, results.generate_report()
     height = page.locator(f"{RESUME} summary").bounding_box()
     assert height is not None and height["height"] >= 44
-    # An added skill is told apart without colour: the word "Added" and a border.
+    # An added skill is told apart without colour: the word "Added" and the border of its box.
     mark = page.locator(f"{RESUME} mark.added-skill")
     assert "Added" in mark.inner_text()
-    assert mark.evaluate("el => getComputedStyle(el).borderTopWidth") != "0px"
+    box = page.locator(f"{RESUME} .added-skills li").first
+    assert box.evaluate("el => getComputedStyle(el).borderTopWidth") != "0px"
+    assert "To learn:" in box.inner_text()  # the why and to-learn lines are inside the box
     if viewport == "1280":
         line = page.locator(f"{RESUME} .resume").bounding_box()
         assert line is not None and line["width"] < 1000  # a readable line length
@@ -495,7 +498,11 @@ def test_ac12_the_actions_are_under_the_header_side_by_side_wide_and_stacked_on_
     header = card.locator(".chips").bounding_box()
     resume = card.locator("summary", has_text="Tailored resume").bounding_box()
     assert pdf and linkedin and header and resume
-    assert header["y"] < pdf["y"] and linkedin["y"] < resume["y"]  # above every disclosure
+    assert linkedin["y"] < resume["y"]  # above every disclosure
+    if (
+        viewport != "1280"
+    ):  # from 48rem the actions can sit on the right of the header row (#132, R4)
+        assert header["y"] < pdf["y"]
     assert pdf["height"] >= 44 and linkedin["height"] >= 44
     if viewport == "1280":
         assert abs(pdf["y"] - linkedin["y"]) < 2 and pdf["x"] + pdf["width"] <= linkedin["x"]

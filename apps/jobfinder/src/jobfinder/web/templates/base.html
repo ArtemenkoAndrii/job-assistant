@@ -9,16 +9,23 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="/profiles">Job Finder</a>
-    <nav aria-label="Main">
-      {% for key, label, url in nav %}
-      <a href="{{ url }}"{% if key == current %} aria-current="page"{% endif %}>{{ label }}</a>
-      {% endfor %}
-    </nav>
-    <a class="signout" href="/_gcp_iap/clear_login_cookie">Sign out</a>
+    <div class="container bar">
+      <a class="brand" href="/profiles">Job Finder</a>
+      <nav aria-label="Main">
+        {% for key, label, url in nav %}
+        <a href="{{ url }}"{% if key == current %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      <a class="signout" href="/_gcp_iap/clear_login_cookie">Sign out</a>
+    </div>
   </header>
-  <main>
-    <h1>{% block heading %}{% endblock %}</h1>
+  <main class="container">
+    {% block head %}
+    <div class="page-head">
+      <h1>{% block heading %}{% endblock %}</h1>
+      {% block action %}{% endblock %}
+    </div>
+    {% endblock %}
     {% block content %}{% endblock %}
   </main>
 </body>

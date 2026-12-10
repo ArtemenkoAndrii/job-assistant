@@ -22,10 +22,11 @@
 {% endif %}
 {% if runs %}
 {% macro resume_form(run) %}
-<form method="post" action="/runs/{{ run.id }}/resume">
-  <button class="button secondary" type="submit">Resume run<span class="visually-hidden">: {{ run.profile }}, {{ run.when }}</span></button>
+<form class="inline-form" method="post" action="/runs/{{ run.id }}/resume">
+  <button class="text-button" type="submit">Resume run<span class="visually-hidden">: {{ run.profile }}, {{ run.when }}</span></button>
 </form>
 {% endmacro %}
+<div class="table-card">
 <table class="runs-table">
   <caption class="visually-hidden">Runs, newest first</caption>
   <thead>
@@ -39,22 +40,23 @@
       <td><a href="/runs/{{ run.id }}">{{ run.when }}</a></td>
       <td>{{ run.profile }}</td>
       <td>{{ chip(run.kind, run.status) }}
-        {% if run.reason %}<span class="reason">{{ run.reason }}</span>{% endif %}
-        {% if run.can_resume %}{{ resume_form(run) }}{% endif %}</td>
+        {% if run.reason or run.can_resume %}<div class="reason-line">{% if run.reason %}<span class="reason">{{ run.reason }}</span>{% endif %}
+        {% if run.can_resume %}{{ resume_form(run) }}{% endif %}</div>{% endif %}</td>
       <td class="num">{{ run.matched }}</td><td class="num">{{ run.opened }}</td>
       <td class="num">{{ run.skipped }}</td><td class="num">{{ run.cost }}</td>
     </tr>
     {% endfor %}
   </tbody>
 </table>
+</div>
 <ul class="run-rows">
   {% for run in runs %}
   <li class="row">
     <p class="row-head"><a href="/runs/{{ run.id }}">{{ run.when }}</a> {{ chip(run.kind, run.status) }}</p>
     <p>{{ run.profile }}</p>
     <p>{{ run.matched }} matched · {{ run.opened }} opened · {{ run.skipped }} skipped · {{ run.cost }}</p>
-    {% if run.reason %}<p class="reason">{{ run.reason }}</p>{% endif %}
-    {% if run.can_resume %}{{ resume_form(run) }}{% endif %}
+    {% if run.reason or run.can_resume %}<p class="reason-line">{% if run.reason %}<span class="reason">{{ run.reason }}</span>{% endif %}
+    {% if run.can_resume %}{{ resume_form(run) }}{% endif %}</p>{% endif %}
   </li>
   {% endfor %}
 </ul>

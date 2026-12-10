@@ -61,10 +61,10 @@ def test_ac23_a_card_shows_the_criteria_and_the_last_run_with_a_link(
     runs_repo.finish(run.id, RunStatus.COMPLETED, NOW)
     html = client.get("/profiles", headers=owner_headers).text
     first = card(html, "Profile 0")
-    assert '<p class="criteria">Backend Engineer</p>' in first
-    assert "Last run:" in first and "9 Dec, 15:14 Madrid" in first and "3 matched" in first
-    assert "chip-ok" in first.partition("Last run:")[2]
-    assert f'href="/runs/{run.id}"' in first
+    assert re.search(r'<p class="criteria">Backend Engineer · Created \d+ \w+ \d{4}</p>', first)
+    assert "Last run" in first and "3 matched" in first
+    assert f'href="/runs/{run.id}">9 Dec, 15:14 Madrid' in first  # the date is the link (#132, P2)
+    assert "chip-ok" in first.partition("Last run")[2]
     assert "No runs yet" in card(html, "Profile 1") and "Last run" not in card(html, "Profile 1")
 
 
@@ -116,10 +116,12 @@ def test_ac26_check_results_are_tinted_by_outcome_and_keep_their_text(
     html = client.get("/checks", headers=owner_headers).text
     assert (
         "check-result check-ok" in html
-        and "Passed." in html
-        and "(9 Dec 2026, 15:14 Madrid)" in html
+        and '<strong class="result-label">Passed</strong>' in html
+        and "· 9 Dec, 15:14 Madrid" in html
     )
-    assert "check-result check-bad" in html and "Failed." in html
+    assert (
+        "check-result check-bad" in html and '<strong class="result-label">Failed</strong>' in html
+    )
     assert "✓" in html and "✕" in html  # the symbol is a second cue besides the tint
 
 

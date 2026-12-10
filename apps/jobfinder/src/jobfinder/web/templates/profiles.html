@@ -2,30 +2,34 @@
 {% block title %}Profiles · Job Finder{% endblock %}
 {% block heading %}Profiles{% endblock %}
 {% from "_macros.html" import chip %}
+{% block action %}
+{% if full %}
+<button class="button" type="button" disabled aria-describedby="limit-note">New profile</button>
+{% else %}
+<a class="button button-link" href="/profiles/new">New profile</a>
+{% endif %}
+{% endblock %}
 {% block content %}
-<div class="actions">
-  {% if full %}
-  <button class="button" type="button" disabled aria-describedby="limit-note">New profile</button>
-  {% else %}
-  <a class="button button-link" href="/profiles/new">New profile</a>
-  {% endif %}
-</div>
 {% if full %}
 <p class="notice" id="limit-note">You have reached the maximum of {{ max_profiles }} profiles. Delete one to add another.</p>
 {% endif %}
 {% if not profiles %}
 <p class="empty">No profiles yet. Create one to start.</p>
 {% else %}
-<ul class="cards">
+<ul class="cards profile-cards">
   {% for profile in profiles %}
   <li class="card">
-    <h2>{{ profile.name }}</h2>
-    <p>{{ chip("ok" if profile.active else "muted", "Active" if profile.active else "Inactive") }}
-       Created {{ profile.created_at | madrid_day }}</p>
-    {% if criteria[profile.id] %}<p class="criteria">{{ criteria[profile.id] | join(" · ") }}</p>{% endif %}
+    <div class="profile-row">
+    <div class="profile-main">
+    <div class="title-line">
+      <h2>{{ profile.name }}</h2>
+      {{ chip("ok" if profile.active else "muted", "Active" if profile.active else "Inactive") }}
+    </div>
+    <p class="criteria">{% if criteria[profile.id] %}{{ criteria[profile.id] | join(" · ") }} · {% endif %}Created {{ profile.created_at | madrid_day }}</p>
     {% set last_run = last.get(profile.id) %}
-    <p class="last-run">{% if last_run %}Last run: {{ chip(last_run.kind, last_run.status) }} {{ last_run.when }} · {{ last_run.matched }} matched
-      · <a href="/runs/{{ last_run.id }}">View<span class="visually-hidden"> last run of {{ profile.name }}</span></a>{% else %}No runs yet{% endif %}</p>
+    <p class="last-run">{% if last_run %}Last run <a href="/runs/{{ last_run.id }}">{{ last_run.when }}<span class="visually-hidden"> (last run of {{ profile.name }})</span></a>
+      · {{ chip(last_run.kind, last_run.status) }} · <strong>{{ last_run.matched }} matched</strong>{% else %}No runs yet{% endif %}</p>
+    </div>
     <div class="card-actions">
       {% if profile.id in active %}
       <a class="button button-link" href="/runs/{{ active[profile.id] }}">View run<span class="visually-hidden"> of {{ profile.name }}</span></a>
@@ -41,12 +45,15 @@
       </form>
       <a class="button button-link danger-outline" href="/profiles/{{ profile.id }}/delete">Delete<span class="visually-hidden"> {{ profile.name }}</span></a>
     </div>
+    </div>
     {% if profile.id not in active and not profile.requirements.positions %}<p class="hint" id="nopos-{{ profile.id }}">This profile has no position to search for.</p>{% endif %}
-    {% if not profile.remember_seen %}<p class="hint">Re-opens already-seen vacancies</p>{% endif %}
-    <form class="seen-toggle" method="post" action="/profiles/{{ profile.id }}/remember-seen">
-      <input type="hidden" name="value" value="{{ 'on' if not profile.remember_seen else 'off' }}">
-      <button class="button secondary" type="submit">{{ "Stop re-opening" if not profile.remember_seen else "Re-open seen vacancies" }}<span class="visually-hidden"> {{ profile.name }}</span></button>
-    </form>
+    <div class="seen-row">
+      {% if not profile.remember_seen %}<p class="hint">Re-opens already-seen vacancies</p>{% endif %}
+      <form class="seen-toggle" method="post" action="/profiles/{{ profile.id }}/remember-seen">
+        <input type="hidden" name="value" value="{{ 'on' if not profile.remember_seen else 'off' }}">
+        <button class="text-button" type="submit">{{ "Stop re-opening" if not profile.remember_seen else "Re-open seen vacancies" }}<span class="visually-hidden"> {{ profile.name }}</span></button>
+      </form>
+    </div>
   </li>
   {% endfor %}
 </ul>

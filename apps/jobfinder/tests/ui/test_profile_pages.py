@@ -244,8 +244,9 @@ def test_ac24_the_actions_are_one_row_wide_and_stacked_on_a_phone(browser: Any, 
         if viewport == "1280":
             assert abs(run["y"] - off["y"]) < 2 and abs(run["y"] - delete["y"]) < 2
         else:
-            assert run["y"] + run["height"] <= off["y"] and off["y"] + off["height"] <= delete["y"]
-            assert delete["width"] > 280
+            # Run now across the card, the other two side by side under it (#132).
+            assert run["y"] + run["height"] <= off["y"] and abs(off["y"] - delete["y"]) < 2
+            assert run["width"] > 280 and off["x"] + off["width"] <= delete["x"]
         style = card.get_by_role("link", name="Delete").evaluate(
             "el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderTopWidth]"
         )

@@ -1,0 +1,5 @@
+{% set lead = run.headline.split(" matched ", 1) %}
+<div class="lead" id="run-lead"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <span class="lead-label" aria-hidden="true">Matched</span>
+  <p class="headline"><span class="lead-number">{{ lead[0] }}</span><span class="lead-word"> matched</span> <span class="lead-rest">{{ lead[1] }}</span></p>
+</div>

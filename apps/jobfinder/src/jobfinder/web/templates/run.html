@@ -1,12 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Run · Job Finder{% endblock %}
-{% block heading %}Run: {{ run.profile_name }}{% endblock %}
+{% block head %}
+<div class="page-head run-head">
+  <p class="crumbs"><a class="back" href="/runs">Runs</a> <span aria-hidden="true">/</span> {{ run.when }}</p>
+  <h1>{{ run.profile_name }}</h1>
+</div>
+{% endblock %}
 {% block content %}
-<p class="crumbs"><a class="back" href="/runs">Runs</a> <span aria-hidden="true">/</span> {{ run.when }}</p>
 {% include "_run_status.html" %}
-<details class="counts-disclosure">
-  <summary>All counts</summary>
-  {% include "_run_counts.html" %}
-</details>
+<section class="card summary" aria-label="Summary">
+  {% include "_run_lead.html" %}
+  <details class="counts-disclosure">
+    <summary>All counts</summary>
+    {% include "_run_counts.html" %}
+  </details>
+</section>
 {% include "_run_vacancies.html" %}
 {% endblock %}
