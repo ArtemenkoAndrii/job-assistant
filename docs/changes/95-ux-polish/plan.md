@@ -50,7 +50,7 @@ Steps: (1) `uv add tzdata`, run `scripts/audit.sh` offline-skip note; (2) `local
 | `src/jobfinder/web/templates/_run_body.html` | deleted (replaced by the two fragments) |
 | `src/jobfinder/web/templates/_vacancy_card.html` | new: header, actions row (Download PDF, Open on LinkedIn, outside `<details>`), *Tailored resume* then *Employer details*, both closed; resume block in PDF order, notes in a tinted box |
 | `src/jobfinder/web/static/app.css` | tabs, headline, strip + counts disclosure (visible ≥ 48rem), `.card-actions` (flex ≥ 48rem, grid below, 44 px), compact rows, notes box; `@media (min-width: 80rem), print` becomes `@media print` with ▸ hidden (R19 print part) |
-| `tests/unit/test_run_view.py`, `test_run_routes.py` | new/updated: tab selection and unknown tab, headline, duration, chips per resume state, re-filter vs hard-filter wording over both paths, fragments and `HX-Trigger`, no polling on start error, 404, no resume text in the URL or the request log (AC5, AC7–AC13, AC16–AC19, AC31) |
+| `tests/unit/test_run_page.py`, `test_web_runs.py` | new/updated: tab selection and unknown tab, headline, duration, chips per resume state, re-filter vs hard-filter wording over both paths, fragments and `HX-Trigger`, no polling on start error, 404, no resume text in the URL or the request log (AC5, AC7–AC13, AC16–AC19, AC31) |
 | `tests/ui/test_run_pages.py` | updated states + no-JS context (`java_script_enabled=False`) for tabs and disclosures; open disclosure survives a status poll; layout at 360/768/1280 (AC6, AC12, AC14, AC15, AC16, AC28 print, AC29, AC30) |
 
 Steps: (1) view model + unit tests first; (2) routes + fragment tests; (3) templates and CSS; (4) UI tests incl. open-`details`-survives-poll and print emulation; (5) lint/test/build, screenshots of every run state.
@@ -96,9 +96,9 @@ Per PR: `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` pasted in the P
 | AC1, AC2 | `tests/unit/test_localtime.py` (winter and summer; grep-style test that no view formats UTC) |
 | AC3, AC4 | `tests/unit/test_chips.py`, `tests/unit/test_pages.py`; contrast ≥ 4.5:1 of every chip kind: `tests/unit/test_chip_contrast.py` |
 | AC1 (in the image) | the new `ci.yml` step: 2026-07-09 14:14 UTC → 16:14 Madrid in `jobfinder:ci` |
-| AC5, AC7, AC8, AC13 | `tests/unit/test_run_view.py` |
+| AC5, AC7, AC8, AC13 | `tests/unit/test_run_page.py` |
 | AC6, AC12, AC14, AC15, AC28 | `tests/ui/test_run_pages.py` (viewport sizes, print media, element boxes) |
-| AC9–AC11, AC19 | `tests/unit/test_run_routes.py` + `test_run_view.py` |
+| AC9–AC11, AC19 | `tests/unit/test_run_page.py` + `test_web_runs.py` |
 | AC16, AC17, AC18 | unit (headers, attributes) + UI (open `details` survives a poll) |
 | AC20–AC22 | `tests/unit/test_run_routes.py`, `tests/ui/test_run_pages.py` |
 | AC23–AC27 | `tests/unit/test_profiles_page.py`, `tests/ui/test_profile_pages.py` |
@@ -113,4 +113,5 @@ Docs touched: `docs/requirements/use-cases.md` UC-10 ("Built in #95" line), `doc
 - **PR 2, counts outside the polled region.** The "All counts" `<details>` sits between the status part and the vacancy part, in the page only; `_run_counts.html` holds the `<dl id="run-counts">`. The status response carries the same `<dl>` with `hx-swap-oob="true"`, so a poll updates the numbers but never collapses a disclosure the owner opened on a phone. New files: `_run_counts.html`; `_run_status.html` no longer holds the counts.
 - **PR 2, re-filter wording.** A `salary` skip is the re-filter when the vacancy has no own salary, and a vacancy with no stored `fields` counts as having none (a hard skip always has fields). This is the spec's rule plus the `fields is None` case, which the existing test fixture uses.
 - **PR 2, tab labels.** Tab links use a smaller font and tighter padding below 48rem so three tabs with counts fit the 360 px column (a UI test checks it).
+- **PR 2, tests.** Unit tests of the new view and fragments are in the new `tests/unit/test_run_page.py` (not `test_run_view.py` / `test_run_routes.py`) and in the updated `tests/unit/test_web_runs.py`; the UI states gain `run-start-error`, so AC29 covers it.
 - **PR 2, buttons.** *Download PDF* is the filled primary button of the card, *Open on LinkedIn* the outlined one. Not opened rows are compact rows without actions.

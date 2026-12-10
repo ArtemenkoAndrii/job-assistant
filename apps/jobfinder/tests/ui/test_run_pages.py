@@ -194,6 +194,13 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
     def finished(page: Any) -> None:
         page.goto(f"{live.base}/runs/{run_in(RunStatus.COMPLETED)}")
 
+    def start_error(page: Any) -> None:
+        add_profile(live, 0, active=True)
+        run, _ = live.runs.create_search_run("p0", NOW, remember_seen=True)
+        live.runs.set_start_error(run.id)
+        page.goto(f"{live.base}/runs/{run.id}")
+        assert page.locator("text=The worker could not be started.").count() == 1
+
     def listing(page: Any) -> None:
         run_in(RunStatus.COMPLETED)
         page.goto(f"{live.base}/runs")
@@ -210,6 +217,7 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
         "run-blocked": blocked,
         "run-finished": finished,
         "run-finished-off": finished_off,
+        "run-start-error": start_error,
         "runs-list": listing,
         "profiles-with-runs": profiles,
     }
@@ -220,6 +228,7 @@ STATE_NAMES = [
     "run-blocked",
     "run-finished",
     "run-finished-off",
+    "run-start-error",
     "runs-list",
     "profiles-with-runs",
 ]
