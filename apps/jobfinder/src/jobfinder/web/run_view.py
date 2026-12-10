@@ -191,9 +191,11 @@ class TabView:
 
 
 @dataclass(frozen=True)
-class RunView:
+class StatusView:
+    """What the polled status part shows. It needs the run alone: no vacancy, dossier or resume is
+    read on a poll (spec #95, Security, privacy and cost)."""
+
     id: str
-    profile_name: str
     status: RunStatus
     status_text: str
     status_kind: str
@@ -208,6 +210,11 @@ class RunView:
     start_error: bool
     remember_seen: bool
     can_resume: bool
+
+
+@dataclass(frozen=True)
+class RunView(StatusView):
+    profile_name: str
     tab: str
     tabs: list[TabView]
     rows: list[VacancyRow]  # the vacancies of the selected tab
@@ -432,6 +439,35 @@ def counts_strip(run: Run) -> list[tuple[str, str]]:
     return [*strip, ("Cost", f"${sum(run.cost_by_step.values()):.4f}")]
 
 
+def status_view(run: Run, now: datetime | None = None) -> StatusView:
+    """The status part of the page, built from the run only."""
+    reason = run.reason
+    reason_text = REASON_TEXT.get(reason) if reason and run.status != RunStatus.COMPLETED else None
+    action = None
+    if run.status == RunStatus.BLOCKED:
+        action = ACTION_TEXT.get(reason, DEFAULT_ACTION) if reason else DEFAULT_ACTION
+    elif run.status in (RunStatus.FAILED, RunStatus.STOPPED) and reason == Reason.BUDGET:
+        action = ACTION_TEXT[Reason.BUDGET]
+    start_error = run.start_error and run.status == RunStatus.QUEUED
+    return StatusView(
+        id=run.id,
+        status=run.status,
+        status_text=STATUS_TEXT[run.status],
+        status_kind=STATUS_KIND[run.status],
+        reason_text=reason_text,
+        action_text=action,
+        headline=_headline(run),
+        strip=counts_strip(run),
+        when=when(run.created_at),
+        duration=duration_text(run, now or datetime.now(UTC)),
+        active=run.active,
+        polling=run.active and not start_error,
+        start_error=start_error,
+        remember_seen=run.remember_seen,
+        can_resume=run.status == RunStatus.BLOCKED,
+    )
+
+
 def run_view(
     run: Run,
     profile_name: str | None,
@@ -445,36 +481,14 @@ def run_view(
     by_id = {d.id: d for d in dossiers or []}
     resumes_by_id = {r.id: r for r in resumes or []}
     ordered = sorted(vacancies, key=lambda v: v.created_at)
-    reason = run.reason
-    reason_text = REASON_TEXT.get(reason) if reason and run.status != RunStatus.COMPLETED else None
-    action = None
-    if run.status == RunStatus.BLOCKED:
-        action = ACTION_TEXT.get(reason, DEFAULT_ACTION) if reason else DEFAULT_ACTION
-    elif run.status in (RunStatus.FAILED, RunStatus.STOPPED) and reason == Reason.BUDGET:
-        action = ACTION_TEXT[Reason.BUDGET]
     selected = select_tab(tab)
     shown = {
         key: [row(v, by_id, resumes_by_id, run.active, now) for v in ordered if v.status == status]
         for key, status in TAB_STATUS.items()
     }
-    start_error = run.start_error and run.status == RunStatus.QUEUED
     return RunView(
-        id=run.id,
+        **vars(status_view(run, now)),
         profile_name=profile_name or "Deleted profile",
-        status=run.status,
-        status_text=STATUS_TEXT[run.status],
-        status_kind=STATUS_KIND[run.status],
-        reason_text=reason_text,
-        action_text=action,
-        headline=_headline(run),
-        strip=counts_strip(run),
-        when=when(run.created_at),
-        duration=duration_text(run, now),
-        active=run.active,
-        polling=run.active and not start_error,
-        start_error=start_error,
-        remember_seen=run.remember_seen,
-        can_resume=run.status == RunStatus.BLOCKED,
         tab=selected,
         tabs=[TabView(k, label, len(shown[k]), k == selected) for k, label in TABS],
         rows=shown[selected],
