@@ -40,6 +40,7 @@ class CheckView:
     status_text: str
     symbol: str
     busy: bool
+    tone: str = "neutral"  # the tint of the result: ok, bad or neutral
 
 
 def _when(moment: datetime | None) -> str:
@@ -72,7 +73,8 @@ def _view(kind: RunKind, run: Run | None) -> CheckView:
             symbol = "✕"
             reason = run.reason or Reason.INTERNAL_ERROR
             text = f"Failed. {REASON_TEXT[reason]}{_when(run.finished_at)}"
-    return CheckView(kind.value, title, description, button, text, symbol, busy)
+    tone = {"✓": "ok", "✕": "bad"}.get(symbol, "neutral")
+    return CheckView(kind.value, title, description, button, text, symbol, busy, tone)
 
 
 def checks_context(runs: RunRepository) -> dict[str, object]:

@@ -36,9 +36,11 @@ from jobfinder.domain.profiles import (
 )
 from jobfinder.llm.extraction import ExtractionError, extract_both
 from jobfinder.storage.profiles_repo import ProfileLimitReached
+from jobfinder.web import localtime
 from jobfinder.web.pages import page
 from jobfinder.web.preview_view import NOT_FOUND, NOT_MENTIONED, requirement_rows, resume_rows
-from jobfinder.web.runs import active_runs
+from jobfinder.web.run_view import STATUS_KIND, STATUS_TEXT
+from jobfinder.web.runs import RECENT_LIMIT, active_by_profile, last_by_profile
 
 log = logging.getLogger(__name__)
 
@@ -156,14 +158,57 @@ def _fragment(request: Request, context: dict[str, object]) -> HTMLResponse:
     return request.app.state.templates.TemplateResponse(request, "_preview.html", context)
 
 
+WORK_MODE_TEXT = {"remote": "Remote", "hybrid": "Hybrid", "on_site": "On-site"}
+SHOWN_ITEMS = 3
+
+
+def _listed(items: list[str]) -> str:
+    shown = ", ".join(items[:SHOWN_ITEMS])
+    more = len(items) - SHOWN_ITEMS
+    return f"{shown} +{more} more" if more > 0 else shown
+
+
+def criteria(requirements: RequirementsFields) -> list[str]:
+    """The key criteria of a profile for its card: positions, work mode, locations, minimum pay.
+    What the profile does not state is left out."""
+    parts = []
+    if requirements.positions:
+        parts.append(_listed(list(requirements.positions)))
+    if requirements.work_mode:
+        parts.append(
+            ", ".join(WORK_MODE_TEXT.get(m.value, m.value) for m in requirements.work_mode)
+        )
+    if requirements.locations:
+        parts.append(_listed(list(requirements.locations)))
+    salary = requirements.salary
+    if salary.min is not None:
+        unit = f" {salary.currency}" if salary.currency else ""
+        period = f" per {salary.period.value}" if salary.period else ""
+        parts.append(f"from {salary.min:,}{unit}{period}")
+    return parts
+
+
 @router.get("/profiles", response_class=HTMLResponse)
 async def profiles_page(request: Request) -> HTMLResponse:
     found = await asyncio.to_thread(request.app.state.profiles.list)
+    recent = await asyncio.to_thread(request.app.state.runs.list_recent, RECENT_LIMIT)
+    last = {
+        pid: {
+            "id": run.id,
+            "when": localtime.short(run.created_at),
+            "status": STATUS_TEXT[run.status],
+            "kind": STATUS_KIND[run.status],
+            "matched": run.counters.get("matched", 0),
+        }
+        for pid, run in last_by_profile(recent).items()
+    }
     context = {
         "profiles": found,
         "full": len(found) >= MAX_PROFILES,
         "max_profiles": MAX_PROFILES,
-        "active": {pid: r.id for pid, r in active_runs(request).items()},
+        "active": {pid: r.id for pid, r in active_by_profile(recent).items()},
+        "last": last,
+        "criteria": {p.id: criteria(p.requirements) for p in found},
     }
     return page(request, "profiles.html", "profiles", context)
 

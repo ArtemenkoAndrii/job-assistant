@@ -169,3 +169,82 @@ def test_ac55_activate_and_delete_are_one_tap_on_a_phone_card(browser: Any, live
     card.get_by_role("button", name="Deactivate").click()
     page.wait_for_selector("text=Inactive")
     assert live.profiles.get("p0").active is False  # type: ignore[union-attr]
+
+
+def settings_page(browser: Any, live: Live, viewport: str) -> Any:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    page.goto(f"{live.base}/settings")
+    return page
+
+
+def test_ac24_the_actions_are_one_row_wide_and_stacked_on_a_phone(browser: Any, live: Live) -> None:
+    for viewport in ("1280", "360"):
+        page = open_page(browser, *VIEWPORTS[viewport])
+        add_profile(live, 0, active=True)
+        page.goto(f"{live.base}/profiles")
+        card = page.locator(".card").first
+        run = card.get_by_role("button", name="Run now").bounding_box()
+        off = card.get_by_role("button", name="Deactivate").bounding_box()
+        delete = card.get_by_role("link", name="Delete").bounding_box()
+        assert run and off and delete
+        assert min(run["height"], off["height"], delete["height"]) >= 44
+        if viewport == "1280":
+            assert abs(run["y"] - off["y"]) < 2 and abs(run["y"] - delete["y"]) < 2
+        else:
+            assert run["y"] + run["height"] <= off["y"] and off["y"] + off["height"] <= delete["y"]
+            assert delete["width"] > 280
+        style = card.get_by_role("link", name="Delete").evaluate(
+            "el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderTopWidth]"
+        )
+        assert style == ["rgb(255, 255, 255)", "2px"]  # outlined, not a filled red button
+        assert (
+            card.get_by_role("button", name="Run now").evaluate(
+                "el => getComputedStyle(el).backgroundColor"
+            )
+            != "rgb(255, 255, 255)"
+        )
+        for profile in live.profiles.list():
+            live.profiles.delete(profile.id)
+
+
+def test_ac25_save_shares_the_row_with_the_email_field_wide_and_stacks_on_a_phone(
+    browser: Any, live: Live
+) -> None:
+    wide = settings_page(browser, live, "1280")
+    field, save = (
+        wide.locator("#email").bounding_box(),
+        wide.get_by_role("button", name="Save").bounding_box(),
+    )
+    assert (
+        field
+        and save
+        and field["y"] < save["y"] + save["height"]
+        and save["y"] < field["y"] + field["height"]
+    )
+    assert save["width"] < 200  # not stretched over the form
+    phone = settings_page(browser, live, "360")
+    field, save = (
+        phone.locator("#email").bounding_box(),
+        phone.get_by_role("button", name="Save").bounding_box(),
+    )
+    assert field and save and save["y"] >= field["y"] + field["height"]
+
+
+def test_ac27_a_source_link_is_a_44_px_target_without_a_tall_gap(browser: Any, live: Live) -> None:
+    from tests.ui import test_run_pages as run_pages
+
+    page = open_page(browser, *VIEWPORTS["1280"])
+    run_pages.states(live)["run-finished"](page)
+    page.locator("details.dossier-disclosure summary").click()
+    measured = page.evaluate(
+        """() => [...document.querySelectorAll('.dossier dd')]
+          .filter(dd => dd.querySelector('a'))
+          .map(dd => ({link: dd.querySelector('a').getBoundingClientRect().height,
+                       dd: dd.getBoundingClientRect().height,
+                       lines: Math.round(dd.getClientRects()[0].height / 24)}))"""
+    )
+    assert measured
+    assert all(m["link"] >= 44 for m in measured), measured
+    # The facts are whole text lines high (24 px each): the target adds no gap before the next line.
+    assert all(abs(m["dd"] / 24 - round(m["dd"] / 24)) < 0.05 for m in measured), measured
+    assert any(m["dd"] <= 30 for m in measured), measured  # a one-line fact is one line high

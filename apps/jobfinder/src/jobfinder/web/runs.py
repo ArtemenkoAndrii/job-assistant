@@ -22,11 +22,26 @@ router = APIRouter()
 LIST_LIMIT = 20
 
 
+RECENT_LIMIT = 50
+
+
 def active_runs(request: Request) -> dict[str, Run]:
     """The queued or running search run of each profile (at most one each)."""
-    return {
-        r.profile_id: r for r in request.app.state.runs.list_recent(50) if r.profile_id and r.active
-    }
+    return active_by_profile(request.app.state.runs.list_recent(RECENT_LIMIT))
+
+
+def active_by_profile(recent: list[Run]) -> dict[str, Run]:
+    return {r.profile_id: r for r in recent if r.profile_id and r.active}
+
+
+def last_by_profile(recent: list[Run]) -> dict[str, Run]:
+    """The newest of the recent runs of each profile (`list_recent` is newest first). A profile
+    whose last run is older than the recent ones has none here (spec #95, accepted)."""
+    last: dict[str, Run] = {}
+    for run in recent:
+        if run.profile_id and run.profile_id not in last:
+            last[run.profile_id] = run
+    return last
 
 
 def _start_worker(request: Request, run: Run) -> None:

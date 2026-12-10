@@ -22,25 +22,31 @@
     <h2>{{ profile.name }}</h2>
     <p>{{ chip("ok" if profile.active else "muted", "Active" if profile.active else "Inactive") }}
        Created {{ profile.created_at | madrid_day }}</p>
-    {% if profile.id in active %}
-    <a class="button button-link" href="/runs/{{ active[profile.id] }}">View run<span class="visually-hidden"> of {{ profile.name }}</span></a>
-    {% elif not profile.requirements.positions %}
-    <button class="button" type="button" disabled aria-describedby="nopos-{{ profile.id }}">Run now<span class="visually-hidden"> {{ profile.name }}</span></button>
-    <p class="hint" id="nopos-{{ profile.id }}">This profile has no position to search for.</p>
-    {% else %}
-    <form method="post" action="/profiles/{{ profile.id }}/runs">
-      <button class="button" type="submit">Run now<span class="visually-hidden"> {{ profile.name }}</span></button>
-    </form>
-    {% endif %}
+    {% if criteria[profile.id] %}<p class="criteria">{{ criteria[profile.id] | join(" · ") }}</p>{% endif %}
+    {% set last_run = last.get(profile.id) %}
+    <p class="last-run">{% if last_run %}Last run: {{ chip(last_run.kind, last_run.status) }} {{ last_run.when }} · {{ last_run.matched }} matched
+      · <a href="/runs/{{ last_run.id }}">View<span class="visually-hidden"> last run of {{ profile.name }}</span></a>{% else %}No runs yet{% endif %}</p>
+    <div class="card-actions">
+      {% if profile.id in active %}
+      <a class="button button-link" href="/runs/{{ active[profile.id] }}">View run<span class="visually-hidden"> of {{ profile.name }}</span></a>
+      {% elif not profile.requirements.positions %}
+      <button class="button" type="button" disabled aria-describedby="nopos-{{ profile.id }}">Run now<span class="visually-hidden"> {{ profile.name }}</span></button>
+      {% else %}
+      <form method="post" action="/profiles/{{ profile.id }}/runs">
+        <button class="button" type="submit">Run now<span class="visually-hidden"> {{ profile.name }}</span></button>
+      </form>
+      {% endif %}
+      <form method="post" action="/profiles/{{ profile.id }}/{{ 'deactivate' if profile.active else 'activate' }}">
+        <button class="button secondary" type="submit">{{ "Deactivate" if profile.active else "Activate" }}<span class="visually-hidden"> {{ profile.name }}</span></button>
+      </form>
+      <a class="button button-link danger-outline" href="/profiles/{{ profile.id }}/delete">Delete<span class="visually-hidden"> {{ profile.name }}</span></a>
+    </div>
+    {% if profile.id not in active and not profile.requirements.positions %}<p class="hint" id="nopos-{{ profile.id }}">This profile has no position to search for.</p>{% endif %}
     {% if not profile.remember_seen %}<p class="hint">Re-opens already-seen vacancies</p>{% endif %}
-    <form method="post" action="/profiles/{{ profile.id }}/remember-seen">
+    <form class="seen-toggle" method="post" action="/profiles/{{ profile.id }}/remember-seen">
       <input type="hidden" name="value" value="{{ 'on' if not profile.remember_seen else 'off' }}">
       <button class="button secondary" type="submit">{{ "Stop re-opening" if not profile.remember_seen else "Re-open seen vacancies" }}<span class="visually-hidden"> {{ profile.name }}</span></button>
     </form>
-    <form method="post" action="/profiles/{{ profile.id }}/{{ 'deactivate' if profile.active else 'activate' }}">
-      <button class="button secondary" type="submit">{{ "Deactivate" if profile.active else "Activate" }}<span class="visually-hidden"> {{ profile.name }}</span></button>
-    </form>
-    <a class="button button-link danger" href="/profiles/{{ profile.id }}/delete">Delete<span class="visually-hidden"> {{ profile.name }}</span></a>
   </li>
   {% endfor %}
 </ul>
