@@ -83,3 +83,7 @@ jobs:
 
       - name: Render a PDF in the image under the real limits
         run: docker run --rm --memory=512m --cpus=1 -e JOBFINDER_ENVIRONMENT=dev jobfinder:ci python -m jobfinder.pdf.smoke
+
+      - name: Check the time zone data in the image
+        run: |
+          docker run --rm jobfinder:ci python -c "from datetime import datetime, UTC; from zoneinfo import ZoneInfo; t = datetime(2026, 7, 9, 14, 14, tzinfo=UTC).astimezone(ZoneInfo('Europe/Madrid')); assert (t.hour, t.minute) == (16, 14), t"
