@@ -110,4 +110,7 @@ Docs touched: `docs/requirements/use-cases.md` UC-10 ("Built in #95" line), `doc
 
 ## Divergence log
 
-<Filled during implementation.>
+- **PR 2, counts outside the polled region.** The "All counts" `<details>` sits between the status part and the vacancy part, in the page only; `_run_counts.html` holds the `<dl id="run-counts">`. The status response carries the same `<dl>` with `hx-swap-oob="true"`, so a poll updates the numbers but never collapses a disclosure the owner opened on a phone. New files: `_run_counts.html`; `_run_status.html` no longer holds the counts.
+- **PR 2, re-filter wording.** A `salary` skip is the re-filter when the vacancy has no own salary, and a vacancy with no stored `fields` counts as having none (a hard skip always has fields). This is the spec's rule plus the `fields is None` case, which the existing test fixture uses.
+- **PR 2, tab labels.** Tab links use a smaller font and tighter padding below 48rem so three tabs with counts fit the 360 px column (a UI test checks it).
+- **PR 2, buttons.** *Download PDF* is the filled primary button of the card, *Open on LinkedIn* the outlined one. Not opened rows are compact rows without actions.

@@ -1,0 +1,5 @@
+<dl class="counts" id="run-counts"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for label, value in run.strip %}
+  <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+  {% endfor %}
+</dl>

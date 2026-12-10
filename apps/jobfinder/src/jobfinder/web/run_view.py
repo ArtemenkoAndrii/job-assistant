@@ -6,7 +6,7 @@ digits only and the fixed LinkedIn address; the stored link is never trusted.
 
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from jobfinder.domain.dossiers import DossierFact, SalaryBasis, SalaryEstimate, StoredDossier
@@ -87,14 +87,25 @@ DOSSIER_STATUS_TEXT = {
 DOSSIER_EXPIRED_TEXT = "Employer details expired"  # a dossier lives 90 days, a vacancy 12 months
 NOTHING_FOUND = "Nothing found"
 
-RESUME_STATUS_TEXT = {
-    ResumeStatus.FAILED: "Resume could not be completed",
-    ResumeStatus.SKIPPED_LIMIT: "Resume not prepared this run",
+# The resume chip of a matched vacancy: (kind, text), text plus dot (spec #95, R12).
+RESUME_STATUS_CHIP = {
+    ResumeStatus.FAILED: ("muted", "Could not be completed"),
+    ResumeStatus.SKIPPED_LIMIT: ("muted", "Not prepared this run"),
 }
-RESUME_NOT_REACHED_TEXT = "Resume not prepared this run"  # no status on a finished run
-RESUME_EXPIRED_TEXT = "Tailored resume expired"  # a resume lives 90 days, a vacancy 12 months
-NOT_TRUTHFUL_TEXT = "Resume could not be made truthful"
-RESUME_NOTES_TEXT = "Resume prepared; the reviewer left notes"
+RESUME_NOT_REACHED_CHIP = ("muted", "Not prepared this run")  # no status on a finished run
+RESUME_EXPIRED_CHIP = ("muted", "Expired")  # a resume lives 90 days, a vacancy 12 months
+NOT_TRUTHFUL_CHIP = ("warn", "Not made truthful")
+RESUME_NOTES_CHIP = ("warn", "Reviewer notes")
+RESUME_READY_CHIP = ("ok", "Resume ready")
+# The dossier re-filter and the hard salary filter share a reason code; the re-filter's words.
+REFILTER_REASON_TEXT = "Estimated pay below your minimum (employer research)"
+
+TABS = (("matched", "Matched"), ("skipped", "Skipped"), ("failed", "Failed"))
+TAB_STATUS = {
+    "matched": VacancyStatus.MATCHED,
+    "skipped": VacancyStatus.SKIPPED_BY_FILTER,
+    "failed": VacancyStatus.FAILED,
+}
 
 COUNTS = (
     ("cards", "Cards read"),
@@ -166,9 +177,17 @@ class VacancyRow:
     dossier: DossierView | None = None
     dossier_note: str | None = None
     resume: ResumeView | None = None
-    resume_note: str | None = None  # one plain line instead of a disclosure
-    resume_warning: str | None = None  # visible when the disclosure is closed
+    resume_chip: tuple[str, str] | None = None  # (kind, text) next to the vacancy status
+    resume_codes: str | None = None  # the reviewer's issue codes when no resume was kept
     resume_pdf_link: str | None = None  # the PDF download, only while `pdf_available` (#30)
+
+
+@dataclass(frozen=True)
+class TabView:
+    key: str
+    label: str
+    count: int
+    current: bool
 
 
 @dataclass(frozen=True)
@@ -180,14 +199,19 @@ class RunView:
     status_kind: str
     reason_text: str | None
     action_text: str | None
-    counts: list[tuple[str, int]]
-    cost: str
+    headline: str  # "3 matched of 9 opened · 2 resumes ready"
+    strip: list[tuple[str, str]]  # every count but Matched, then Cost
     when: str
+    duration: str | None
     active: bool
+    polling: bool  # active, and the worker did start
     start_error: bool
     remember_seen: bool
     can_resume: bool
-    opened: list[VacancyRow]
+    tab: str
+    tabs: list[TabView]
+    rows: list[VacancyRow]  # the vacancies of the selected tab
+    empty_text: str
     not_opened: list[VacancyRow]
 
 
@@ -298,29 +322,42 @@ def resume_view(stored: StoredResume, resume: TailoredResume) -> ResumeView:
 
 def _resume_parts(
     vacancy: Vacancy, resumes: dict[str, StoredResume], run_active: bool, now: datetime
-) -> tuple[ResumeView | None, str | None, str | None, str | None]:
-    """The disclosure, the one-line note, the closed-state warning and the PDF link of a matched
-    vacancy. A resume past `expire_at` that the TTL has not removed yet counts as expired (#30)."""
+) -> tuple[ResumeView | None, tuple[str, str] | None, str | None, str | None]:
+    """The disclosure, the chip, the issue codes and the PDF link of a matched vacancy. A resume
+    past `expire_at` that the TTL has not removed yet counts as expired (#30)."""
     if vacancy.status != VacancyStatus.MATCHED:
         return None, None, None, None
     status = vacancy.resume_status
     if status is None:
-        return None, (None if run_active else RESUME_NOT_REACHED_TEXT), None, None
-    if status in RESUME_STATUS_TEXT:
-        return None, RESUME_STATUS_TEXT[status], None, None
+        return None, (None if run_active else RESUME_NOT_REACHED_CHIP), None, None
+    if status in RESUME_STATUS_CHIP:
+        return None, RESUME_STATUS_CHIP[status], None, None
     stored = resumes.get(vacancy.resume_id or "")
     if stored is None or stored.expire_at <= now:
-        return None, RESUME_EXPIRED_TEXT, None, None  # a line, not an error
+        return None, RESUME_EXPIRED_CHIP, None, None  # a chip, not an error
     if status == ResumeStatus.NOT_TRUTHFUL or stored.resume is None:
         codes = "; ".join(i.code for i in stored.issues)
-        return None, f"{NOT_TRUTHFUL_TEXT}: {codes}" if codes else NOT_TRUTHFUL_TEXT, None, None
+        return None, NOT_TRUTHFUL_CHIP, codes or None, None
     view = resume_view(stored, stored.resume)
     link = (
         f"/runs/{vacancy.run_id}/vacancies/{vacancy.id}/resume.pdf"
         if pdf_available(vacancy, stored, now)
         else None
     )
-    return view, None, RESUME_NOTES_TEXT if view.notes else None, link
+    return view, RESUME_NOTES_CHIP if view.notes else RESUME_READY_CHIP, None, link
+
+
+def _reason_text(vacancy: Vacancy) -> str | None:
+    """The words for a skip or failure. The dossier re-filter and the hard salary filter both store
+    `salary`; a hard skip needs a salary stated on the vacancy and the re-filter acts only without
+    one, so a `salary` skip with no salary of its own is the re-filter (spec #95)."""
+    if vacancy.status == VacancyStatus.SKIPPED_BY_FILTER and vacancy.reason == SkipReason.SALARY:
+        own = vacancy.fields is not None and (
+            vacancy.fields.salary.min is not None or vacancy.fields.salary.max is not None
+        )
+        if not own:
+            return REFILTER_REASON_TEXT
+    return VACANCY_REASON_TEXT.get(vacancy.reason or "")
 
 
 def row(
@@ -330,24 +367,23 @@ def row(
     run_active: bool = False,
     now: datetime | None = None,
 ) -> VacancyRow:
-    reason = VACANCY_REASON_TEXT.get(vacancy.reason or "")
     dossier, note = _dossier_parts(vacancy, dossiers or {})
-    resume, resume_note, resume_warning, pdf_link = _resume_parts(
+    resume, chip, codes, pdf_link = _resume_parts(
         vacancy, resumes or {}, run_active, now or datetime.now(UTC)
     )
     return VacancyRow(
         dossier=dossier,
         dossier_note=note,
         resume=resume,
-        resume_note=resume_note,
-        resume_warning=resume_warning,
+        resume_chip=chip,
+        resume_codes=codes,
         resume_pdf_link=pdf_link,
         title=vacancy.title,
         company=vacancy.company,
         location=vacancy.location,
         status=VACANCY_STATUS_TEXT[vacancy.status],
         status_kind=VACANCY_KIND[vacancy.status],
-        reason=reason,
+        reason=_reason_text(vacancy),
         link=safe_link(vacancy.job_id),
     )
 
@@ -356,13 +392,56 @@ def when(moment: datetime) -> str:
     return localtime.long(moment)
 
 
+def select_tab(value: str | None) -> str:
+    """The tab named in `?tab=`; anything else shows Matched."""
+    return value if value in TAB_STATUS else "matched"
+
+
+def _minutes(delta: timedelta) -> str:
+    minutes = int(delta.total_seconds() // 60)
+    if minutes < 1:
+        return "under 1 min"
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} h {rest} min" if hours else f"{minutes} min"
+
+
+def duration_text(run: Run, now: datetime) -> str | None:
+    """The run's length: "took 7 min" once finished, "running for 3 min" while it runs."""
+    if run.started_at is None:
+        return None
+    if run.finished_at is not None:
+        return f"took {_minutes(run.finished_at - run.started_at)}"
+    if run.status == RunStatus.RUNNING:
+        return f"running for {_minutes(now - run.started_at)}"
+    return None
+
+
+def _headline(run: Run) -> str:
+    counters = run.counters
+    ready = counters.get("resumes_prepared", 0)
+    noun = "resume" if ready == 1 else "resumes"
+    return (
+        f"{counters.get('matched', 0)} matched of {counters.get('opened', 0)} opened"
+        f" · {ready} {noun} ready"
+    )
+
+
+def counts_strip(run: Run) -> list[tuple[str, str]]:
+    """Every count but Matched (it leads the page), then the cost."""
+    strip = [(label, str(run.counters.get(key, 0))) for key, label in COUNTS if key != "matched"]
+    return [*strip, ("Cost", f"${sum(run.cost_by_step.values()):.4f}")]
+
+
 def run_view(
     run: Run,
     profile_name: str | None,
     vacancies: list[Vacancy],
     dossiers: list[StoredDossier] | None = None,
     resumes: list[StoredResume] | None = None,
+    tab: str | None = None,
+    now: datetime | None = None,
 ) -> RunView:
+    now = now or datetime.now(UTC)
     by_id = {d.id: d for d in dossiers or []}
     resumes_by_id = {r.id: r for r in resumes or []}
     ordered = sorted(vacancies, key=lambda v: v.created_at)
@@ -373,7 +452,12 @@ def run_view(
         action = ACTION_TEXT.get(reason, DEFAULT_ACTION) if reason else DEFAULT_ACTION
     elif run.status in (RunStatus.FAILED, RunStatus.STOPPED) and reason == Reason.BUDGET:
         action = ACTION_TEXT[Reason.BUDGET]
-    counts = [(label, run.counters.get(key, 0)) for key, label in COUNTS]
+    selected = select_tab(tab)
+    shown = {
+        key: [row(v, by_id, resumes_by_id, run.active, now) for v in ordered if v.status == status]
+        for key, status in TAB_STATUS.items()
+    }
+    start_error = run.start_error and run.status == RunStatus.QUEUED
     return RunView(
         id=run.id,
         profile_name=profile_name or "Deleted profile",
@@ -382,20 +466,25 @@ def run_view(
         status_kind=STATUS_KIND[run.status],
         reason_text=reason_text,
         action_text=action,
-        counts=counts,
-        cost=f"${sum(run.cost_by_step.values()):.4f}",
+        headline=_headline(run),
+        strip=counts_strip(run),
         when=when(run.created_at),
+        duration=duration_text(run, now),
         active=run.active,
-        start_error=run.start_error and run.status == RunStatus.QUEUED,
+        polling=run.active and not start_error,
+        start_error=start_error,
         remember_seen=run.remember_seen,
         can_resume=run.status == RunStatus.BLOCKED,
-        opened=[
-            row(v, by_id, resumes_by_id, run.active)
-            for v in ordered
-            if v.status != VacancyStatus.FOUND
-        ],
+        tab=selected,
+        tabs=[TabView(k, label, len(shown[k]), k == selected) for k, label in TABS],
+        rows=shown[selected],
+        empty_text=(
+            "None yet."
+            if run.active
+            else f"No {dict(TABS)[selected].lower()} vacancies in this run."
+        ),
         not_opened=[
-            row(v, by_id, resumes_by_id, run.active)
+            row(v, by_id, resumes_by_id, run.active, now)
             for v in ordered
             if v.status == VacancyStatus.FOUND
         ],

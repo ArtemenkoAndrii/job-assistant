@@ -37,6 +37,7 @@ from jobfinder.domain.vacancies import (
     ResumeStatus,
     SalaryPeriod,
     Vacancy,
+    VacancyFields,
     VacancySalary,
     VacancyStatus,
 )
@@ -167,27 +168,38 @@ def test_ac55_a_finished_run_shows_counts_cost_rows_and_a_separate_not_opened_gr
     vacancies_repo.add(
         vacancy(1, run.id, VacancyStatus.MATCHED, job_id="4000000001", location="Lakeside")
     )
-    vacancies_repo.add(vacancy(2, run.id, VacancyStatus.SKIPPED_BY_FILTER, reason="salary"))
+    stated = VacancyFields(
+        title="Title 2", company="Company 2", salary=VacancySalary(min=30000, currency="EUR")
+    )
+    vacancies_repo.add(
+        vacancy(2, run.id, VacancyStatus.SKIPPED_BY_FILTER, reason="salary", fields=stated)
+    )
     vacancies_repo.add(vacancy(3, run.id, VacancyStatus.FAILED, reason="page_unreadable"))
     vacancies_repo.add(vacancy(4, run.id, VacancyStatus.FOUND, reason="limit", job_id="4000000004"))
     html = client.get(f"/runs/{run.id}", headers=owner_headers).text
     assert "Profile 0" in html and "Completed" in html and "$0.0133" in html
+    assert "1 matched of 5 opened · 0 resumes ready" in html
     for label, value in (
         ("Cards read", 9),
         ("Already seen", 2),
         ("Opened", 5),
-        ("Matched", 1),
         ("Skipped by filter", 2),
         ("Failed", 1),
         ("Not opened", 1),
     ):
         assert re.search(rf"<dt>{label}</dt><dd>{value}</dd>", html)
-    assert "Title 1" in html and "Company 1 · Lakeside" in html and "Salary below" in html
-    assert "The page could not be read" in html
-    head, _, tail = html.partition("<h2>Not opened</h2>")
+    assert "<dt>Matched</dt>" not in html  # Matched leads the page, it is not in the strip
+    assert "Title 1" in html and "Company 1 · Lakeside" in html
+    assert "Title 2" not in html and "Title 3" not in html  # other tabs
+    head, _, tail = html.partition('<details class="not-opened">')
     assert "Title 4" in tail and "Title 4" not in head and "Over the limit" in tail
     assert "https://www.linkedin.com/jobs/view/4000000001" in html
-    assert "hx-trigger" not in html  # a finished run does not poll
+    assert 'hx-trigger="every 3s"' not in html  # a finished run does not poll
+    skipped = client.get(f"/runs/{run.id}?tab=skipped", headers=owner_headers).text
+    assert "Title 2" in skipped and "Salary below your minimum" in skipped
+    assert "Title 1" not in skipped
+    failed = client.get(f"/runs/{run.id}?tab=failed", headers=owner_headers).text
+    assert "Title 3" in failed and "The page could not be read" in failed
 
 
 def test_ac56_only_a_blocked_run_offers_resume_with_what_to_do(
@@ -302,9 +314,13 @@ def test_ac60_a_missing_run_is_404_and_the_fragment_is_the_body_only(
     assert client.get("/runs/nope", headers=owner_headers).status_code == 404
     profiles_repo.create(make_profile(0))
     run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)
-    fragment = client.get(f"/runs/{run.id}", headers={**owner_headers, "hx-request": "true"})
-    assert "<html" not in fragment.text and 'id="run"' in fragment.text
-    assert fragment.headers["cache-control"] == "no-store"
+    for path, marker in (("status", 'id="run-status"'), ("vacancies", 'id="run-vacancies"')):
+        fragment = client.get(
+            f"/runs/{run.id}/{path}", headers={**owner_headers, "hx-request": "true"}
+        )
+        assert "<html" not in fragment.text and marker in fragment.text
+        assert fragment.headers["cache-control"] == "no-store"
+        assert client.get(f"/runs/nope/{path}", headers=owner_headers).status_code == 404
 
 
 def test_every_found_reason_has_words_on_the_run_page() -> None:
@@ -328,7 +344,7 @@ def test_a_stale_card_is_shown_in_the_not_opened_group(
     html = client.get(f"/runs/{run.id}", headers=owner_headers).text
     assert (
         "The browser lost the card; the next run tries again"
-        in html.partition("Not opened</h2>")[2]
+        in html.partition('<details class="not-opened">')[2]
     )
 
 
@@ -500,7 +516,7 @@ def test_a_dossier_that_expired_shows_one_line_not_an_error(
     assert "dossier-disclosure" not in response.text
 
 
-def test_ac21_a_refiltered_vacancy_reads_like_a_hard_salary_skip(
+def test_ac19_a_refiltered_vacancy_has_its_own_wording_and_a_hard_skip_keeps_its_own(
     client: TestClient,
     owner_headers: dict[str, str],
     profiles_repo: InMemoryProfileRepository,
@@ -520,8 +536,22 @@ def test_ac21_a_refiltered_vacancy_reads_like_a_hard_salary_skip(
             dossier_status=DossierStatus.BUILT,
         )
     )
-    html = client.get(f"/runs/{run_id}", headers=owner_headers).text
-    assert "Salary below your minimum" in html and "Skipped" in html
+    hard = vacancy(
+        2,
+        run_id,
+        VacancyStatus.SKIPPED_BY_FILTER,
+        reason="salary",
+        fields=VacancyFields(
+            title="Title 2",
+            company="Company 2",
+            salary=VacancySalary(min=30000, currency="EUR", period=SalaryPeriod.YEAR),
+        ),
+    )
+    vacancies_repo.add(hard)
+    html = client.get(f"/runs/{run_id}?tab=skipped", headers=owner_headers).text
+    assert html.count("Estimated pay below your minimum (employer research)") == 1
+    assert html.count("Salary below your minimum") == 1
+    assert "Skipped" in html
 
 
 def test_ac22_dossier_text_is_escaped_and_only_https_sources_are_links(
@@ -701,7 +731,7 @@ def test_ac33_a_prepared_resume_is_a_closed_disclosure_with_sections_and_added_s
     assert "Python, Docker</dd>" in html
 
 
-def test_ac34_a_line_outside_the_closed_disclosure_says_the_reviewer_left_notes(
+def test_ac13_the_chip_outside_the_closed_disclosure_says_the_reviewer_left_notes(
     client: TestClient,
     owner_headers: dict[str, str],
     profiles_repo: InMemoryProfileRepository,
@@ -719,7 +749,8 @@ def test_ac34_a_line_outside_the_closed_disclosure_says_the_reviewer_left_notes(
         ResumeStatus.PREPARED,
     )
     html = client.get(f"/runs/{run_id}", headers=owner_headers).text
-    assert html.index("Resume prepared; the reviewer left notes") < html.index("resume-disclosure")
+    assert "Reviewer notes" in html.partition("resume-disclosure")[0]  # the chip, outside it
+    assert "resume-notes-box" in html
     clean_run = run_with(runs_repo, profiles_repo)
     clean = stored_resume(2, clean_run)
     resumes_repo.add(clean)
@@ -733,7 +764,7 @@ def test_ac34_a_line_outside_the_closed_disclosure_says_the_reviewer_left_notes(
         )
     )
     html = client.get(f"/runs/{clean_run}", headers=owner_headers).text
-    assert "reviewer left notes" not in html and "Reviewer notes" not in html
+    assert "Reviewer notes" not in html and "Resume ready" in html
     assert "resume-disclosure" in html
 
 
@@ -786,9 +817,9 @@ def test_ac35_not_truthful_shows_the_stored_codes_and_no_disclosure(
         ResumeStatus.NOT_TRUTHFUL,
     )
     html = client.get(f"/runs/{run_id}", headers=owner_headers).text
+    assert "Not made truthful" in html
     assert (
-        "Resume could not be made truthful: invented_experience: experience[2].period; "
-        "invented_experience: summary"
+        "Issue codes: invented_experience: experience[2].period; invented_experience: summary"
     ) in html
     assert "resume-disclosure" not in html
 
@@ -796,9 +827,9 @@ def test_ac35_not_truthful_shows_the_stored_codes_and_no_disclosure(
 @pytest.mark.parametrize(
     ("status", "text"),
     [
-        (ResumeStatus.FAILED, "Resume could not be completed"),
-        (ResumeStatus.SKIPPED_LIMIT, "Resume not prepared this run"),
-        (None, "Resume not prepared this run"),  # a finished run that never reached it
+        (ResumeStatus.FAILED, "Could not be completed"),
+        (ResumeStatus.SKIPPED_LIMIT, "Not prepared this run"),
+        (None, "Not prepared this run"),  # a finished run that never reached it
     ],
 )
 def test_ac35_failed_skipped_and_unreached_are_one_line_and_no_disclosure(
@@ -827,7 +858,7 @@ def test_ac35_an_active_run_shows_no_line_for_a_vacancy_not_yet_reached(
     run, _ = runs_repo.create_search_run("id0", NOW, remember_seen=True)  # queued: still active
     vacancies_repo.add(vacancy(1, run.id, VacancyStatus.MATCHED))
     html = client.get(f"/runs/{run.id}", headers=owner_headers).text
-    assert "Resume not prepared" not in html and "resume-note" not in html
+    assert "Not prepared this run" not in html and "chip-muted" not in html.partition("<h3>")[2]
 
 
 def test_ac35_an_expired_resume_shows_one_line_not_an_error(
@@ -845,7 +876,7 @@ def test_ac35_an_expired_resume_shows_one_line_not_an_error(
     )
     response = client.get(f"/runs/{run_id}", headers=owner_headers)
     assert response.status_code == 200
-    assert "Tailored resume expired" in response.text
+    assert "Expired" in response.text
     assert "resume-disclosure" not in response.text
 
 
@@ -923,7 +954,7 @@ def test_ac38_the_disclosure_has_no_control_and_the_one_pdf_link_sits_outside_it
     assert "Makes widgets." in html
 
 
-def test_ac39_the_run_page_still_needs_a_session_and_no_route_was_added(
+def test_ac39_the_run_page_still_needs_a_session_and_only_its_two_fragments_were_added(
     client: TestClient,
 ) -> None:
     from jobfinder.web.runs import router
@@ -934,4 +965,6 @@ def test_ac39_the_run_page_still_needs_a_session_and_no_route_was_added(
         "/runs",
         "/runs/{run_id}",
         "/runs/{run_id}/resume",
-    ]  # the resume is shown on the existing page; the PDF route is its own router (#30)
+        "/runs/{run_id}/status",
+        "/runs/{run_id}/vacancies",
+    ]  # the PDF route is its own router (#30); #95 added the page's two fragments

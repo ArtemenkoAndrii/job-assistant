@@ -42,12 +42,12 @@ def _start_worker(request: Request, run: Run) -> None:
             runs.set_start_error(run.id, False)
 
 
-def _view(request: Request, run: Run) -> RunView:
+def _view(request: Request, run: Run, tab: str | None = None) -> RunView:
     profile = request.app.state.profiles.get(run.profile_id) if run.profile_id else None
     vacancies = request.app.state.vacancies.by_run(run.id)
     dossiers = request.app.state.dossiers.by_run(run.id)
     resumes = request.app.state.resumes.by_run(run.id)
-    return run_view(run, profile.name if profile else None, vacancies, dossiers, resumes)
+    return run_view(run, profile.name if profile else None, vacancies, dossiers, resumes, tab)
 
 
 @router.post("/profiles/{profile_id}/runs")
@@ -94,14 +94,44 @@ def run_list(request: Request) -> HTMLResponse:
     return page(request, "runs.html", "runs", {"runs": items})
 
 
-@router.get("/runs/{run_id}", response_class=HTMLResponse)
-def show_run(request: Request, run_id: str) -> Response:
+def _found(request: Request, run_id: str, tab: str | None) -> tuple[Run, RunView] | None:
     run = request.app.state.runs.get(run_id)
     if run is None or run.profile_id is None:
+        return None
+    return run, _view(request, run, tab)
+
+
+@router.get("/runs/{run_id}", response_class=HTMLResponse)
+def show_run(request: Request, run_id: str, tab: str | None = None) -> Response:
+    found = _found(request, run_id, tab)
+    if found is None:
         return Response("Run not found.", status_code=404)
-    view = _view(request, run)
-    if "hx-request" in request.headers:
-        return request.app.state.templates.TemplateResponse(
-            request, "_run_body.html", {"run": view, "profile_id": run.profile_id}
-        )
+    run, view = found
     return page(request, "run.html", "runs", {"run": view, "profile_id": run.profile_id})
+
+
+@router.get("/runs/{run_id}/status", response_class=HTMLResponse)
+def run_status(request: Request, run_id: str) -> Response:
+    """The part of the run page that is polled: status, headline, counts. Once the run is no
+    longer active the response tells the page to fetch the vacancy list one last time."""
+    found = _found(request, run_id, None)
+    if found is None:
+        return Response("Run not found.", status_code=404)
+    run, view = found
+    response = request.app.state.templates.TemplateResponse(
+        request, "_run_status.html", {"run": view, "profile_id": run.profile_id, "oob": True}
+    )
+    if "hx-request" in request.headers and not view.active:
+        response.headers["HX-Trigger"] = "run-finished"
+    return response
+
+
+@router.get("/runs/{run_id}/vacancies", response_class=HTMLResponse)
+def run_vacancies(request: Request, run_id: str, tab: str | None = None) -> Response:
+    found = _found(request, run_id, tab)
+    if found is None:
+        return Response("Run not found.", status_code=404)
+    _, view = found
+    return request.app.state.templates.TemplateResponse(
+        request, "_run_vacancies.html", {"run": view}
+    )

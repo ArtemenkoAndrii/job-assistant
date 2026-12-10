@@ -271,7 +271,7 @@ def test_ac62_vacancies_are_stacked_cards_and_targets_are_44_px_with_a_label(
     )
     assert small == [], small
     names = page.evaluate(
-        "[...document.querySelectorAll('.vacancies .card > a')].map(a => a.innerText.trim())"
+        "[...document.querySelectorAll('.card-actions > a')].map(a => a.innerText.trim())"
     )
     assert names and all(n.startswith(("Open on LinkedIn", "Download PDF")) for n in names)  # #30
 
@@ -283,7 +283,7 @@ def dossier_state(page: Any, live: Live) -> None:
 DISCLOSURE = "details.dossier-disclosure"
 
 
-@pytest.mark.parametrize("viewport", ["360", "768"])
+@pytest.mark.parametrize("viewport", list(VIEWPORTS))
 def test_ac23_the_disclosure_is_closed_and_opens_with_one_44_px_tap(
     browser: Any, live: Live, viewport: str
 ) -> None:
@@ -298,16 +298,6 @@ def test_ac23_the_disclosure_is_closed_and_opens_with_one_44_px_tap(
     assert page.evaluate(f"document.querySelector('{DISCLOSURE}').open") is True
     assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
     assert "company-level estimate" in page.locator(DISCLOSURE).inner_text()
-
-
-def test_ac23_at_1280_px_the_dossier_is_visible_inline_without_a_tap(
-    browser: Any, live: Live
-) -> None:
-    page = open_page(browser, *VIEWPORTS["1280"])
-    dossier_state(page, live)
-    assert page.evaluate(f"document.querySelector('{DISCLOSURE}').open") is False
-    assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
-    assert page.locator(f"{DISCLOSURE} dt", has_text="Pay").is_visible()
 
 
 @pytest.mark.parametrize("viewport", list(VIEWPORTS))
@@ -332,7 +322,7 @@ def test_ac23_open_disclosure_has_no_horizontal_scroll_and_no_axe_violations(
     assert small == [], small
 
 
-def test_the_closed_disclosure_shows_a_marker_at_360_px_and_prints_open(
+def test_the_closed_disclosure_shows_a_marker_at_360_px_and_prints_open_without_it(
     browser: Any, live: Live
 ) -> None:
     page = open_page(browser, *VIEWPORTS["360"])
@@ -351,6 +341,10 @@ def test_the_closed_disclosure_shows_a_marker_at_360_px_and_prints_open(
     page.emulate_media(media="print")
     assert page.evaluate(f"document.querySelector('{DISCLOSURE}').open") is False
     assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
+    printed = page.evaluate(
+        f"getComputedStyle(document.querySelector('{DISCLOSURE} summary'), '::before').content"
+    )
+    assert printed in ("none", "normal"), printed  # no marker where it cannot be tapped
 
 
 RESUME = "details.resume-disclosure"
@@ -365,7 +359,7 @@ def test_ac33_the_resume_disclosure_is_closed_at_every_width_and_opens_with_one_
     assert page.locator(RESUME).count() == 1
     assert page.evaluate(f"document.querySelector('{RESUME}').open") is False
     assert not page.locator(f"{RESUME} .resume").is_visible()  # not forced open, even at 1280 px
-    assert page.locator("text=Resume prepared; the reviewer left notes").is_visible()
+    assert page.locator(".chips", has_text="Reviewer notes").first.is_visible()
     box = page.locator(f"{RESUME} summary").bounding_box()
     assert box is not None and box["width"] >= 44 and box["height"] >= 44, box
     page.locator(f"{RESUME} summary").click()
@@ -453,3 +447,113 @@ def test_ac38_the_employer_details_disclosure_still_works_beside_the_resume(
     assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
     assert page.evaluate(f"document.querySelector('{RESUME}').open") is False
     assert page.locator(f"{RESUME} button, {RESUME} form").count() == 0
+
+
+def first_card(page: Any) -> Any:
+    return page.locator(".vacancies .card").first
+
+
+@pytest.mark.parametrize("viewport", ["360", "1280"])
+def test_ac12_the_actions_are_under_the_header_side_by_side_wide_and_stacked_on_a_phone(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    dossier_state(page, live)
+    card = first_card(page)
+    pdf = card.get_by_role("link", name="Download PDF").bounding_box()
+    linkedin = card.get_by_role("link", name="Open on LinkedIn").bounding_box()
+    header = card.locator(".chips").bounding_box()
+    resume = card.locator("summary", has_text="Tailored resume").bounding_box()
+    assert pdf and linkedin and header and resume
+    assert header["y"] < pdf["y"] and linkedin["y"] < resume["y"]  # above every disclosure
+    assert pdf["height"] >= 44 and linkedin["height"] >= 44
+    if viewport == "1280":
+        assert abs(pdf["y"] - linkedin["y"]) < 2 and pdf["x"] + pdf["width"] <= linkedin["x"]
+    else:
+        assert pdf["y"] + pdf["height"] <= linkedin["y"] and pdf["width"] > 280
+
+
+@pytest.mark.parametrize("viewport", list(VIEWPORTS))
+def test_ac14_both_disclosures_are_closed_on_every_width_resume_first(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    page = open_page(browser, *VIEWPORTS[viewport])
+    dossier_state(page, live)
+    card = first_card(page)
+    assert card.locator("details[open]").count() == 0
+    assert not card.locator(".dossier").is_visible() and not card.locator(".resume").is_visible()
+    names = card.locator("summary").all_inner_texts()
+    assert [n.strip() for n in names] == ["Tailored resume", "Employer details"]
+
+
+def test_ac6_the_counts_are_visible_at_1280_px_and_behind_all_counts_on_a_phone(
+    browser: Any, live: Live
+) -> None:
+    wide = open_page(browser, *VIEWPORTS["1280"])
+    dossier_state(wide, live)
+    assert wide.locator("#run-counts").is_visible()
+    assert not wide.locator(".counts-disclosure summary").is_visible()
+    phone = open_page(browser, *VIEWPORTS["360"])
+    dossier_state(phone, live)
+    assert not phone.locator("#run-counts").is_visible()
+    phone.locator(".counts-disclosure summary").click()
+    assert phone.locator("#run-counts").is_visible()
+    assert phone.locator(".headline").is_visible()
+
+
+def test_ac28_in_print_closed_disclosures_show_their_content_without_a_marker(
+    browser: Any, live: Live
+) -> None:
+    page = open_page(browser, *VIEWPORTS["1280"])
+    dossier_state(page, live)
+    assert not page.locator(f"{RESUME} .resume").is_visible()  # on screen, closed
+    page.emulate_media(media="print")
+    assert page.locator(f"{RESUME} .resume").is_visible()
+    assert page.locator(f"{DISCLOSURE} dd").first.is_visible()
+    for selector in (RESUME, DISCLOSURE):
+        marker = page.evaluate(
+            f"getComputedStyle(document.querySelector('{selector} summary'), '::before').content"
+        )
+        assert marker in ("none", "normal"), marker
+
+
+def test_ac30_without_javascript_tabs_and_disclosures_work(browser: Any, live: Live) -> None:
+    context = browser.new_context(viewport={"width": 390, "height": 740}, java_script_enabled=False)
+    page = context.new_page()
+    dossier_state(page, live)
+    assert page.locator(".tab[aria-current='page']").inner_text().startswith("Matched")
+    page.get_by_role("link", name="Skipped").click()
+    page.wait_for_url("**tab=skipped")
+    assert page.locator(".tab[aria-current='page']").inner_text().startswith("Skipped")
+    assert page.locator(".rows .row").count() >= 1
+    page.goto(page.url.split("?")[0] + "?tab=matched")
+    page.locator(f"{RESUME} summary").click()  # a native disclosure needs no script
+    assert page.locator(f"{RESUME} .resume").is_visible()
+    context.close()
+
+
+def test_ac16_an_open_disclosure_survives_the_status_poll(browser: Any, live: Live) -> None:
+    page = open_page(browser, *VIEWPORTS["1280"])
+    states(live)["run-running"](page)
+    page.locator(f"{RESUME} summary").click()
+    page.evaluate(
+        "document.querySelector('#run-status').dataset.old = '1';"
+        "document.querySelector('#run-vacancies').dataset.old = '1'"
+    )
+    page.wait_for_function(
+        "!document.querySelector('#run-status').dataset.old", timeout=8000
+    )  # the status part was swapped by a poll ...
+    assert page.evaluate("document.querySelector('#run-vacancies').dataset.old") == "1"
+    assert page.evaluate(f"document.querySelector('{RESUME}').open") is True  # ... the list was not
+    assert page.locator(f"{RESUME} .resume").is_visible()
+
+
+def test_the_tabs_stay_inside_the_content_column_at_360_px(browser: Any, live: Live) -> None:
+    page = open_page(browser, *VIEWPORTS["360"])
+    dossier_state(page, live)
+    tabs = page.locator(".tab").all()
+    assert len(tabs) == 3
+    for tab in tabs:
+        box = tab.bounding_box()
+        assert box and box["x"] >= 16 - 1 and box["x"] + box["width"] <= 360 - 16 + 1, box
+        assert box["height"] >= 44

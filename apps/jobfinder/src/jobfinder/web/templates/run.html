@@ -2,6 +2,11 @@
 {% block title %}Run · Job Finder{% endblock %}
 {% block heading %}Run: {{ run.profile_name }}{% endblock %}
 {% block content %}
-<a class="back" href="/runs">All runs</a>
-{% include "_run_body.html" %}
+<p class="crumbs"><a class="back" href="/runs">Runs</a> <span aria-hidden="true">/</span> {{ run.when }}</p>
+{% include "_run_status.html" %}
+<details class="counts-disclosure">
+  <summary>All counts</summary>
+  {% include "_run_counts.html" %}
+</details>
+{% include "_run_vacancies.html" %}
 {% endblock %}
