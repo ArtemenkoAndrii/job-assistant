@@ -64,6 +64,15 @@ jobs:
 
       - name: Test
         run: scripts/test.sh
+        
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@<pinned sha> # v4
+        with:
+          name: ui-screenshots
+          path: apps/jobfinder/ui-screenshots/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Dependency audit
         run: scripts/audit.sh
