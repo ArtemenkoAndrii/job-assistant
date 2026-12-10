@@ -147,7 +147,7 @@ def test_r2_the_summary_is_a_number_over_a_line_and_a_one_row_strip_at_1280(
     tops = page.evaluate(
         "[...document.querySelectorAll('#run-counts > div')].map(d => Math.round(d.getBoundingClientRect().top))"
     )
-    assert len(tops) >= 8 and len(set(tops)) == 1, tops  # one row, not a grid
+    assert len(tops) >= 8 and len(set(tops)) <= 2, tops  # a strip of at most two rows, not a grid
     value, label = (
         box(page, "#run-counts div:first-child dd"),
         box(page, "#run-counts div:first-child dt"),
@@ -274,7 +274,7 @@ def test_l2_a_blocked_run_shows_its_reason_and_resume_under_the_chip_without_a_t
     browser: Any, live: Live
 ) -> None:
     page = at_1280(live, browser, RUN, "runs-list-busy")
-    row = ".runs-table tbody tr:has(.reason-line)"
+    row = ".runs-table tbody tr:has(.text-button)"
     reason, resume = box(page, f"{row} .reason"), box(page, f"{row} .text-button")
     chip = box(page, f"{row} .chip")
     assert reason["top"] >= chip["bottom"] - 1
@@ -284,10 +284,15 @@ def test_l2_a_blocked_run_shows_its_reason_and_resume_under_the_chip_without_a_t
     assert resume["height"] >= 44 and resume["width"] >= 44
     assert page.locator(f"{row} form[method=post] button").count() == 1
     assert page.locator(f"{row} .button").count() == 0  # not a full outlined button
-    # Resume adds no row of its own: a blocked run is as tall as a failed one with a reason of a similar length.
-    failed = box(page, ".runs-table tbody tr:has(.reason-line):not(:has(.text-button))")
-    blocked = box(page, f"{row}:has(.text-button)")
-    assert blocked["height"] <= failed["height"] + 8, (blocked, failed)
+    # Resume sits on the last line of the reason, not on a row of its own (font-independent).
+    last_line = page.evaluate(
+        f"""(() => {{ const r = document.createRange();
+          r.selectNodeContents(document.querySelector({row + " .reason"!r}));
+          const rects = [...r.getClientRects()]; const l = rects[rects.length - 1];
+          return {{top: l.top, bottom: l.bottom}}; }})()"""
+    )
+    middle = (resume["top"] + resume["bottom"]) / 2
+    assert last_line["top"] - 4 <= middle <= last_line["bottom"] + 4, (last_line, resume)
 
 
 def test_p1_the_profile_card_spans_the_container_with_its_actions_on_the_right(

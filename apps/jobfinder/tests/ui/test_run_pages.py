@@ -434,10 +434,12 @@ def test_ac36_an_open_long_resume_has_no_scroll_44_px_summary_and_no_axe_violati
     assert results.violations_count == 0, results.generate_report()
     height = page.locator(f"{RESUME} summary").bounding_box()
     assert height is not None and height["height"] >= 44
-    # An added skill is told apart without colour: the word "Added" and a border.
+    # An added skill is told apart without colour: the word "Added" and the border of its box.
     mark = page.locator(f"{RESUME} mark.added-skill")
     assert "Added" in mark.inner_text()
-    assert mark.evaluate("el => getComputedStyle(el).borderTopWidth") != "0px"
+    box = page.locator(f"{RESUME} .added-skills li").first
+    assert box.evaluate("el => getComputedStyle(el).borderTopWidth") != "0px"
+    assert "To learn:" in box.inner_text()  # the why and to-learn lines are inside the box
     if viewport == "1280":
         line = page.locator(f"{RESUME} .resume").bounding_box()
         assert line is not None and line["width"] < 1000  # a readable line length
