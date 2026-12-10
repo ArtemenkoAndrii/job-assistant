@@ -12,12 +12,14 @@
 {% endmacro %}
 <section id="run-vacancies" aria-labelledby="vacancies-heading"
   hx-get="/runs/{{ run.id }}/vacancies?tab={{ run.tab }}" hx-trigger="run-finished from:body" hx-swap="outerHTML">
-  <h2 id="vacancies-heading">Vacancies</h2>
-  <nav class="tabs" aria-label="Vacancies">
-    {% for t in run.tabs %}
-    <a class="tab" href="/runs/{{ run.id }}?tab={{ t.key }}"{% if t.current %} aria-current="page"{% endif %}>{{ t.label }} <span class="tab-count">{{ t.count }}</span></a>
-    {% endfor %}
-  </nav>
+  <div class="section-head">
+    <h2 id="vacancies-heading">Vacancies</h2>
+    <nav class="tabs" aria-label="Vacancies">
+      {% for t in run.tabs %}
+      <a class="tab" href="/runs/{{ run.id }}?tab={{ t.key }}"{% if t.current %} aria-current="page"{% endif %}>{{ t.label }} <span class="tab-count">{{ t.count }}</span></a>
+      {% endfor %}
+    </nav>
+  </div>
   {% if run.rows %}
   {% if run.tab == "matched" %}
   <ul class="cards vacancies">

@@ -178,7 +178,9 @@ def test_ac55_a_finished_run_shows_counts_cost_rows_and_a_separate_not_opened_gr
     vacancies_repo.add(vacancy(4, run.id, VacancyStatus.FOUND, reason="limit", job_id="4000000004"))
     html = client.get(f"/runs/{run.id}", headers=owner_headers).text
     assert "Profile 0" in html and "Completed" in html and "$0.0133" in html
-    assert "1 matched of 5 opened · 0 resumes ready" in html
+    assert "1 matched of 5 opened · 0 resumes ready" in re.sub(
+        r"<[^>]+>", "", html
+    )  # the lead is split into spans
     for label, value in (
         ("Cards read", 9),
         ("Already seen", 2),
@@ -729,7 +731,7 @@ def test_ac33_a_prepared_resume_is_a_closed_disclosure_with_sections_and_added_s
     # as an ordinary skill item.
     assert '<mark class="added-skill"><strong>Added</strong>: Kubernetes</mark>' in html
     assert "To learn: Pods and deployments." in html
-    assert "Python, Docker</dd>" in html
+    assert "Python, Docker</p>" in html
 
 
 def test_ac13_the_chip_outside_the_closed_disclosure_says_the_reviewer_left_notes(

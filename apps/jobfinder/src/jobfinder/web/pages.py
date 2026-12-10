@@ -14,8 +14,8 @@ TEMPLATES.env.filters["madrid_day"] = localtime.day
 
 NAV = (
     ("profiles", "Profiles", "/profiles"),
-    ("settings", "Settings", "/settings"),
     ("runs", "Runs", "/runs"),
+    ("settings", "Settings", "/settings"),
 )
 
 

@@ -2,31 +2,35 @@
 {# A matched vacancy (spec #95, R10-R13): header, actions, then the two closed disclosures. #}
 {% set r = v.resume %}
 <li class="card">
+  <div class="card-head">
+  <div class="card-main">
   <h3>{{ v.title }}</h3>
   <p>{{ v.company }}{% if v.location %} · {{ v.location }}{% endif %}</p>
   <p class="chips">{{ chip(v.status_kind, v.status) }}{% if v.resume_chip %} {{ chip(v.resume_chip[0], v.resume_chip[1]) }}{% endif %}</p>
   {% if v.resume_codes %}<p class="resume-codes">Issue codes: {{ v.resume_codes }}</p>{% endif %}
+  </div>
   {% if v.resume_pdf_link or v.link %}
   <div class="card-actions">
     {% if v.resume_pdf_link %}<a class="button button-link" href="{{ v.resume_pdf_link }}" download>Download PDF<span class="visually-hidden">: {{ v.title }}</span></a>{% endif %}
     {% if v.link %}<a class="button button-link secondary" href="{{ v.link }}" rel="noopener noreferrer" target="_blank">Open on LinkedIn<span class="visually-hidden">: {{ v.title }}</span></a>{% endif %}
   </div>
   {% endif %}
+  </div>
   {% if r %}
   <details class="resume-disclosure">
     <summary>Tailored resume</summary>
     <div class="resume">
       <header class="resume-header">
         {% if r.name %}<p class="resume-name">{{ r.name }}</p>{% endif %}
+        {% if r.headline %}<p class="resume-headline">{{ r.headline }}</p>{% endif %}
         {% if r.contacts %}<ul class="resume-contacts">{% for c in r.contacts %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
       </header>
-      {% if r.headline %}<p class="resume-headline">{{ r.headline }}</p>{% endif %}
       {% if r.summary %}<h4>Summary</h4><p>{{ r.summary }}</p>{% endif %}
       {% if r.skills or r.added %}
       <h4>Skills</h4>
-      <dl class="resume-skills">
-        {% for label, items in r.skills %}<dt>{{ label }}</dt><dd>{{ items | join(", ") }}</dd>{% endfor %}
-      </dl>
+      <div class="resume-skills">
+        {% for label, items in r.skills %}<p><strong>{{ label }}:</strong> {{ items | join(", ") }}</p>{% endfor %}
+      </div>
       {% if r.added %}
       <ul class="added-skills">
         {% for a in r.added %}

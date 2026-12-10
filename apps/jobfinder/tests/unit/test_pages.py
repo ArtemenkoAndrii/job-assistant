@@ -73,7 +73,7 @@ def test_ac4_the_current_page_is_a_pill_and_sign_out_is_last(
     html = client.get("/runs", headers=owner_headers).text
     assert re.findall(r'<a href="[^"]*" aria-current="page">([^<]*)</a>', html) == ["Runs"]
     header = html[html.index("<header") : html.index("</header>")]
-    assert header.rstrip().endswith("Sign out</a>")
+    assert header.rstrip().removesuffix("</div>").rstrip().endswith("Sign out</a>")
     css = Path(STYLESHEET).read_text()
     assert re.search(r"nav a \{[^}]*text-decoration: none", css)
     assert re.search(r'nav a\[aria-current="page"\] \{[^}]*background:', css)

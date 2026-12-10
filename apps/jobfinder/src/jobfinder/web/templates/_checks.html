@@ -3,15 +3,18 @@
   <h2 id="checks-heading">System checks</h2>
   <div class="check-list">
     {% for check in checks %}
-    <div class="check">
-      <h3>{{ check.title }}</h3>
-      <p>{{ check.description }}</p>
-      <form method="post" action="/checks/{{ 'a1' if check.kind == 'a1_check' else 'email' }}"
-        hx-post="/checks/{{ 'a1' if check.kind == 'a1_check' else 'email' }}" hx-target="#checks" hx-swap="outerHTML">
-        <button type="submit" class="button"{% if check.busy %} disabled{% endif %}>{{ check.button }}</button>
-      </form>
+    <div class="check card">
+      <div class="check-head">
+        <h3>{{ check.title }}</h3>
+        <form method="post" action="/checks/{{ 'a1' if check.kind == 'a1_check' else 'email' }}"
+          hx-post="/checks/{{ 'a1' if check.kind == 'a1_check' else 'email' }}" hx-target="#checks" hx-swap="outerHTML">
+          <button type="submit" class="button secondary"{% if check.busy %} disabled{% endif %}>{{ check.button }}</button>
+        </form>
+      </div>
+      <p class="muted">{{ check.description }}</p>
       <p class="status check-result check-{{ check.tone }}" role="status" aria-live="polite">
-        {%- if check.symbol %}<span aria-hidden="true">{{ check.symbol }}</span> {% endif %}{{ check.status_text }}
+        {%- if check.symbol %}<span aria-hidden="true">{{ check.symbol }}</span> {% endif %}
+        {%- if check.label %}<strong class="result-label">{{ check.label }}</strong> {% endif %}{{ check.status_text }}
       </p>
     </div>
     {% endfor %}

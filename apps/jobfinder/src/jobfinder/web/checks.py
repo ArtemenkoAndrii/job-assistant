@@ -41,15 +41,16 @@ class CheckView:
     symbol: str
     busy: bool
     tone: str = "neutral"  # the tint of the result: ok, bad or neutral
+    label: str = ""  # the bold word before the text: Passed, Sent or Failed
 
 
 def _when(moment: datetime | None) -> str:
-    return "" if moment is None else f" ({localtime.long(moment)})"
+    return "" if moment is None else f" · {localtime.short(moment)}"
 
 
 def _view(kind: RunKind, run: Run | None) -> CheckView:
     title, description, button = TITLES[kind]
-    text, symbol, busy = "Not run yet.", "", False
+    text, symbol, busy, label = "Not run yet.", "", False, ""
     if run is not None:
         if run.status == RunStatus.QUEUED:
             busy, symbol = True, "…"
@@ -63,18 +64,17 @@ def _view(kind: RunKind, run: Run | None) -> CheckView:
         elif run.status == RunStatus.COMPLETED:
             symbol = "✓"
             if kind == RunKind.A1_CHECK:
-                text = (
-                    f"Passed. Snapshot received, {run.snapshot_chars} characters."
-                    f"{_when(run.finished_at)}"
-                )
+                label = "Passed"
+                text = f"Snapshot received, {run.snapshot_chars} characters{_when(run.finished_at)}"
             else:
-                text = f"Message sent. Check your inbox.{_when(run.finished_at)}"
+                label = "Sent"
+                text = f"Check your inbox{_when(run.finished_at)}"
         else:
-            symbol = "✕"
+            symbol, label = "✕", "Failed"
             reason = run.reason or Reason.INTERNAL_ERROR
-            text = f"Failed. {REASON_TEXT[reason]}{_when(run.finished_at)}"
+            text = f"{REASON_TEXT[reason]}{_when(run.finished_at)}"
     tone = {"✓": "ok", "✕": "bad"}.get(symbol, "neutral")
-    return CheckView(kind.value, title, description, button, text, symbol, busy, tone)
+    return CheckView(kind.value, title, description, button, text, symbol, busy, tone, label)
 
 
 def checks_context(runs: RunRepository) -> dict[str, object]:

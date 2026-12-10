@@ -53,7 +53,8 @@ def test_ac5_the_headline_leads_with_matched_and_the_strip_keeps_resume_counts(
         {"judge-fit": 0.21},
     )
     html = get(client, owner_headers, f"/runs/{run_id}")
-    assert '<p class="headline">3 matched of 9 opened · 2 resumes ready</p>' in html
+    assert '<span class="lead-number">3</span>' in html
+    assert '<span class="lead-rest">of 9 opened · 2 resumes ready</span>' in html
     for label, value in (("Resumes prepared", 2), ("Resumes not made truthful", 1)):
         assert f"<dt>{label}</dt><dd>{value}</dd>" in html
     assert "<dt>Cost</dt><dd>$0.2100</dd>" in html and "<dt>Matched</dt>" not in html
