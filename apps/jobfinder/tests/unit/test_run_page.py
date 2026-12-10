@@ -9,7 +9,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from jobfinder.domain.runs import RunStatus
+from jobfinder.domain.runs import Reason, RunStatus
 from jobfinder.domain.vacancies import ResumeStatus, VacancyStatus
 from jobfinder.storage.profiles_repo import InMemoryProfileRepository
 from jobfinder.storage.resumes_repo import InMemoryResumeRepository
@@ -378,3 +378,75 @@ def test_ac31_urls_hold_only_the_run_id_and_the_tab_and_the_log_no_resume_text(
     assert urls and all(allowed.match(u) for u in urls), urls
     leaked = [c.text for c in CONTACTS if c.text in caplog.text]
     assert leaked == [] and "Reduced" not in caplog.text
+
+
+def finished(runs_repo: InMemoryRunRepository, minute: int, status: RunStatus, **kw: object) -> str:
+    run, _ = runs_repo.create_search_run("id0", NOW + timedelta(minutes=minute), remember_seen=True)
+    runs_repo.save_progress(
+        run.id, {"matched": 2, "opened": 9, "filtered": 7}, {"judge-fit": 0.011}
+    )
+    runs_repo.finish(run.id, status, NOW, **kw)  # type: ignore[arg-type]
+    return run.id
+
+
+def test_ac20_the_list_has_a_table_and_the_same_numbers_as_compact_rows(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+) -> None:
+    profiles_repo.create(make_profile(0))
+    finished(runs_repo, 0, RunStatus.COMPLETED)
+    html = get(client, owner_headers, "/runs")
+    head = re.findall(r'<th scope="col"[^>]*>(\w+)</th>', html)
+    assert head == ["Started", "Profile", "Status", "Matched", "Opened", "Skipped", "Cost"]
+    table = html.partition('<table class="runs-table">')[2].partition("</table>")[0]
+    assert re.findall(r'<td class="num">([^<]*)</td>', table) == ["2", "9", "7", "$0.011"]
+    rows = html.partition('<ul class="run-rows">')[2]
+    assert "2 matched · 9 opened · 7 skipped · $0.011" in rows and "Madrid" in rows
+
+
+def test_ac21_a_run_that_did_not_complete_shows_its_reason_and_resume_only_when_blocked(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+) -> None:
+    profiles_repo.create(make_profile(0))
+    blocked = [
+        (Reason.BROWSER_TOOL_ERROR, "A-1 answered with an error from a browser tool."),
+        (Reason.A1_UNREACHABLE, "A-1 did not answer. Is the home server running?"),
+        (Reason.LOGIN_WALL, "LinkedIn asked for a sign-in."),
+    ]
+    ids = [finished(runs_repo, n, RunStatus.BLOCKED, reason=r) for n, (r, _) in enumerate(blocked)]
+    failed = finished(runs_repo, 5, RunStatus.FAILED, reason=Reason.ALL_VACANCIES_FAILED)
+    html = get(client, owner_headers, "/runs")
+    table = html.partition('<table class="runs-table">')[2].partition("</table>")[0]
+    for _, words in blocked:
+        assert words in table
+    assert "Every vacancy tried failed" in table
+    for run_id in ids:
+        assert f'action="/runs/{run_id}/resume"' in table
+    assert f'action="/runs/{failed}/resume"' not in html
+    assert table.count("Resume run") == 3 and html.count("Resume run") == 6  # table and rows
+
+
+def test_ac22_a_running_run_is_on_top_with_a_link_and_not_repeated(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    profiles_repo: InMemoryProfileRepository,
+    runs_repo: InMemoryRunRepository,
+) -> None:
+    profiles_repo.create(make_profile(0))
+    done = finished(runs_repo, 0, RunStatus.COMPLETED)
+    active, _ = runs_repo.create_search_run("id0", NOW + timedelta(minutes=9), remember_seen=True)
+    runs_repo.mark_running(active.id, NOW)
+    html = get(client, owner_headers, "/runs")
+    top, _, rest = html.partition('<table class="runs-table">')
+    assert "Running" in top and f'href="/runs/{active.id}"' in top and "View progress" in top
+    assert active.id not in rest and f'href="/runs/{done}"' in rest
+    assert html.count(f'href="/runs/{active.id}"') == 1
+
+
+def test_an_empty_list_says_so(client: TestClient, owner_headers: dict[str, str]) -> None:
+    assert "No runs yet" in get(client, owner_headers, "/runs")

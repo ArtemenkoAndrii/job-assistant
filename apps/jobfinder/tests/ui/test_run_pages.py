@@ -566,3 +566,12 @@ def test_the_tabs_stay_inside_the_content_column_at_360_px(browser: Any, live: L
         box = tab.bounding_box()
         assert box and box["x"] >= 16 - 1 and box["x"] + box["width"] <= 360 - 16 + 1, box
         assert box["height"] >= 44
+
+
+def test_ac20_the_runs_list_is_a_table_wide_and_rows_on_a_phone(browser: Any, live: Live) -> None:
+    wide = open_page(browser, *VIEWPORTS["1280"])
+    states(live)["runs-list"](wide)
+    assert wide.locator(".runs-table").is_visible() and not wide.locator(".run-rows").is_visible()
+    phone = open_page(browser, *VIEWPORTS["360"])
+    states(live)["runs-list"](phone)
+    assert phone.locator(".run-rows").is_visible() and not phone.locator(".runs-table").is_visible()

@@ -426,6 +426,42 @@ def _headline(run: Run) -> str:
     )
 
 
+@dataclass(frozen=True)
+class RunRow:
+    """One run of the list: the key numbers, the reason of a run that did not complete, Resume."""
+
+    id: str
+    profile: str
+    when: str
+    status: str
+    kind: str
+    matched: int
+    opened: int
+    skipped: int
+    cost: str
+    reason: str | None
+    can_resume: bool
+    active: bool
+
+
+def run_row(run: Run, profile_name: str | None) -> RunRow:
+    reason = run.reason
+    return RunRow(
+        id=run.id,
+        profile=profile_name or "Deleted profile",
+        when=localtime.short(run.created_at),
+        status=STATUS_TEXT[run.status],
+        kind=STATUS_KIND[run.status],
+        matched=run.counters.get("matched", 0),
+        opened=run.counters.get("opened", 0),
+        skipped=run.counters.get("filtered", 0),
+        cost=f"${sum(run.cost_by_step.values()):.3f}",
+        reason=REASON_TEXT.get(reason) if reason and run.status != RunStatus.COMPLETED else None,
+        can_resume=run.status == RunStatus.BLOCKED,
+        active=run.active,
+    )
+
+
 def counts_strip(run: Run) -> list[tuple[str, str]]:
     """Every count but Matched (it leads the page), then the cost."""
     strip = [(label, str(run.counters.get(key, 0))) for key, label in COUNTS if key != "matched"]
