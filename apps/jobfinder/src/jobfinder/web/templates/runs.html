@@ -3,17 +3,61 @@
 {% block heading %}Runs{% endblock %}
 {% from "_macros.html" import chip %}
 {% block content %}
-{% if not runs %}
+{% if not any %}
 <p class="empty">No runs yet. Your search runs will appear here.</p>
 {% else %}
-<ul class="cards">
+{% if running %}
+<section class="running" aria-labelledby="running-heading">
+  <h2 id="running-heading">Running</h2>
+  <ul class="cards">
+    {% for run in running %}
+    <li class="card">
+      <h3>{{ run.profile }}</h3>
+      <p>{{ chip(run.kind, run.status) }} Started {{ run.when }}</p>
+      <a class="button button-link" href="/runs/{{ run.id }}">View progress<span class="visually-hidden"> of {{ run.profile }}</span></a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if runs %}
+{% macro resume_form(run) %}
+<form method="post" action="/runs/{{ run.id }}/resume">
+  <button class="button secondary" type="submit">Resume run<span class="visually-hidden">: {{ run.profile }}, {{ run.when }}</span></button>
+</form>
+{% endmacro %}
+<table class="runs-table">
+  <caption class="visually-hidden">Runs, newest first</caption>
+  <thead>
+    <tr><th scope="col">Started</th><th scope="col">Profile</th><th scope="col">Status</th>
+      <th scope="col" class="num">Matched</th><th scope="col" class="num">Opened</th>
+      <th scope="col" class="num">Skipped</th><th scope="col" class="num">Cost</th></tr>
+  </thead>
+  <tbody>
+    {% for run in runs %}
+    <tr>
+      <td><a href="/runs/{{ run.id }}">{{ run.when }}</a></td>
+      <td>{{ run.profile }}</td>
+      <td>{{ chip(run.kind, run.status) }}
+        {% if run.reason %}<span class="reason">{{ run.reason }}</span>{% endif %}
+        {% if run.can_resume %}{{ resume_form(run) }}{% endif %}</td>
+      <td class="num">{{ run.matched }}</td><td class="num">{{ run.opened }}</td>
+      <td class="num">{{ run.skipped }}</td><td class="num">{{ run.cost }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<ul class="run-rows">
   {% for run in runs %}
-  <li class="card">
-    <h2><a href="/runs/{{ run.id }}">{{ run.profile }}</a></h2>
-    <p>{{ run.when }}</p>
-    <p>{{ chip(run.kind, run.status) }}</p>
+  <li class="row">
+    <p class="row-head"><a href="/runs/{{ run.id }}">{{ run.when }}</a> {{ chip(run.kind, run.status) }}</p>
+    <p>{{ run.profile }}</p>
+    <p>{{ run.matched }} matched · {{ run.opened }} opened · {{ run.skipped }} skipped · {{ run.cost }}</p>
+    {% if run.reason %}<p class="reason">{{ run.reason }}</p>{% endif %}
+    {% if run.can_resume %}{{ resume_form(run) }}{% endif %}
   </li>
   {% endfor %}
 </ul>
+{% endif %}
 {% endif %}
 {% endblock %}

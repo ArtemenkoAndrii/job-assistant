@@ -13,14 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from jobfinder.domain.runs import Run, RunStatus
 from jobfinder.web.jobs import JobStarter, JobStartError
 from jobfinder.web.pages import page
-from jobfinder.web.run_view import (
-    STATUS_KIND,
-    STATUS_TEXT,
-    RunView,
-    run_view,
-    status_view,
-    when,
-)
+from jobfinder.web.run_view import RunView, run_row, run_view, status_view
 
 log = logging.getLogger(__name__)
 
@@ -88,17 +81,13 @@ def resume(request: Request, run_id: str) -> Response:
 def run_list(request: Request) -> HTMLResponse:
     runs = request.app.state.runs.list_recent(LIST_LIMIT)
     names = {p.id: p.name for p in request.app.state.profiles.list()}
-    items = [
-        {
-            "id": r.id,
-            "profile": names.get(r.profile_id or "", "Deleted profile"),
-            "when": when(r.created_at),
-            "status": STATUS_TEXT[r.status],
-            "kind": STATUS_KIND[r.status],
-        }
-        for r in runs
-    ]
-    return page(request, "runs.html", "runs", {"runs": items})
+    rows = [run_row(r, names.get(r.profile_id or "")) for r in runs]
+    context = {
+        "running": [r for r in rows if r.active],  # waiting or running: on top, not repeated
+        "runs": [r for r in rows if not r.active],
+        "any": bool(rows),
+    }
+    return page(request, "runs.html", "runs", context)
 
 
 def _found(request: Request, run_id: str, tab: str | None) -> tuple[Run, RunView] | None:

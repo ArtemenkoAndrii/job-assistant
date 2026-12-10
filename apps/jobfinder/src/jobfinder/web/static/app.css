@@ -161,3 +161,20 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .card-actions { display: flex; flex-wrap: wrap; }
   .card-actions .button { width: auto; }
 }
+
+/* Runs list (spec #95, R16): a table from 48rem, compact rows below; the other one is not rendered. */
+.runs-table { display: none; width: 100%; border-collapse: collapse; }
+.runs-table th, .runs-table td { padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.runs-table th.num, .runs-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.runs-table td a { display: inline-flex; align-items: center; min-height: 44px; }
+.runs-table form { margin: 0.5rem 0 0; }
+.run-rows { display: grid; gap: 0.5rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.run-rows .row p { margin: 0.25rem 0 0; }
+.run-rows .row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0; }
+.run-rows .row-head a { display: inline-flex; align-items: center; min-height: 44px; }
+.run-rows form { margin: 0.5rem 0 0; }
+.reason { display: block; margin-top: 0.25rem; overflow-wrap: anywhere; }
+@media (min-width: 48rem) {
+  .runs-table { display: table; }
+  .run-rows { display: none; }
+}

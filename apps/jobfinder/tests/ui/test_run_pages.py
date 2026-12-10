@@ -205,6 +205,25 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
         run_in(RunStatus.COMPLETED)
         page.goto(f"{live.base}/runs")
 
+    def listing_busy(page: Any) -> None:
+        run_in(RunStatus.COMPLETED)
+        add_profile(live, 1)
+        for status, reason in (
+            (RunStatus.BLOCKED, Reason.BROWSER_TOOL_ERROR),
+            (RunStatus.FAILED, Reason.ALL_VACANCIES_FAILED),
+        ):
+            run, _ = (
+                live.runs.create_search_run("p1", NOW, remember_seen=True)
+                if status == RunStatus.BLOCKED
+                else live.runs.create_search_run("p1", NOW.replace(minute=5), remember_seen=True)
+            )
+            live.runs.finish(run.id, status, NOW, reason=reason)
+        busy, _ = live.runs.create_search_run("p0", NOW.replace(minute=9), remember_seen=True)
+        live.runs.mark_running(busy.id, NOW)
+        page.goto(f"{live.base}/runs")
+        assert page.locator("text=View progress").count() == 1
+        assert page.locator("text=A-1 answered with an error from a browser tool.").count() >= 1
+
     def profiles(page: Any) -> None:
         add_profile(live, 0, active=True)
         add_profile(live, 1)
@@ -219,6 +238,7 @@ def states(live: Live) -> dict[str, Callable[[Any], None]]:
         "run-finished-off": finished_off,
         "run-start-error": start_error,
         "runs-list": listing,
+        "runs-list-busy": listing_busy,
         "profiles-with-runs": profiles,
     }
 
@@ -230,6 +250,7 @@ STATE_NAMES = [
     "run-finished-off",
     "run-start-error",
     "runs-list",
+    "runs-list-busy",
     "profiles-with-runs",
 ]
 
@@ -602,3 +623,15 @@ def test_the_end_of_a_run_shows_the_new_card_after_one_vacancy_fetch(
     page.wait_for_timeout(3500)
     assert len([u for u in requests if u.endswith(f"/runs/{run.id}/status")]) == statuses
     assert page.locator(".chip", has_text="Completed").first.is_visible()
+
+
+@pytest.mark.parametrize("viewport", ["768", "1280"])
+def test_ac20_the_runs_list_is_a_table_from_48rem_and_rows_on_a_phone(
+    browser: Any, live: Live, viewport: str
+) -> None:
+    wide = open_page(browser, *VIEWPORTS[viewport])
+    states(live)["runs-list"](wide)
+    assert wide.locator(".runs-table").is_visible() and not wide.locator(".run-rows").is_visible()
+    phone = open_page(browser, *VIEWPORTS["360"])
+    states(live)["runs-list"](phone)
+    assert phone.locator(".run-rows").is_visible() and not phone.locator(".runs-table").is_visible()

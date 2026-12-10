@@ -62,7 +62,7 @@ Steps: (1) view model + unit tests first; (2) routes + fragment tests; (3) templ
 | `src/jobfinder/web/runs.py` | `run_list` builds rows: Madrid start, profile, status chip, matched/opened/skipped (`counters` `matched`, `opened`, `filtered`), cost, reason text for statuses other than completed (`REASON_TEXT`, so `browser_tool_error` is covered), `can_resume` for blocked; splits active runs into the "Running" block |
 | `src/jobfinder/web/templates/runs.html` | `<table>` ≥ 48rem and compact list below it (the other `display: none`); Resume as POST form to `/runs/{id}/resume`; Running block with link |
 | `src/jobfinder/web/static/app.css` | table, compact rows |
-| `tests/unit/test_run_routes.py`, `tests/ui/test_run_pages.py` | list rows, reasons, Resume only on blocked, running block not repeated; axe and no scrolling for the list (AC20–AC22, AC29) |
+| `tests/unit/test_run_page.py`, `tests/unit/test_web_runs.py`, `tests/ui/test_run_pages.py` | list rows, reasons, Resume only on blocked, running block not repeated; axe and no scrolling for the list (AC20–AC22, AC29) |
 
 ## PR 4 — Profiles, Settings, dossier CSS (R17, R18, R19; AC23–AC27)
 
@@ -100,7 +100,7 @@ Per PR: `scripts/build.sh`, `scripts/lint.sh`, `scripts/test.sh` pasted in the P
 | AC6, AC12, AC14, AC15, AC28 | `tests/ui/test_run_pages.py` (viewport sizes, print media, element boxes) |
 | AC9–AC11, AC19 | `tests/unit/test_run_page.py` + `test_web_runs.py` |
 | AC16, AC17, AC18 | unit (headers, attributes) + UI (open `details` survives a poll) |
-| AC20–AC22 | `tests/unit/test_run_routes.py`, `tests/ui/test_run_pages.py` |
+| AC20–AC22 | `tests/unit/test_run_page.py`, `tests/unit/test_web_runs.py`, `tests/ui/test_run_pages.py` |
 | AC23–AC27 | `tests/unit/test_profiles_page.py`, `tests/ui/test_profile_pages.py` |
 | AC29 | existing no-scroll and axe tests extended to every new state |
 | AC30 | UI test with JavaScript disabled |
@@ -116,3 +116,4 @@ Docs touched: `docs/requirements/use-cases.md` UC-10 ("Built in #95" line), `doc
 - **PR 2, tests.** Unit tests of the new view and fragments are in the new `tests/unit/test_run_page.py` (not `test_run_view.py` / `test_run_routes.py`) and in the updated `tests/unit/test_web_runs.py`; the UI states gain `run-start-error`, so AC29 covers it.
 - **PR 2, buttons.** *Download PDF* is the filled primary button of the card, *Open on LinkedIn* the outlined one. Not opened rows are compact rows without actions.
 - **PR 2, review fix: the poll reads the run alone.** `/runs/{id}/status` no longer goes through `_found`/`_view`, which also read the vacancies, dossiers and resumes of the run on every 3 s poll. `run_view.py` has `StatusView` (what the status part and the counts need) built by `status_view(run)`; `RunView` extends it. A unit test makes `by_run` of the three repositories fail and polls the route; a UI test ends a run (completed in the store, one matched vacancy added) while the page is open and asserts the card appears after the next poll with exactly one request to `/runs/{id}/vacancies?tab=matched` and no further status polls.
+- **PR 3, where the code is.** Run rows are built by `run_row()` in `run_view.py` (not inline in `runs.py`); tests are in `tests/unit/test_run_page.py`, `tests/unit/test_web_runs.py` (list test updated) and `tests/ui/test_run_pages.py`. The Running block shows the chip, the start time and a "View progress" link; no progress text (resolved in the spec: not built). PR 3 is stacked on PR 2's branch because both append to `app.css` and `runs.py`.
