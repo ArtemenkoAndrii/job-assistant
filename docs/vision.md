@@ -14,6 +14,8 @@ Job Finder is an AI-driven assistant that finds relevant vacancies, researches e
 
 The project has a second, equally important goal: to practice building an AI-native product following Anthropic's [AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook) and current best practices.
 
+![Job Finder: from one resume to tailored applications. A base resume and the vacancies found on LinkedIn and Glassdoor travel along a production line: employer research, filters, then a resume generator that turns out tailored resumes (illustrative animation).](animations/job-finder-cascade-scanners.svg)
+
 ## 2. Problem
 
 Searching for a job is repetitive and time-consuming:
